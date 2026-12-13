@@ -1,6 +1,5 @@
 /* 图鉴内页 */
-#hud #btnSoul[hidden],#bestiary[hidden]{display:none}
-#hud #btnSoul{background:#822e25;color:#ffe2a2;border:1px solid #f3c981}
+#bestiary[hidden]{display:none}
 #btnCodex{position:relative}
 #btnCodex.has-news::after{content:"";position:absolute;width:8px;height:8px;right:1px;top:1px;border:1px solid #efc07c;border-radius:50%;background:#e65e40}
 #bestiary{
