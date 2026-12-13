@@ -77,7 +77,7 @@ function awardSoul(id){
   if(rec.earned || rec.kills<def.goal || rec.loot<1) return;
   rec.earned=true;
   codex().unread=id;
-  banner('获得 '+def.name+'之魄','按 B 打开图鉴，装备后按 F 施放「'+def.skill+'」');
+  banner('领悟「'+def.name+' · '+def.skill+'」','按 B 打开图鉴，可将其设为当前怒斩绝技');
   SFX.level();
 }
 function recordHunt(e){
@@ -256,28 +256,20 @@ function soulThunder(power,count,mult){
   }
 }
 
-function castSoul(){
-  if(G.state!=='playing'||buildMode) return;
-  const book=codex(), id=book.equipped;
-  if(!SOULS[id]||!soulHunt(id).earned){ openBestiary(); return; }
-  if(book.cd>0){ toast('魄技冷却 '+Math.ceil(book.cd)+' 秒'); return; }
-  if(id==='stormbird'&&!nearestEnemyTo(P.x,P.y,435)){ toast('附近没有落雷目标'); return; }
-  book.cd=SOULS[id].cd;
-  SOULS[id].cast(G.mods.dmg);
-  pushText(P.x,P.y-58,0,SOULS[id].skill,20,false);
-  SFX.soul();
-  syncSoulButton();
-  metaDirty=true;
+function castMonsterUltimate(id){
+  const def=SOULS[id];
+  if(!def) return false;
+  const power=G.mods.dmg*(G.mods.ult||1)*1.35;
+  def.cast(power);
+  pushText(P.x,P.y-58,0,'怒斩 · '+def.skill,24,false);
+  return true;
 }
-function updateSoulSkill(dt){
-  const book=codex();
-  if(book.cd>0) book.cd=Math.max(0,book.cd-dt);
+function updateSoulSkill(){
   syncSoulButton();
 }
 
 // HUD 与图鉴
 $('btnBag').insertAdjacentHTML('afterend',
-  '<button type="button" hidden id="btnSoul" class="icon-btn craft-btn" aria-label="施放魄技">魄</button>'+
   '<button type="button" id="btnCodex" class="icon-btn craft-btn" title="怪物图鉴（B）" aria-label="怪物图鉴">鉴</button>');
 $('stage').insertAdjacentHTML('beforeend',
   '<section hidden id="bestiary" role="dialog" aria-modal="true" aria-labelledby="codexTitle">'+
@@ -294,20 +286,23 @@ const codexFilters={
   '全部':()=>true,
   '妖物':id=>!BOSSDEF[id],
   '首领':id=>!!BOSSDEF[id],
-  '已得魄':id=>!!codex().hunts[id]?.earned,
+  '已解锁':id=>!!codex().hunts[id]?.earned,
   '待领':id=>!!(codex().pending['trace_'+id]||codex().pending['relicWeapon_'+id])
 };
 
 function syncSoulButton(){
-  const book=codex(), equipped=SOULS[book.equipped], btn=$('btnSoul');
+  const book=codex(), equipped=SOULS[book.equipped];
   const notice=$('btnCodex');
   if(notice.classList.contains('has-news')!==!!book.unread) notice.classList.toggle('has-news',!!book.unread);
-  const hideSkill=!equipped;
-  if(btn.hidden!==hideSkill) btn.hidden=hideSkill;
-  if(!equipped) return;
-  const caption='施放 '+equipped.skill+'（F）';
-  if(btn.title!==caption){ btn.title=caption; btn.setAttribute('aria-label',caption); }
-  setText(btn,book.cd>0?Math.ceil(book.cd):'魄');
+  const ultNode=$('ultName');
+  if(!equipped || !soulHunt(book.equipped).earned){
+    if(typeof el!=='undefined' && el.rageBar) el.rageBar.title='怒斩（右键/Q）';
+    setText(ultNode,'怒斩');
+    return;
+  }
+  const caption='怒斩 · '+equipped.skill+'（右键/Q）';
+  if(typeof el!=='undefined' && el.rageBar && el.rageBar.title!==caption) el.rageBar.title=caption;
+  setText(ultNode,equipped.skill);
 }
 function openBestiary(){
   if(G.state!=='playing'||buildMode) return;
@@ -364,16 +359,16 @@ function codexTask(label,current,goal){
 }
 function renderBestiary(reveal){
   const book=codex(), ids=codexIds.filter(codexFilters[codexTab]);
-  const num=codexIds.filter(codexFilters['已得魄']).length;
+  const num=codexIds.filter(codexFilters['已解锁']).length;
   if(!ids.includes(codexId)) codexId=ids[0];
   if(book.unread===codexId) delete book.unread;
-  setText($('codexCount'),'已得魄 '+num+' / '+codexIds.length);
+  setText($('codexCount'),'已解锁绝技 '+num+' / '+codexIds.length);
   $('codexFilter').innerHTML=Object.keys(codexFilters).map(key=>
     '<button type="button" data-filter="'+key+'" aria-pressed="'+(codexTab===key)+'">'+key+'</button>').join('');
   const list=$('codexList'), detail=$('codexDetail');
   list.innerHTML=ids.map(id=>{
     const rec=book.hunts[id]||{}, def=SOULS[id];
-    const status=codexFilters['待领'](id)?'待领':book.equipped===id?'已装备':rec.earned?'得魄':Math.min(rec.kills||0,def.goal)+' / '+def.goal;
+    const status=codexFilters['待领'](id)?'待领':book.equipped===id?'当前怒斩':rec.earned?'已解锁':Math.min(rec.kills||0,def.goal)+' / '+def.goal;
     return '<button type="button" data-beast="'+id+'" aria-pressed="'+(id===codexId)+'">'+
       '<canvas width="96" height="96" aria-hidden="true"></canvas><span>'+def.name+'</span>'+
       '<small class="'+(rec.earned?'obtained':'')+'">'+status+'</small></button>';
@@ -386,8 +381,8 @@ function renderBestiary(reveal){
       detail.innerHTML='<p>行囊满时，妖物专属材料与首领兵器会暂存在这里。</p>';
       return;
     }
-    list.innerHTML='<p>尚未得魄</p>';
-    detail.innerHTML='<p>完成任一妖物的狩猎与收集任务，即可获得它的魄。<br>魄会随人物前往其他山图。</p>';
+    list.innerHTML='<p>尚未解锁绝技</p>';
+    detail.innerHTML='<p>完成任一妖物的狩猎与收集任务，即可解锁它的专属怒斩绝技。<br>已解锁的绝技会随人物前往其他山图。</p>';
     return;
   }
   const id=codexId, boss=BOSSDEF[id], def=SOULS[id], rec=book.hunts[id]||{};
@@ -416,24 +411,23 @@ function renderBestiary(reveal){
     codexTask('击杀'+def.name,rec.kills||0,def.goal)+codexTask('收集专属掉落「'+def.loot+'」',rec.loot||0,1)+
     '<p>'+ITEMS[trace].desc+(craftMap[id]?' 可在工作台/锻器台秘炼高阶装备「'+craftMap[id]+'」。':'')+'</p>'+
     (weapon?'<p>必掉兵器「'+weapon.name+'」 · '+weapon.effect+'</p>':'')+
-    '<div class="codex-label">魄技<span>冷却 '+def.cd+' 秒</span></div>'+
+    '<div class="codex-label">专属怒斩绝技<span>怒气满 100 时替换基础怒斩</span></div>'+
     '<h4>'+def.skill+'</h4><p>'+def.desc+'</p>'+
     (cp?
-      '<div class="codex-label">魂魄战斗增幅<span>装备魄后自动融入招式</span></div>'+
+      '<div class="codex-label">连携式势<span>设为当前怒斩后同时强化招式</span></div>'+
         '<p><b>怒斩 · '+cp.ult.label+'：</b>'+cp.ult.desc+'</p>'+
         '<p><b>闪身 · '+cp.dash.label+'：</b>'+cp.dash.desc+'</p>'+
         '<p><b>剑气 · '+cp.shot.label+'：</b>'+cp.shot.desc+'</p>':'')+
     (rec.earned?
-      '<div class="codex-act"><button type="button" id="equipSoul">'+(equipped?'卸下魄':'装备魄')+'</button>'+
-      '<span>'+(equipped?'已装备 · ':'')+'按 F 或点击「魄」施放</span></div>':
-      '<p class="codex-reward">完成两项任务，获得'+def.name+'之魄</p>');
+      '<div class="codex-act"><button type="button" id="equipSoul">'+(equipped?'恢复基础怒斩':'设为当前怒斩')+'</button>'+
+      '<span>'+(equipped?'当前怒斩已替换为「'+def.skill+'」 · ':'')+'怒气满按右键 / Q 施放</span></div>':
+      '<p class="codex-reward">完成两项任务，解锁'+def.name+'专属怒斩「'+def.skill+'」</p>');
   codexPortrait(detail.querySelector('canvas'),id,true);
   detail.scrollTop=0;
   syncSoulButton();
 }
 
 $('btnCodex').addEventListener('click',openBestiary);
-$('btnSoul').addEventListener('click',castSoul);
 $('codexExit').addEventListener('click',closeBestiary);
 $('bestiary').addEventListener('click',ev=>{
   if(ev.target===$('bestiary')){ closeBestiary(); return; }
@@ -471,6 +465,5 @@ window.addEventListener('keydown',ev=>{
   }
   if(G.state==='playing' && !ev.repeat && !buildMode){
     if(key==='b') openBestiary();
-    if(key==='f') castSoul();
   }
 });
