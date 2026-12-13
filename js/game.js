@@ -102,6 +102,8 @@ cv.addEventListener('pointerdown', function(ev){
     if(placeBuild(buildItem, spot.x, spot.y)){
       if(bagCount(buildItem)<=0) endBuild();
       else { updateBuildBar(); }
+    }else if(steepSite(spot.x,spot.y,(BUILDS[buildItem].size||40)*.45)){
+      toast('这段坡太陡，换一处平地');
     }
     return;
   }
@@ -173,6 +175,7 @@ cv.addEventListener('contextmenu', function(e){ e.preventDefault(); });
 window.addEventListener('keydown', function(e){
   if($('guide').open || $('mix').open || heroKeydown(e)) return;
   var k = e.key.toLowerCase();
+  if(G.state==='chest' && k!=='escape') return;
   if(G.state==='title' && e.target.tagName==='BUTTON' && (k==='enter'||k===' ')) return;
   if(k===' '||k==='arrowup'||k==='arrowdown'||k==='arrowleft'||k==='arrowright') e.preventDefault();
   input.keys[k]=true;
@@ -327,9 +330,16 @@ function drawWalls(i){
   ctx.restore();
   // 挨过刀的才露血条
   if(w.hp<w.maxHp && w.hp>0){
-    var bw=Math.min(70, Math.max(30, bb.w*0.6)), bx=bb.x+bb.w/2-bw/2, by=bb.y-10;
-    ctx.fillStyle='rgba(25,23,19,0.18)'; ctx.fillRect(bx, by, bw, 3);
-    ctx.fillStyle='rgba(25,23,19,0.62)'; ctx.fillRect(bx, by, bw*clamp(w.hp/w.maxHp,0,1), 3);
+    var bw=Math.min(70, Math.max(30, bb.w*0.6)), bx=bb.x+bb.w/2-bw/2;
+    var by=bb.y-({cavewall:91,ruinwall:76,cliff:98}[w.k]||10);
+    ctx.fillStyle='#0b222bea';ctx.fillRect(bx-2,by-2,bw+4,8);
+    ctx.fillStyle='#ffcf82';ctx.fillRect(bx,by,bw*clamp(w.hp/w.maxHp,0,1),4);
+    if(w.shape==='r'){
+      ctx.strokeStyle='#0e1c29';ctx.lineWidth=2;ctx.beginPath();
+      var cx=bx+bw/2,cy=bb.y+bb.h-10;
+      for(var j=0;j<3+(1-w.hp/w.maxHp)*6;j++)ctx.lineTo(cx+(sj(w,40+j)-.5)*18,cy-j*8);
+      ctx.stroke();
+    }
   }
 }
 
@@ -884,7 +894,16 @@ function drawDrops(){
     var a=d.life<4?clamp(d.life/4,0,1):1;
     ctx.save();
     ctx.globalAlpha=a;
+    groundShift(d.x,d.y);
     uprightAt(d.x,d.y,bob+9);
+    if(ITEMS[d.type]?.bossId){
+      var relic=ITEMS[d.type];
+      bloom(0,0,38,relic.tint);
+      ctx.rotate(-Math.PI*.26);
+      ctx.scale(.6,.6);
+      drawWeaponShape(relic.wtype,47,d.type);
+      ctx.restore();continue;
+    }
     if(d.type.startsWith('trace_')){
       bloom(0,0,26,'#ffb24c');
       ctx.rotate(Math.PI/4);
@@ -966,6 +985,7 @@ function drawBuildLights(){
   // 地面层：火光与桩盘
   for(i=0;i<builds.length;i++){
     b=builds[i];
+    ctx.save();groundShift(b.x,b.y);
     if(b.type==='campfire'){
       var fl=0.82+Math.sin(b.t*7.3)*0.1+Math.sin(b.t*3.1)*0.05;
       var g=ctx.createRadialGradient(b.x, b.y, 6, b.x, b.y, 132*fl);
@@ -986,6 +1006,7 @@ function drawBuildLights(){
       ctx.fillStyle=bg;
       ctx.beginPath(); ctx.arc(b.x, b.y, 130, 0, TAU); ctx.fill();
     }
+    ctx.restore();
   }
 
 
@@ -1370,8 +1391,7 @@ function drawBuildBody(b, alpha){
 function drawRings(){
   for(var i=0;i<rings.length;i++){
     var r=rings[i], k=Math.max(0,r.life/r.max);
-    ctx.beginPath();
-    ctx.arc(r.x,r.y,r.r,0,TAU);
+    terrainCircle(r.x,r.y,r.r);
     if(r.ink){
       ctx.strokeStyle='rgba(25,23,19,'+(0.20*k).toFixed(3)+')';
       ctx.lineWidth=1.5+9*k;
@@ -1409,6 +1429,7 @@ function drawEnemies(i){
 function drawBullets(){
   for(var i=0;i<bullets.length;i++){
     var b=bullets[i];
+    ctx.save();groundShift(b.x,b.y);
     if(b.foe){
       var bc={ember:'214,96,40', water:'48,112,120', frost:'110,160,196', eldritch:'124,72,170', poison:'58,150,86', gold:'216,164,52', charm:'235,112,186'}[b.col]||'168,51,42';
       ctx.beginPath();
@@ -1436,6 +1457,7 @@ function drawBullets(){
       ctx.stroke();
       ctx.restore();
     }
+    ctx.restore();
   }
 }
 
@@ -1451,6 +1473,7 @@ function drawBolts(){
       var x=lerp(b.x1,b.x2,t), y=lerp(b.y1,b.y2,t);
       var j=(s===0||s===steps)?0:Math.sin(s*7.1+b.life*60)*11*k;
       x+=nx/nl*j; y+=ny/nl*j;
+      y=groundY(x,y);
       if(s===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
     }
     ctx.strokeStyle='rgba(44,70,82,'+(0.85*k).toFixed(3)+')';
@@ -1473,7 +1496,7 @@ function drawSlashes(){
     var p0=(a1-s.a0)/span, j, t, u, w, ang;
 
     ctx.save();
-    ctx.translate(P.x,P.y);
+    ctx.translate(P.x,groundY(P.x,P.y));
 
     // 一笔：外缘前进、内缘回退，合成锥形墨带
     ctx.beginPath();
@@ -1556,8 +1579,8 @@ function drawBlade(){
   if(P.flash>0) ctx.globalAlpha=0.75;
   ctx.rotate(ang);
   ctx.scale(1,.52);
-  if(m.wtype && m.wtype!=='blade'){
-    drawWeaponShape(m.wtype, L);
+  if((m.wtype && m.wtype!=='blade') || ITEMS[META.equip.blade]?.bossId){
+    drawWeaponShape(m.wtype, L, META.equip.blade);
     ctx.restore();
     return;
   }
@@ -1611,7 +1634,7 @@ function drawParticles(){
     var p=parts[i];
     var k=Math.max(0,p.life/p.max);
     ctx.beginPath();
-    ctx.arc(p.x,p.y,Math.max(0.5,p.r*k),0,TAU);
+    ctx.arc(p.x,groundY(p.x,p.y),Math.max(0.5,p.r*k),0,TAU);
     if(p.type==='ember') ctx.fillStyle='rgba(168,51,42,'+(0.75*k).toFixed(3)+')';
     else ctx.fillStyle='rgba(25,23,19,'+(0.55*k).toFixed(3)+')';
     ctx.fill();
@@ -1626,7 +1649,7 @@ function drawTexts(){
     var k=clamp(t.life/t.max,0,1);
     var a=k>0.7?1:(k/0.7);
     ctx.save();
-    uprightAt(t.x,t.y,26);
+    uprightAt(t.x,groundY(t.x,t.y),26);
     ctx.globalAlpha=a;
     ctx.font='700 '+t.size+'px "Songti SC","STSong",serif';
     ctx.strokeStyle='#101f29';ctx.lineJoin='round';ctx.lineWidth=3;
@@ -1700,7 +1723,7 @@ function drawHazards(){
     var h=hazards[i], a=clamp(h.life/Math.min(1.5,h.max), 0, 1);
     ctx.save();
     ctx.globalAlpha=a*0.78;
-    var gr=ctx.createRadialGradient(h.x, h.y, 4, h.x, h.y, h.r);
+    var gr=ctx.createRadialGradient(h.x, groundY(h.x,h.y), 4, h.x, groundY(h.x,h.y), h.r);
     if(h.type==='fire'){
       gr.addColorStop(0,'rgba(240,120,38,0.65)');
       gr.addColorStop(0.6,'rgba(196,64,28,0.38)');
@@ -1719,7 +1742,7 @@ function drawHazards(){
       gr.addColorStop(1,'rgba(70,130,190,0)');
     }
     ctx.fillStyle=gr;
-    ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, TAU); ctx.fill();
+    terrainCircle(h.x,h.y,h.r); ctx.fill();
     ctx.restore();
   }
 }
@@ -1793,6 +1816,8 @@ function frame(now){
   if(G.state==='playing'){
     if(G.hitstop>0){ G.hitstop-=dt; dt*=0.14; }
     update(dt);
+  } else if(G.state==='traversing'){
+    tickPassage(dt);
   } else if(G.state==='title'){
     G.t+=dt;
   } else if(G.state==='paused'||G.state==='bag'||G.state==='bench'||G.state==='build'||G.state==='map'||G.state==='chest'){
@@ -1830,16 +1855,7 @@ $('btnBag').addEventListener('click', function(){ if(bagOpen) closeBag(); else o
 $('bagBack').addEventListener('click', function(){ closeBag(); });
 $('benchBack').addEventListener('click', function(){ closeBench(); });
 $('chestBack').addEventListener('click', function(){ closeChest(); });
-$('chestStore').addEventListener('click', function(e){
-  var t=e.target;
-  while(t && t!==this && !t.getAttribute('data-store')) t=t.parentNode;
-  if(t && t!==this) chestTake(parseInt(t.getAttribute('data-store'),10)||0);
-});
-$('chestBag').addEventListener('click', function(e){
-  var t=e.target;
-  while(t && t!==this && !t.getAttribute('data-put')) t=t.parentNode;
-  if(t && t!==this) chestStore(parseInt(t.getAttribute('data-put'),10)||0);
-});
+$('chest').addEventListener('click',chestClick);
 $('benchTip').addEventListener('click', function(){ doInteract(interactTarget()); });
 
 var qbElem=$('quickbar');

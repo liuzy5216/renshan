@@ -1,9 +1,10 @@
 // 五境共用无界山块、战斗与建造规则。行囊、昼夜和世界进度跨境延续，地形改动彼此独立。
 var realmId='surface', realmLayers={}, realmPassages=[], realmNpcs=NPCS;
+var surfaceWind=null, passageMotion=null;
 var REALMS={
-  surface:{name:'刃山',ground:'#a0b0ad',glow:'#ffdb97',biomes:BIOME_KEYS,hint:'营地西南有地裂，东南可乘风'},
+  surface:{name:'刃山',ground:'#a0b0ad',glow:'#ffdb97',biomes:BIOME_KEYS,hint:'在山图寻找地裂、深泉与火山裂隙，风起时可登岛'},
   cave:{name:'洞天',ground:'#687383',glow:'#acffeb',biomes:[],salt:0x1c956a3b,hint:'循磷光探矿，岩壁间有幽径'},
-  sky:{name:'空岛',ground:'#bcc8c2',glow:'#fff0bb',biomes:[],salt:0x4bb321e9,hint:'云海不可踏，沿栈桥渡岛'},
+  sky:{name:'空岛',ground:'#bcc8c2',glow:'#fff0bb',biomes:[],salt:0x4bb321e9,hint:'沿栈桥渡岛，顺垂云藤回到地面'},
   ash:{name:'焚界',ground:'#9e7865',glow:'#ffb267',biomes:[],salt:0x290d17cb,hint:'熔池灼身，绕开亮红的地火'},
   tide:{name:'溟渊',ground:'#669398',glow:'#97fcff',biomes:[],salt:0x67e2e17f,hint:'驻足月泉，水光可疗伤'}
 };
@@ -66,6 +67,8 @@ function initRealms(sv){
   realmId=sv && REALMS[sv.realm]?sv.realm:'surface';
   realmLayers=sv && sv.layers || {};
   realmPassages.length=0;
+  surfaceWind=sv?.wind||null;
+  passageMotion=null;
   NPCS=realmId==='surface'?realmNpcs:[];
 }
 
@@ -97,7 +100,7 @@ function selectRealmSave(sv, target){
 function enterPassage(gate){
   if(G.state!=='playing' || realmPassages.indexOf(gate)===-1) return;
   var sv=selectRealmSave(snapshot(),gate.target);
-  sv.p=[gate.x,gate.y+40];
+  sv.p=passageLanding(gate);
   initRealms(sv);
   enemies.length=bullets.length=hazards.length=drops.length=reviveQ.length=0;
   parts.length=texts.length=rings.length=slashes.length=bolts.length=0;
@@ -122,30 +125,135 @@ function enterPassage(gate){
   saveNow();
 }
 
-// 四种通路驻在初始营地，远方每 4×4 山块也各有一条。上下层在相同坐标相接。
+// 以每片 3×3 山块为一组，三个地面入口散落在不同方向的山道上。
+// 上下层共享地表种子，回程始终能沿原路走。空岛仅保留向下攀的云藤。
 var PASSAGES={
-  cave:{x:200,y:450,ch:'洞',title:'地裂',wild:'洞口',action:'探入',color:'#a2efd3',ink:'#316153'},
-  sky:{x:520,y:450,ch:'空',title:'上升气流',wild:'通天藤',action:'升往',color:'#fff4c9',ink:'#84602b'},
-  ash:{x:90,y:355,ch:'焚',title:'烬门',wild:'烬门',action:'穿越',color:'#ff925e',ink:'#983e26'},
-  tide:{x:630,y:355,ch:'溟',title:'潮门',wild:'潮门',action:'潜入',color:'#84e0ff',ink:'#265881'}
+  cave:{ch:'洞',name:'地裂',action:'下探',exit:'天光绳索',back:'攀绳回到',color:'#a2efd3',ink:'#316153'},
+  ash:{ch:'焚',name:'火山裂隙',action:'下探',exit:'地热喷口',back:'借热流升回',color:'#ffad69',ink:'#983e26'},
+  tide:{ch:'溟',name:'深泉',action:'潜入',exit:'涌泉',back:'浮回',color:'#94edff',ink:'#265881'},
+  sky:{ch:'风',name:'上升气流',action:'乘风登上',exit:'垂云藤',back:'沿藤滑回',color:'#fff4c9',ink:'#84602b'}
 };
+var PASSAGE_RANGE=58, PASSAGE_IDS=Object.keys(PASSAGES);
+function routeCenter(c){ return Math.round(c/3)*3; }
+function routeSeed(){
+  if(realmId==='surface') return SEED;
+  return realmLayers.surface?.seed??(SEED^REALMS[realmId].salt);
+}
+function routeAt(mx,my,id){
+  var seed=routeSeed();
+  var side=(PASSAGE_IDS.indexOf(id)+Math.floor(h32(mx,my,733,seed)*4))%4;
+  var dx=[1,0,-1,0][side],dy=[0,1,0,-1][side];
+  var jitter=Math.round((h32(mx,my,741+side,seed)-.5)*60);
+  var x=(mx+.5)*CHUNK + dx*(CHUNK/2+18) + dy*jitter;
+  var y=(my+.5)*CHUNK + dy*(CHUNK/2+18) + dx*jitter;
+  var d=PASSAGES[id],back=realmId!=='surface';
+  var name=id==='cave'&&h32(mx,my,742,seed)<.5?'洞口':d.name;
+  return {x:x,y:y,kind:id,wild:true,target:back?'surface':id,
+    name:back?d.exit:name,action:back?d.back:d.action};
+}
 function chunkPassages(cx,cy){
-  var home=cx===0 && cy===0, out=[];
-  var keys=['cave','sky','ash','tide'];
-  if(!home){
-    var entry={'0,1':'cave','0,3':'sky','1,2':'ash','3,2':'tide'}[(cx&3)+','+(cy&3)];
-    if(!entry) return out;
-    keys=[entry];
+  var mx=routeCenter(cx),my=routeCenter(cy);
+  if(Math.abs(mx-cx)+Math.abs(my-cy)!==1) return [];
+  var ids=realmId==='surface'?['cave','ash','tide']:[realmId];
+  for(var i=0;i<ids.length;i++){
+    var p=routeAt(mx,my,ids[i]);
+    if(Math.floor(p.x/CHUNK)===cx && Math.floor(p.y/CHUNK)===cy) return [p];
   }
-  for(var i=0;i<keys.length;i++){
-    var id=keys[i];
-    if(realmId!=='surface' && realmId!==id) continue;
-    var d=PASSAGES[id], back=realmId!=='surface';
-    out.push({x:cx*CHUNK+(home?d.x:CHUNK/2), y:cy*CHUNK+(home?d.y:16),
-      kind:id,target:back?'surface':id,wild:!home,
-      name:back?'归途':(home?d.title:d.wild), action:back?'返回':d.action});
+  return [];
+}
+
+// 每股风持续 18~32 秒，再歇 3~7 秒。计时跟随山图，打开背包和山图不会错过风。
+function windClear(x,y){
+  if(hitWall(x,y,56)||hyp(x-YUZU_HOME.kidX,y-YUZU_HOME.kidY)<120) return false;
+  // 营地山门和松树是装饰，不在碰撞表中，也要避开它们的树冠与屋檐。
+  var dx=Math.abs(x-START.x),dy=y-START.y;
+  if((dx<360&&dy>-365&&dy<-130)||(dx>180&&dx<420&&dy>65&&dy<265)) return false;
+  if(NPCS.some(n=>hyp(x-START.x-n.ox,y-START.y-n.oy)<123)) return false;
+  if([builds,nodes,altars,chests,lairs].some(list=>list.some(p=>hyp(x-p.x,y-p.y)<90))) return false;
+  return !realmPassages.some(p=>p.kind!=='sky'&&hyp(x-p.x,y-p.y)<140);
+}
+function syncSurfaceWind(){
+  if(realmId!=='surface') return;
+  var gust=surfaceWind;
+  if(gust){
+    var i=realmPassages.indexOf(gust);
+    if(i>=0) realmPassages.splice(i,1);
+    if(G.elapsed<gust.next){
+      if(G.elapsed>=gust.end) return;
+      if(hyp(P.x-gust.x,P.y-gust.y)<CHUNK*1.5&&windClear(gust.x,gust.y)){
+        realmPassages.push(gust);
+        return;
+      }
+    }
   }
-  return out;
+  var offset=rand(0,TAU);
+  for(var n=0;n<80;n++){
+    var a=offset+n*2.4, r=rand(210,330+n*3);
+    var x=Math.round(P.x+Math.cos(a)*r), y=Math.round(P.y+Math.sin(a)*r);
+    if(!windClear(x,y)||(gust&&hyp(x-gust.x,y-gust.y)<170)) continue;
+    if(n<40&&steepSite(x,y,32)) continue;
+    var end=G.elapsed+rand(18,32);
+    surfaceWind={x:x,y:y,kind:'sky',target:'sky',name:PASSAGES.sky.name,action:PASSAGES.sky.action,end:end,next:end+rand(3,7)};
+    realmPassages.push(surfaceWind);
+    return;
+  }
+  surfaceWind={end:G.elapsed,next:G.elapsed+3};
+}
+function windStatus(){
+  if(!surfaceWind) return '';
+  var live=surfaceWind.end>G.elapsed;
+  var left=Math.ceil((live?surfaceWind.end:surfaceWind.next)-G.elapsed);
+  return live?'风 · 空岛　'+left+' 秒后风停':'风停　约 '+left+' 秒后起风';
+}
+
+// 先让角色走入地貌，再随气流升起或下潜。过渡中不重载地形，最后一帧才切换山图。
+function beginPassage(gate){
+  if(G.state!=='playing'||!realmPassages.includes(gate)||hyp(P.x-gate.x,P.y-gate.y)>=PASSAGE_RANGE) return;
+  if(gate.end<=G.elapsed) return;
+  var up=gate.kind==='sky'?gate.target==='sky':gate.target==='surface';
+  passageMotion={gate:gate,x:P.x,y:P.y,up:up,t:0,duration:gate.kind==='sky'?1.15:.85};
+  G.state='traversing';
+  P.vx=P.vy=0;
+  input.attack=input.mouseDown=false;
+  updateBenchTip();
+  SFX.passage?.(gate.kind,up);
+}
+function passageLift(){
+  if(!passageMotion) return 0;
+  var m=passageMotion, t=clamp((m.t/m.duration-.18)/.82,0,1);
+  return m.up?(m.gate.kind==='sky'?215:130)*t*t:Math.sin(Math.PI*t)*7-64*t*t;
+}
+function tickPassage(dt){
+  if(!passageMotion||G.state!=='traversing') return;
+  var m=passageMotion;
+  G.t+=dt;
+  m.t+=dt;
+  var k=easeOut(clamp(m.t/.32,0,1));
+  P.x=lerp(m.x,m.gate.x,k);
+  P.y=lerp(m.y,m.gate.y,k);
+  updateCam(dt);
+  if(m.t<m.duration) return;
+  passageMotion=null;
+  G.state='playing';
+  enterPassage(m.gate);
+}
+
+// 即使气流已经消散，也能从落脚的云藤滑回起飞点。记录归属人物，避免多人覆盖。
+function passageLanding(gate){
+  if(gate.kind!=='sky') return [gate.x,gate.y];
+  var seed=routeSeed();
+  if(gate.target==='sky'){
+    var vine=routeAt(routeCenter(Math.floor(gate.x/CHUNK)),routeCenter(Math.floor(gate.y/CHUNK)),'sky');
+    if(!META.airTrips) META.airTrips={};
+    META.airTrips[seed]={x:vine.x,y:vine.y,origin:[gate.x,gate.y]};
+    return [vine.x,vine.y];
+  }
+  var trip=META.airTrips?.[seed];
+  if(trip){
+    delete META.airTrips[seed];
+    if(trip.x===gate.x&&trip.y===gate.y) return trip.origin;
+  }
+  return [gate.x,gate.y];
 }
 
 // 保留旧世界的障碍与采集点下标，只为落点让出位置。
@@ -153,7 +261,9 @@ function finishRealmChunk(c){
   reserveYuzuHome(c);
   c.passages=chunkPassages(c.cx,c.cy);
   c.passages.forEach(function(gate){
-    c.walls.forEach(function(w){ if(obHit(w,gate.x,gate.y,64) && w.k!=='ruinwall') w.dead=true; });
+    c.walls.forEach(function(w){
+      if(w.k!=='ruinwall'&&w.k!=='cavewall'&&obHit(w,gate.x,gate.y,64)) w.dead=true;
+    });
     c.nodes.forEach(function(n){ if(hyp(n.x-gate.x,n.y-gate.y)<66) n.dead=true; });
   });
   if(c.ruin || c.lair || c.altar || (c.cx===0 && c.cy===0)) return;
@@ -169,6 +279,11 @@ function finishRealmChunk(c){
   }
 }
 function updateRealmPools(dt){
+  if(realmId==='surface'){
+    if(!surfaceWind||G.elapsed>=surfaceWind.next||
+      (G.elapsed>=surfaceWind.end&&realmPassages.includes(surfaceWind))) syncSurfaceWind();
+    return;
+  }
   if(realmId!=='ash' && realmId!=='tide') return;
   var ch=chunks[actCX+','+actCY], p=ch && ch.pool;
   if(!p || G.state!=='playing') return;
@@ -184,7 +299,7 @@ function updateRealmPools(dt){
   }
 }
 
-// 边缘与地图共用同一组坐标。相邻浮岛由栈桥相连，岩窟之间只留狭道。
+// 空岛边缘与地图共用同一组坐标，栈桥穿过云海，洞天岩壁另由山块生成。
 var EDGE_HALF=58, EDGE_ARM=276, EDGE_POINTS=[
   [-1,-2],[1,-2],[1,-1],[2,-1],[2,1],[1,1],[1,2],[-1,2],[-1,1],[-2,1],[-2,-1],[-1,-1]
 ].map(function(point){
@@ -192,7 +307,7 @@ var EDGE_HALF=58, EDGE_ARM=276, EDGE_POINTS=[
 });
 function hasRealmEdges(){ return realmId==='sky' || realmId==='cave'; }
 function addRealmEdges(){
-  if(!hasRealmEdges() || actCX===1e9) return;
+  if(realmId!=='sky' || actCX===1e9) return;
   for(var i=-2;i<=3;i++) for(var j=-2;j<=3;j++){
     var x=(actCX+i)*CHUNK,y=(actCY+j)*CHUNK;
     solids.push({x:x-EDGE_HALF,y:y-EDGE_ARM,w:2*EDGE_HALF,h:2*EDGE_ARM});
@@ -237,63 +352,45 @@ function drawIslandBridge(){
   ctx.restore();
 }
 function drawRealmEdge(x,y){
-  var sky=realmId==='sky', depth=sky?40:31;
+  var depth=40;
   ctx.save(); ctx.translate(x,y);
-  if(sky){
-    drawIslandBridge();
-    ctx.rotate(-Math.PI/2);
-    drawIslandBridge();
-    ctx.rotate(Math.PI/2);
-    realmPoly(EDGE_POINTS,'#64869a');
-    ctx.save(); ctx.clip();
-    // 云层在桥下漂移，山尖随镜头以更慢的速度移动。
-    var skyWash=ctx.createLinearGradient(0,-280,0,280);
-    skyWash.addColorStop(0,'#688aab');skyWash.addColorStop(.46,'#3b647e');
-    skyWash.addColorStop(.86,'#8dbcc6');skyWash.addColorStop(1,'#588194');
-    ctx.fillStyle=skyWash;ctx.fillRect(-280,-280,560,560);
-    for(var j=0;j<10;j++){
-      var px=-265+((j*109+1000000+cam.x*.1)%526+526)%526;
-      var py=100-Math.abs(px)*.27;
-      realmPoly([[px-55,py],[px,py-130-(j%3)*29],[px+38,py]],'#1a405863');
-      realmPoly([[px-27,py-61],[px,py-130-(j%3)*29],[px+12,py-82]],'#cfedee55');
-    }
-    for(var j=0;j<24;j++){
-      var step=(G.t*10+j*93)%900;
-      ctx.save();ctx.translate(j%2?step-450:0,(j*191)%570-280);
-      ctx.scale(1,.45);realmAura(0,0,87+j%4*25,'#f1ffff88');ctx.restore();
-    }
-    ctx.restore();
-  } else {
-    ctx.translate(0,-depth);
-    realmPoly(EDGE_POINTS,'#283443');
-    ctx.translate(0,depth);
+  drawIslandBridge();
+  ctx.rotate(-Math.PI/2);
+  drawIslandBridge();
+  ctx.rotate(Math.PI/2);
+  realmPoly(EDGE_POINTS,'#64869a');
+  ctx.save(); ctx.clip();
+  // 云层在桥下漂移，山尖随镜头以更慢的速度移动。
+  var skyWash=ctx.createLinearGradient(0,-280,0,280);
+  skyWash.addColorStop(0,'#688aab');skyWash.addColorStop(.46,'#3b647e');
+  skyWash.addColorStop(.86,'#8dbcc6');skyWash.addColorStop(1,'#588194');
+  ctx.fillStyle=skyWash;ctx.fillRect(-280,-280,560,560);
+  for(var j=0;j<10;j++){
+    var px=-265+((j*109+1000000+cam.x*.1)%526+526)%526;
+    var py=100-Math.abs(px)*.27;
+    realmPoly([[px-55,py],[px,py-130-(j%3)*29],[px+38,py]],'#1a405863');
+    realmPoly([[px-27,py-61],[px,py-130-(j%3)*29],[px+12,py-82]],'#cfedee55');
   }
+  for(var j=0;j<24;j++){
+    var step=(G.t*10+j*93)%900;
+    ctx.save();ctx.translate(j%2?step-450:0,(j*191)%570-280);
+    ctx.scale(1,.45);realmAura(0,0,87+j%4*25,'#f1ffff88');ctx.restore();
+  }
+  ctx.restore();
   for(var i=0;i<EDGE_POINTS.length;i++){
     var a=EDGE_POINTS[i], b=EDGE_POINTS[(i+1)%EDGE_POINTS.length];
-    if(a[1]!==b[1] || (sky?a[0]>b[0]:a[0]<b[0])) continue;
-    var span=Math.abs(b[0]-a[0]), start=Math.min(a[0],b[0]), y0=a[1]-(sky?0:depth);
+    if(a[1]!==b[1] || a[0]>b[0]) continue;
+    var span=Math.abs(b[0]-a[0]), start=Math.min(a[0],b[0]), y0=a[1];
     var count=Math.ceil(span/32);
     for(var k=0;k<count;k++){
       var x0=start+span*k/count, x1=start+span*(k+1)/count;
-      var rise=sky?depth+8*Math.cos(k*7.8):depth;
+      var rise=depth+8*Math.cos(k*7.8);
       realmPoly([[x0,y0],[x1+1,y0],[x1+1,y0+depth],[x0+5,y0+rise],[x0,y0+depth]],
         ['#344352','#465563','#2c3748','#4a5460'][(i+k)%4]);
-      ctx.fillStyle=sky?'#e8e9db':'#5b7179';
+      ctx.fillStyle='#e8e9db';
       ctx.fillRect(x0,y0,x1-x0,4);
       ctx.fillStyle='rgba(14,24,38,.3)';
       ctx.fillRect(x0,y0+4,2,depth-5);
-    }
-  }
-  if(!sky){
-    // 石壁向上收成棱角，夹杂带冷光的晶簇。
-    for(var u=0;u<24;u++){
-      var px=(u%12-5.5)*44, py=Math.cos(u*5.4)*35-30;
-      if(u>11){ var tmp=px; px=py+30; py=tmp-30; }
-      var v=22+Math.sin(u*2)*15, bright=u%5===1;
-      var tip=[px+9,py-v];
-      if(bright) realmAura(px,py,56,'#52fee643');
-      realmPoly([[px-13,py],tip,[px,py+10]],bright?'#9ae3d5':'#394e5c');
-      realmPoly([[px,py+10],tip,[px+14,py+2]],bright?'#3d938e':'#1f2a3a');
     }
   }
   ctx.restore();
@@ -301,7 +398,7 @@ function drawRealmEdge(x,y){
 function drawRealmGround(c0,c1,r0,r1){
   if(realmId==='surface') return;
   ctx.save();
-  if(hasRealmEdges()){
+  if(realmId==='sky'){
     for(var y=r0;y<=r1;y++) for(var x=c0;x<=c1;x++){
       var gx=x*CHUNK, gy=y*CHUNK;
       if(gx<cam.x-460 || gx>cam.x+W+310 || gy<cam.y-460 || gy>cam.y+H+330) continue;
@@ -312,6 +409,8 @@ function drawRealmGround(c0,c1,r0,r1){
     var ch=chunks[key], p=ch.pool;
     if(!p || p.x<cam.x-140 || p.x>cam.x+W+140 || p.y<cam.y-140 || p.y>cam.y+H+140) continue;
     var hot=realmId==='ash';
+    ctx.save();
+    groundShift(p.x,p.y);
     realmAura(p.x,p.y,128,hot?'#ff692ba4':'#67efe38d');
     ctx.fillStyle=hot?'#702e1c':'#29546a';
     ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,TAU);ctx.fill();
@@ -326,106 +425,137 @@ function drawRealmGround(c0,c1,r0,r1){
     ctx.textAlign='center';ctx.fillStyle='#fff0cd';
     ctx.font='bold 15px "Songti SC",serif';
     ctx.fillText(hot?'熔池':'月泉',p.x,p.y+6);
+    ctx.restore();
   }
   ctx.restore();
 }
 
-// 通路底部贴地，门柱、藤蔓和铭牌保持直立。
+// 地面裂隙、泉眼与气流都贴着实地，攀绳、藤梢和扬起的叶子保持直立。
+function passageFloor(gate,back,tint){
+  var id=gate.kind, hot=id==='ash';
+  ctx.fillStyle='#10222a50';
+  ctx.beginPath();ctx.ellipse(3,4,51,37,-.1,0,TAU);ctx.fill();
+  realmAura(0,0,74,tint+'65');
+  if(id==='tide'){
+    ctx.rotate(-.24);
+    ['#35596a','#50a79e','#266f7d','#16425b','#072239'].forEach(function(color,i){
+      ctx.fillStyle=color;
+      ctx.beginPath();ctx.ellipse(0,0,52-i*10,38-i*7,0,0,TAU);ctx.fill();
+    });
+    ctx.lineWidth=2.5;
+    for(var i=0;i<7;i++){
+      var t=(i/7+G.t*.39)%1, s=back?t:1-t;
+      ctx.strokeStyle=i%2?'#c1f4ff':'#66cfda';
+      ctx.globalAlpha=Math.sin(t*Math.PI);
+      ctx.beginPath();ctx.ellipse(0,0,8+43*s,6+30*s,0,G.t*3+i*2,G.t*3+i*2+3.4);ctx.stroke();
+    }
+  }else if(id==='sky'&&!back){
+    for(var i=0;i<9;i++){
+      var t=G.t*3+i*2.4;
+      ctx.strokeStyle=i%2?'#e3ffff':'#e0d4ab';
+      ctx.lineWidth=1.7;
+      ctx.beginPath();ctx.arc(0,0,23+i*3,t,t+.7);ctx.stroke();
+    }
+  }else{
+    var rock=[[-60,8],[-26,-10],[-34,-15],[2,-11],[22,-27],[17,-12],[62,-22],[26,-2],[36,5],[4,8],[-13,22],[-11,11],[-49,20],[-29,7]];
+    if(gate.name==='洞口'||back&&!hot){
+      rock=[];
+      for(var i=0;i<14;i++){
+        var a=i*TAU/14;
+        rock.push([Math.cos(a)*(40+i%3*4),Math.sin(a)*(28+i%2*7)]);
+      }
+    }
+    realmPoly(rock,hot?'#632c21':'#304450');
+    ctx.lineWidth=2;ctx.strokeStyle=hot?'#9a3920':'#b9cfbd';ctx.stroke();
+    ctx.scale(.83,.73);realmPoly(rock,hot?'#ff5624':id==='sky'?'#9cc7d8':'#081b24');
+    ctx.scale(.84,.52);realmPoly(rock,hot?'#ffce58':id==='sky'?'#edfbff':'#14383c');
+    realmAura(0,-2,37,hot?'#fff197b0':'#54e3b559');
+  }
+}
+
 function drawRealmPassages(){
   for(var i=0;i<realmPassages.length;i++){
     var gate=realmPassages[i], x=gate.x,y=gate.y;
-    if(x<cam.x-95 || x>cam.x+W+95 || y<cam.y-100 || y>cam.y+H+175) continue;
-    var id=gate.kind, d=PASSAGES[id], back=gate.target==='surface', near=hyp(P.x-x,P.y-y)<100;
-    var tint=back?'#fdcf80':d.color;
+    if(x<cam.x-125||x>cam.x+W+125||y<cam.y-125||y>cam.y+H+320) continue;
+    var id=gate.kind, back=gate.target==='surface', near=hyp(P.x-x,P.y-y)<PASSAGE_RANGE;
+    var tint=back?'#fdcf80':PASSAGES[id].color;
+    var moving=passageMotion?.gate===gate;
     ctx.save();
+    groundShift(x,y);
     ctx.translate(x,y);
-    ctx.fillStyle='#10222a4d';ctx.beginPath();ctx.ellipse(3,4,44,25,0,0,TAU);ctx.fill();
-    realmAura(0,0,near?92:68,tint+'88');
-    if(id==='cave' && !back){
-      var crack=[[-57,3],[-26,-10],[-34,-15],[2,-11],[22,-20],[17,-12],[54,-18],[26,-2],[36,5],[4,8],[-13,20],[-11,11],[-49,20],[-29,7]];
-      if(gate.wild){
-        crack=[];
-        for(var j=0;j<12;j++){
-          var a=j*TAU/12;
-          crack.push([Math.cos(a)*(36+j%3*3),Math.sin(a)*(24+j%2*6)]);
-        }
-      }
-      realmPoly(crack,'#304450');
-      ctx.lineWidth=2;ctx.strokeStyle='#bbe1c4';ctx.stroke();
-      ctx.scale(.87,.75);realmPoly(crack,'#081b24');
-      ctx.lineWidth=1.8;ctx.strokeStyle='#63bfa5';ctx.stroke();
-      realmAura(0,-2,31,'#54e3b559');
-    }else{
-      ctx.lineWidth=2;
-      ctx.strokeStyle=tint;
-      ctx.beginPath();ctx.ellipse(0,0,37,22,0,0,TAU);ctx.stroke();
-      ctx.setLineDash([7,5]);
-      ctx.lineDashOffset=G.t*8;
-      ctx.beginPath();ctx.ellipse(0,0,30,17,0,0,TAU);ctx.stroke();
-    }
+    passageFloor(gate,back,tint);
     ctx.restore();
     ctx.save();
-    if(typeof uprightAt==='function') uprightAt(x,y,0);
-    else ctx.translate(x,y);
-    if(id==='sky' && !back){
-      if(gate.wild){
-        for(var v=0;v<2;v++){
-          ctx.strokeStyle=v?'#23443a':'#546834';ctx.lineWidth=6;
-          ctx.beginPath();
-          for(var j2=0;j2<96;j2+=3) ctx.lineTo(Math.sin(v*3.14+j2*.084)*11,-j2);
-          ctx.stroke();
+    groundShift(x,y);
+    uprightAt(x,y,0);
+    var top=38;
+    if(id==='sky'&&!back){
+      top=moving?240:102;
+      var wind=ctx.createLinearGradient(0,0,0,-top);
+      wind.addColorStop(0,'#bbfff5bc');wind.addColorStop(1,'#e5fcff00');
+      realmPoly([[-15,0],[-42,-top],[42,-top],[15,0]],wind);
+      ctx.lineWidth=1.8;
+      for(var k=0;k<11;k++){
+        var u=(G.t*(moving?1.5:.63)+k/11)%1, a=G.t*5+k*2.4, r=15+u*26;
+        ctx.globalAlpha=1-u*.82;
+        ctx.strokeStyle=k%2?'#fffdd7':'#e2fffd';
+        ctx.beginPath();ctx.ellipse(0,-u*top,r,5+u*6,-.18,a,a+4.8);ctx.stroke();
+        var lx=r*Math.cos(a),ly=Math.sin(a)*7-u*top;
+        realmPoly([[lx,ly],[lx+4,ly-5],[lx+10,ly-5],[lx+6,ly]],k%2?'#a94925':'#e5bd5c');
+      }
+    }else if(back&&(id==='cave'||id==='sky')){
+      top=91;
+      var vine=id==='sky';
+      for(var v=0;v<2;v++){
+        ctx.strokeStyle=vine?(v?'#294435':'#567b44'):(v?'#b69461':'#432e28');
+        ctx.lineWidth=v?3:6;
+        ctx.beginPath();
+        for(var j=0;j<=top;j+=2){
+          ctx.lineTo(Math.sin(v*Math.PI+j*.12)*3+(vine?j*.24:0),-j);
         }
-        for(var l=0;l<8;l++){
-          var sy=-7-l*11, side=l%2?1:-1;
-          realmPoly([[0,sy],[side*16,sy-10],[side*24,sy-9],[side*13,sy]],l%2?'#6c8e4e':'#426446');
-        }
-      }else{
-        var wind=ctx.createLinearGradient(0,0,0,-69);
-        wind.addColorStop(0,'#a3edfeab');wind.addColorStop(1,'#e4ffec00');
-        realmPoly([[-14,0],[-34,-72],[34,-72],[14,0]],wind);
-        ctx.lineWidth=1.7;
-        for(var k=0;k<5;k++){
-          var u=(G.t*.53+k/5)%1;
-          ctx.globalAlpha=1-u*.9;ctx.strokeStyle=k%2?'#fffdd7':'#e2fffd';
-          ctx.beginPath();ctx.ellipse(0,-u*68,12+u*23,4+u*4,-.12,G.t*2+k,G.t*2+k+4.9);ctx.stroke();
+        ctx.stroke();
+      }
+      for(var j=1;j<7;j++){
+        var sx=vine?j*3:0,sy=-12*j, side=j%2?1:-1;
+        if(vine) realmPoly([[sx,sy],[sx+side*16,sy-10],[sx+side*24,sy-9],[sx+side*13,sy]],j%2?'#88ab54':'#447247');
+        else{ctx.fillStyle='#745337';ctx.fillRect(-5,sy,10,4);}
+      }
+      realmAura(vine?21:0,-top,33,'#fff6c8b0');
+    }else{
+      if(back||id==='ash') top=66;
+      for(var q=0;q<13;q++){
+        var p=(q/13+G.t*(id==='tide' ? .62 : .49))%1;
+        ctx.globalAlpha=Math.sin(p*Math.PI);
+        var px=Math.cos(q*14+G.t)*25,py=-p*top;
+        if(id==='tide'){
+          ctx.strokeStyle='#d1ffff';ctx.lineWidth=1.3;
+          ctx.beginPath();ctx.arc(px,py,1+q%4,0,TAU);ctx.stroke();
+        }else{
+          ctx.fillStyle=id==='ash'?(q%2?'#fff4a0':'#ff6b22'):tint;
+          ctx.fillRect(px,py,2,3+q%4);
         }
       }
-    }else if(back || id!=='cave'){
-      ctx.fillStyle='#192935dc';ctx.fillRect(-19,-49,38,49);
-      realmAura(0,-22,40,tint+'ac');
-      for(var side2=-1;side2<=1;side2+=2){
-        ctx.fillStyle='#27323a';ctx.fillRect(side2*21-4,-51,8,52);
-        ctx.fillStyle='#685949';ctx.fillRect(side2*21-7,-8,14,10);
-        ctx.fillStyle=tint;ctx.fillRect(side2*20-1,-42,2,25);
-      }
-      realmPoly([[-36,-58],[-21,-54],[0,-55],[21,-54],[36,-58],[28,-48],[-28,-48]],'#1e3038');
-      realmPoly([[-36,-58],[0,-61],[36,-58],[26,-56],[-26,-56]],'#8a5241');
-      ctx.fillStyle=tint;ctx.fillRect(-29,-48,58,2);
-      ctx.font='bold 21px "Songti SC",serif';ctx.textAlign='center';ctx.fillText(back?'归':d.ch,0,-18);
     }
-    for(var q=0;q<10;q++){
-      var p=(q/10+G.t*.45)%1;
-      ctx.globalAlpha=(1-p)*.96;
+    if(!moving){
+      ctx.globalAlpha=1;
+      var label=gate.name+' · '+REALMS[gate.target].name;
+      if(gate.end) label+=' '+Math.ceil(gate.end-G.elapsed)+'秒';
+      var ly=-top-10;
+      ctx.textAlign='center';
+      ctx.font='600 13px "Songti SC","STSong",serif';
+      var half=ctx.measureText(label).width*.5+10;
+      realmPoly([[-half-4,ly-5],[-half,ly-15],[half,ly-15],[half+4,ly-5],[half,ly+5],[-half,ly+5]],near?'#131d23f5':'#19262cce');
       ctx.fillStyle=tint;
-      ctx.fillRect(Math.cos(q*14+G.t)*23,-p*(id==='cave'&&!back?38:74),2,3);
+      ctx.fillRect(-half,ly+4,2*half,1);
+      ctx.fillText(label,0,ly);
     }
-    ctx.globalAlpha=1;
-    var label=back?'归 · 刃山':REALMS[gate.target].name;
-    var ly=(id==='cave' && !back)?-32:(id==='sky' && gate.wild && !back?-107:-79);
-    ctx.textAlign='center';
-    ctx.font='600 13px "Songti SC","STSong",serif';
-    var half=ctx.measureText(label).width*.5+10;
-    realmPoly([[-half-4,ly-5],[-half,ly-15],[half,ly-15],[half+4,ly-5],[half,ly+5],[-half,ly+5]],near?'#131d23f5':'#19262cce');
-    ctx.fillStyle=tint;
-    ctx.fillRect(-half,ly+4,2*half,1);
-    ctx.fillText(label,0,ly);
     ctx.restore();
   }
 }
 
 function drawRealmMapEdges(fx,fy,scale){
-  if(!hasRealmEdges()) return;
-  ctx.fillStyle=realmId==='sky'?'rgba(51,103,139,.28)':'rgba(40,48,67,.34)';
+  if(realmId!=='sky') return;
+  ctx.fillStyle='rgba(51,103,139,.28)';
   for(var k in visitedKeys){
     var c=k.split(','),x=fx(+c[0]*CHUNK),y=fy(+c[1]*CHUNK);
     var arm=EDGE_ARM*scale, half=EDGE_HALF*scale;
@@ -434,12 +564,16 @@ function drawRealmMapEdges(fx,fy,scale){
   }
 }
 function drawPassageMarks(fx,fy,sc,mini){
-  var radius=mini?2.6:clamp(sc*72,5,11);
+  var radius=mini?3.6:clamp(sc*72,7,11);
   ctx.save();
   ctx.textAlign='center';ctx.textBaseline='middle';
   ctx.font='600 '+Math.round(radius*1.36)+'px "Songti SC",serif';
   function dot(gate){
     var x=fx(gate.x), y=fy(gate.y), style=PASSAGES[gate.kind];
+    if(gate.end){
+      ctx.strokeStyle='#bb7c28';ctx.lineWidth=1.5;
+      ctx.beginPath();ctx.arc(x,y,radius+3+Math.sin(G.t*4),0,TAU);ctx.stroke();
+    }
     ctx.fillStyle=style.ink; ctx.strokeStyle='#fff7d9';ctx.lineWidth=1;
     ctx.beginPath();ctx.arc(x,y,radius,0,TAU);ctx.fill();ctx.stroke();
     if(!mini){
@@ -448,9 +582,12 @@ function drawPassageMarks(fx,fy,sc,mini){
     }
   }
   if(mini) realmPassages.forEach(dot);
-  else for(var key in visitedKeys){
-    var q=key.split(',');
-    chunkPassages(+q[0],+q[1]).forEach(dot);
+  else{
+    for(var key in visitedKeys){
+      var q=key.split(',');
+      chunkPassages(+q[0],+q[1]).forEach(dot);
+    }
+    if(realmPassages.includes(surfaceWind)) dot(surfaceWind);
   }
   ctx.restore();
 }

@@ -1,0 +1,88 @@
+/* 木箱与遗迹宝箱 */
+#chest{
+  --rule:1px solid #cfb27f55;
+  --gold:#e9c48d;
+  padding:0;z-index:44;color:#f7e9ce;background:#071321b8;backdrop-filter:blur(5px)
+}
+.chest-panel{
+  width:min(940px,96vw);height:min(610px,94vh);height:min(610px,94dvh);
+  display:grid;grid-template-rows:auto minmax(95px,1fr) auto auto;
+  border:1px solid #b69563;
+  background:radial-gradient(ellipse at top left,#32545c77,transparent 64%),linear-gradient(120deg,#102b33,#0b2027);
+  box-shadow:0 14px 70px #021018aa;overflow-y:auto
+}
+#chest button,#chestQty{
+  border:var(--rule);background:#132d35;color:var(--gold);
+  cursor:pointer;padding:6px 12px;font:15px/1.4 var(--serif);white-space:nowrap
+}
+#chest button:enabled:hover{border-color:var(--gold);background:#344548}
+#chest :is(button,input):focus-visible{outline:2px solid #e9b36d;outline-offset:-2px}
+#chest :disabled{opacity:.48;cursor:default}
+.chest-panel header,.chest-panel footer,.chest-detail,.chest-columns h3{
+  display:flex;align-items:center;gap:16px;padding:12px 22px;margin:0
+}
+.chest-panel header{border-bottom:var(--rule)}
+.chest-panel h2{margin:0;font:600 25px/1.4 var(--serif);letter-spacing:.14em;white-space:nowrap}
+#chestHint,.chest-columns small,#chestDesc,#chestStatus{color:#b2cac7;font:13px/1.6 var(--sans);margin:0}
+#chest header button{margin-left:auto;background:none;border:0;font:28px/1 var(--serif);padding:4px 8px}
+.chest-columns{display:grid;grid-template-columns:1fr 1fr;min-height:0}
+.chest-columns section{min-width:0;min-height:0;display:flex;flex-direction:column}
+.chest-columns section+section{border-left:var(--rule);background:#04141c40}
+.chest-columns h3{gap:9px;color:var(--gold);font-size:18px;min-height:56px;padding-block:8px}
+#chestAll{margin-left:auto;font-size:14px}
+.chest-grid{
+  overflow-y:auto;overscroll-behavior:contain;scrollbar-color:#8e8162 #0a1e25;scrollbar-width:thin;
+  padding:2px 22px 14px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:7px;grid-auto-rows:64px;align-content:start
+}
+.chest-grid>span{border:1px solid #d7bd7c24;background:#071b2144}
+#chest .chest-grid button{
+  display:grid;grid-template-columns:1fr auto;text-align:left;align-items:center;
+  gap:2px 4px;padding:5px 9px;color:#eee5d2;background:#21383c;border-color:#b1996844
+}
+#chest .chest-grid button[aria-pressed=true]{border-color:#ebc180;background:linear-gradient(135deg,#7c412f,#452f28)}
+.chest-grid i{font:600 22px/1.2 var(--serif);color:#a6d4cd}
+.chest-grid i.gear{color:#ffbd7a}
+.chest-grid i.use{color:#a8cd96}
+.chest-grid b{grid-area:1/2;color:var(--gold);font:12px var(--sans)}
+.chest-grid button span{grid-column:1/-1;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+.chest-detail{border-block:var(--rule);background:#08192063;min-height:90px}
+#chestName{font-size:17px;color:var(--gold);letter-spacing:.06em}
+#chestDesc{margin-top:5px}
+#chestControls{border:0;display:flex;gap:4px;padding:0;margin:0 0 0 auto}
+#chestQty{width:56px;appearance:textfield;cursor:text;font:16px var(--sans);text-align:center;padding:0;user-select:text}
+#chestQty::-webkit-inner-spin-button,#chestQty::-webkit-outer-spin-button{appearance:none}
+#chest #chestMove{background:#993829;color:#ffeecd;border-color:#db8556;margin-left:6px;letter-spacing:.1em}
+#chest #chestMove:hover{background:#b44133}
+#chestStatus{color:var(--gold)}
+#chestBack{margin-left:auto}
+@media(max-width:770px){
+  .chest-detail{flex-direction:column;align-items:stretch;gap:8px}
+  #chestControls{margin:auto}
+  .chest-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:590px),(max-height:530px){
+  .chest-panel{width:98vw;height:98vh;height:98dvh}
+  .chest-panel header,.chest-panel footer,.chest-detail,.chest-columns h3{padding:5px 8px;gap:6px}
+  .chest-columns h3{font-size:15px;min-height:43px}
+  .chest-panel h2{font-size:20px}
+  #chestHint,#chestDesc,#chestStatus,.chest-columns small{font-size:11px}
+  .chest-grid{grid-auto-rows:53px;gap:4px;padding:2px 7px 8px}
+  #chest .chest-grid button{padding:2px 6px}
+  .chest-grid button span,#chestAll{font-size:12px}
+  .chest-grid i{font-size:18px}
+  #chest button{font-size:13px;padding:6px 8px}
+  #chest #chestAll{font-size:12px;padding:6px 4px}
+  #chestName{font-size:15px}
+  #chestDesc{margin-top:1px}
+  .chest-detail{min-height:0}
+}
+@media(max-width:520px){
+  .chest-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #chestHint{display:none}
+}
+@media(max-width:365px){
+  .chest-columns h3{font-size:13px;gap:3px;padding-inline:4px}
+  #chest #chestAll{padding-inline:2px}
+  #chest button{padding-inline:5px}
+}

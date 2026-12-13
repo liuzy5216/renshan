@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="css/scene.css">
 <link rel="stylesheet" href="css/heroes.css">
 <link rel="stylesheet" href="css/bestiary.css">
+<link rel="stylesheet" href="css/chest.css">
 </head>
 <body>
 <div id="stage">
@@ -23,7 +24,7 @@
         <span id="killNum" class="big-num">0</span>
         <span class="wave-label">斩</span>
       </div>
-      <div class="meta"><span id="timeNum">00:00</span><span class="dot">·</span><span id="biomeTag">原野</span><span class="dot">·</span>山中 <span id="threatNum">一</span> 分凶</div>
+      <div class="meta"><span id="timeNum">00:00</span><span class="dot">·</span><span id="biomeTag">原野</span> <span id="altitude"></span><span class="dot">·</span>山中 <span id="threatNum">一</span> 分凶</div>
       <div class="meters">
         <div class="meter">
           <span>命</span>
@@ -119,7 +120,11 @@
     <h3>人物与山图</h3>
     <p>先选人物，再选一座山。同一人物可以带着装备、修行和妖魄走进不同山图。在暂停菜单存档并退出，就能换人或换山。</p>
     <h3>踏遍五境</h3>
-    <p>从营地向左下走，沿裂缝下探洞穴。向右下走，乘风登上空岛。营地西侧与东侧另有通往焚界和溟渊的门。靠近后按 E 或点交互提示，原路可返回。</p>
+    <p>按 M 查看山图。找地裂或洞口下探洞天，沿火山裂隙进入焚界，从深泉潜入溟渊。看到「风」时，赶在风停前走进气流，按 E 或点提示乘风上岛。气流每次都会换地方，回程沿垂云藤滑下。</p>
+    <h3>山势与筑造</h3>
+    <p>上坡慢，下坡快。站得比目标高出三丈时，近战挥斩伤害增加 20%。选平地建造，靠近自建木栅栏或石垒按 E 收回。挥斩断墙和洞天岩壁能凿开道路。</p>
+    <h3>宝箱与战利品</h3>
+    <p>靠近箱子按 E，点选物品后可指定数量或取整组，剩下的留在箱里。妖材可在行囊中炼制，每位首领还会掉落专属武器。行囊满时，去图鉴的「待领」取回专属掉落。</p>
     <h3>收魄与施技</h3>
     <p>按 B 打开图鉴，查看每种妖物的击杀与掉落任务。完成后装备对应的魄，按 F 施放它的技能。</p>
     <h3>操作</h3>
@@ -210,16 +215,37 @@
     </div>
   </div>
 
-  <div id="chest" class="overlay is-hidden">
-    <button class="ov-x" type="button" data-close="chest" aria-label="关闭" title="关闭（Esc）">×</button>
-    <div class="forge-wrap">
-      <div class="lv-kicker">放下就能回来取 · 木箱</div>
-      <h2 class="lv-title">木箱</h2>
-      <p class="bench-wear">点行囊里的东西存进来 · 点箱里的东西拿出去</p>
-      <div class="bag-grid" id="chestStore"></div>
-      <p class="fgrp" style="max-width:400px;margin:14px auto 6px;text-align:left">行囊</p>
-      <div class="bag-grid" id="chestBag"></div>
-      <button id="chestBack" class="ghost-btn" type="button">合上箱子</button>
+  <div id="chest" class="overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="chestTitle">
+    <div class="chest-panel">
+      <header>
+        <h2 id="chestTitle">遗迹宝箱</h2>
+        <span id="chestHint"></span>
+        <button type="button" data-close="chest" aria-label="关闭" title="关闭（Esc）">×</button>
+      </header>
+      <div class="chest-columns">
+        <section>
+          <h3>箱内 <small id="chestUsed"></small><button type="button" id="chestAll" data-action="all">全部取出</button></h3>
+          <div class="chest-grid" id="chestStore"></div>
+        </section>
+        <section>
+          <h3>行囊 <small id="chestBagUsed"></small></h3>
+          <div class="chest-grid" id="chestBag"></div>
+        </section>
+      </div>
+      <div class="chest-detail">
+        <div><strong id="chestName"></strong><p id="chestDesc"></p></div>
+        <fieldset id="chestControls" aria-label="存取物品">
+          <button type="button" data-action="less" aria-label="减少一件">−</button>
+          <input id="chestQty" aria-label="存取数量" type="number" inputmode="numeric" min="1" value="1">
+          <button type="button" data-action="more" aria-label="增加一件">＋</button>
+          <button type="button" id="chestMove" data-action="move">取出</button>
+          <button type="button" id="chestStack" data-action="stack">取整组</button>
+        </fieldset>
+      </div>
+      <footer>
+        <span role="status" id="chestStatus"></span>
+        <button id="chestBack" type="button">合上箱子</button>
+      </footer>
     </div>
   </div>
 
@@ -288,7 +314,7 @@
     });
   }
   try{
-    for(const name of ['config','audio','items','world','entities','ui','scene','realms','bestiary','heroes','yuzu','game']){
+    for(const name of ['config','terrain','audio','items','world','entities','ui','scene','realms','bestiary','heroes','yuzu','game']){
       try{await load(name)}catch{await load(name)}
     }
     stage.inert=false;

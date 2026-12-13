@@ -944,8 +944,9 @@ function computeMods(){
   m.ult*=1+0.05*(A.wis|0);
   m.xpGain=(1+0.06*(M.xp||0))*(1+0.03*(A.wis|0));
   // 修行：特长
-  m.back=PK.back|0; m.throwB=PK.throwB|0; m.chain=PK.chain|0; m.shock=PK.shock|0;
-  m.burn=PK.burn|0; m.freeze=(m.freeze||0)+(PK.freeze|0); m.echo=PK.echo|0; m.wrath=PK.wrath|0;
+  for(const key of ['back','throwB','chain','shock','burn','freeze','echo','wrath']){
+    m[key]=(bon[key]||0)+(PK[key]|0);
+  }
   m.drink+=(PK.drink|0); m.gather=PK.gather|0; m.tame=PK.tame|0;
   m.dmg*=1+0.08*(PK.edge|0);
   m.dashCd=Math.max(0.3, m.dashCd*(1-0.1*(PK.swift|0)));
@@ -1226,7 +1227,7 @@ function drawPets(index){
   ctx.rotate(a);
   ctx.scale(0.5,0.5);
   ctx.translate(-20,0);
-  drawWeaponShape(it.wtype||'blade', 60);
+  drawWeaponShape(it.wtype||'blade', 60, p.item);
   ctx.restore();
   // 小字标出差事
   ctx.font='10px "PingFang SC","Microsoft YaHei",sans-serif';
@@ -1401,7 +1402,9 @@ function updateSwing(dt){
     var ang=Math.atan2(dy,dx);
     if(angInSweep(ang, s.prev, a, s.dir, 0.07)){
       s.hits.add(e.id);
-      hitEnemy(e, s.dmg, {angle:ang});
+      var advantage=terrainZ(P.x,P.y)-terrainZ(e.x,e.y)>=18;
+      hitEnemy(e, s.dmg*(advantage?1.2:1), {angle:ang});
+      if(advantage) pushText(e.x,e.y-38,0,'居高 +20%',12,false);
     }
   }
 
@@ -1594,7 +1597,7 @@ function updatePlayer(dt){
     }
   } else {
     if(P.slowT>0) P.slowT-=dt;
-    var spd=G.mods.speed*(P.slowT>0?0.6:1);
+    var spd=G.mods.speed*(P.slowT>0?0.6:1)*gradeSpeed(P.x,P.y,mv.x,mv.y);
     var k=Math.min(1, 16*dt);
     P.vx=lerp(P.vx, mv.x*spd, k);
     P.vy=lerp(P.vy, mv.y*spd, k);
@@ -1879,6 +1882,7 @@ function updateEnemies(dt){
         else if(st!=='out'){ mx=st.x; my=st.y; }
       }
     }
+    spd*=gradeSpeed(e.x,e.y,mx,my);
     // 卡死检测：一段时间几乎没挪窝，就转去拆
     e.stuckT=(e.stuckT||0)+dt;
     if(e.stuckT>1.1){

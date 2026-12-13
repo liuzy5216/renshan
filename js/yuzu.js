@@ -80,7 +80,8 @@ function drawYuzuHome(){
   ctx.save();
   uprightAt(x,y);
   inkOval(4,-9,69,25,'#0b1b3044');
-  if(P.y<y && P.y>y-155 && Math.abs(P.x-x)<62) ctx.globalAlpha*=.48;
+  const behind=P.y<y && P.y>y-155 && Math.abs(P.x-x)<62;
+  if(behind) ctx.globalAlpha*=.48;
   for(let j=0;j<3;j++){
     inkShape(j===0?'#1d3541':'#617375',-39,-11+j*6,40,-11+j*6,45,-5+j*6,-45,-5+j*6);
   }
@@ -112,7 +113,7 @@ function drawYuzuHome(){
   inkShape('#589874',40,-37,45,-44,55,-41,48,-36);
   if(!away) yuzuStar(39,-28,7,'#fffde3');
   ctx.globalAlpha=1;
-  yuzuCaption(away?'柚子出门了 · '+away+' 秒后回家':'柚子的小屋',-95);
+  if(!behind) yuzuCaption(away?'柚子出门了 · '+away+' 秒后回家':'柚子的小屋',-95);
   ctx.restore();
 }
 

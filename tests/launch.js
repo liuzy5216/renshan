@@ -24,7 +24,7 @@ export function launch(store = {}) {
     localStorage: { getItem: key => store[key] ?? null, setItem: (key, value) => { store[key] = value } },
     input: {}, stickL: {}, stickR: {}, makePart: noop, setTimeout: noop, clearTimeout: noop
   });
-  for (const name of ['config', 'items', 'world', 'entities', 'ui', 'realms', 'bestiary', 'heroes', 'yuzu']) {
+  for (const name of ['config', 'terrain', 'items', 'world', 'entities', 'ui', 'realms', 'bestiary', 'heroes', 'yuzu']) {
     const file = new URL('../js/' + name + '.js', import.meta.url);
     runInContext(readFileSync(file, 'utf8'), game, {filename: file.pathname});
   }

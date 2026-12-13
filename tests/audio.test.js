@@ -43,11 +43,17 @@ test('五境均能调度音乐与环境声，静音和音量跨重载保留',()=
     const count=events.length;
     sfx.tick();
     assert.ok(events.length>count);
+    if(realm!=='surface'){
+      const start=events.length;
+      sfx.passage(realm,true);
+      sfx.passage(realm,false);
+      assert.ok(events.length>start);
+    }
   }
   g.$('music').value='23';g.$('music').oninput();
   g.$('silence').onclick();
   const count=events.length;
-  sfx.swing();sfx.thunder();sfx.tick();
+  sfx.swing();sfx.thunder();sfx.tick();sfx.passage('sky',true);
   assert.equal(events.length,count);
   const reload=audio(store);
   assert.equal(reload.g.$('music').value,23);

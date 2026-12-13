@@ -53,7 +53,7 @@ function brushRect(g,x,y,w,h){
 
 // ================= 山场：无界山块 =================
 // 一座山 = 无穷多个 720×720 的山块。每块由（种子 + 块坐标）掷定：群系、石墙、料场、妖穴、遗迹。
-// 走到哪生成到哪，走回去还是原样；块与块的边界带永不放墙，所以山永远走得通。
+// 走到哪生成到哪，走回去还是原样；洞天、空岛在山块边界中央留出通道。
 var BIOMES = {
   plain: {name:'原野', tint:[152,140,106,0.055], nodes:['cao','cao','tong','tong','tie','gu','yu','lingzhi'], foes:['dog','dog','fox','ink','charger','rakshasa','minotaur','scarab']},
   pine:  {name:'松林', tint:[74,102,78,0.075],   nodes:['mu','song','song','mu','teng','tong','tie','lingzhi'],      foes:['wolf','fox','dog','ink','spitter','charger','rakshasa','garuda','nine_fox']},
@@ -66,11 +66,11 @@ var BIOMES = {
 };
 var BIOME_KEYS = ['plain','pine','waste','marsh','shoal','bamboo','ember','snow'];
 
-function h32(a,b,c){
+function h32(a,b,c,seed=SEED){
   var h = Math.imul(a|0, 374761393);
   h = (h + Math.imul(b|0, 668265263))|0;
   h = (h ^ Math.imul(c|0, 1442695041))|0;
-  h = (h ^ Math.imul(SEED|0, 2654435761))|0;
+  h = (h ^ Math.imul(seed|0, 2654435761))|0;
   h = Math.imul(h ^ (h>>>15), 2246822519);
   h = Math.imul(h ^ (h>>>13), 3266489917);
   h = (h ^ (h>>>16))>>>0;
@@ -141,6 +141,7 @@ var OBST = {
   snowpine:{name:'雪松',   shape:'c', r:[22,30],  hp:80,  mat:'mu',   n:2},
   iceblk:  {name:'冰岩',   shape:'r', w:[60,120], h:[36,56], hp:90, mat:'shui', n:1, bonus:'han'},
   drift:   {name:'雪堆',   shape:'c', r:[24,36],  hp:22,  mat:'shui', n:1},
+  cavewall:{name:'洞天岩壁', shape:'r', hp:168, mat:'shi', n:2, bonus:'tie'},
   // 遗迹
   ruinwall:{name:'断墙',   shape:'r', w:[20,20],  h:[20,20], hp:150, mat:'shi', n:1, bonus:'brick'}
 };
@@ -246,6 +247,7 @@ var NPCS = [
    greet:'「少侠入山持刃，切记【昼采夜战】：白昼 90 秒适合挖矿、采集灵芝与打造营地；黑夜 60 秒山中妖邪与域外神话怪物齐出。多备护甲与法宝方能走得更远！」',
    trades:[
      {id:'g_yuzu',ch:'星',name:'林间的光球',tip:'南边屋檐下有时会亮起一颗星。去找柚子吧，他一跃而起，就能分你三道星光。若是门灯暗了，等他回来便是。',cost:{},desc:'打听营地南边的孩子'},
+     {id:'g_wind',ch:'风',name:'问路空岛',tip:'叶子打着旋儿往天上飞时，便是起风了。去山图上找「风」字，赶在风停前走进去乘风。回来时顺着原来的垂云藤滑下，哪怕风散了也能到家。',cost:{},desc:'打听起风的地方与回山的路'},
      {id:'g_guide',ch:'魄',name:'集魄之法',tip:'翻开图鉴，查看每种妖物的栖息地。斩够数量，再收一件专属掉落，就可装备它的魄。',cost:{},desc:'了解如何借用妖物的招式'},
      {id:'g_tip1', ch:'卷', name:'山海密卷·白昼与黑夜', tip:'白昼采矿安全，黑夜妖邪现形；随时可在行囊切换快捷键，或去行脚商人处购置便携营火与传送符！', cost:{}, desc:'免费阅览山中生存法则'},
      {id:'g_tip2', ch:'诀', name:'神兵密卷·防具与法宝', tip:'行囊左侧新增「护甲」与「法宝」双槽位！神玉战衣配旧日符咒或阿修罗金刚腕，可轻松抗衡三阶与神话 Boss。', cost:{}, desc:'免费阅览装备搭配秘诀'},

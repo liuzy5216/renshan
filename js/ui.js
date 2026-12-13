@@ -27,6 +27,7 @@ function syncHUD(){
   if(xf) xf.style.transform='scaleX('+clamp(PLh.xp/xpNeed(PLh.lv),0,1).toFixed(3)+')';
   setText($('lvText'), PLh.lv+((PLh.pts||PLh.pp)?' ·':''));
   setText(el.timeNum, fmtTime(G.elapsed));
+  setText($('altitude'), Math.round(terrainZ(P.x,P.y)/6)+'丈');
   setText(el.threatNum, cnNum(clamp(G.threat,1,20)));
   var dh=$('dayHud');
   if(dh){
@@ -512,7 +513,11 @@ function craft(id){
   var cost = recipeCost(r);
   var useStock=(r.where!=='bag');
   if(useStock ? !stockHas(cost) : !bagHas(cost)) return;
-  if(!r.lv && bagIndex(r.out)<0 && META.bag.length>=bagCap()){ toast('行囊满了'); return; }
+  if(!r.lv && bagIndex(r.out)<0 && META.bag.length>=bagCap()){
+    // 先核算本次消耗腾出的格子，能装下成品才扣材料。
+    const freed=META.bag.filter(s=>s.n<=cost[s.id]).length;
+    if(META.bag.length-freed>=bagCap()){ toast('行囊满了'); return; }
+  }
   if(useStock) stockPay(cost); else bagPay(cost);
   if(r.lv){
     META.craft[r.lv]=lv+1;
@@ -661,6 +666,7 @@ function renderRecipeList(box, where){
   for(var i=0;i<RECIPES.length;i++){
     var r=RECIPES[i];
     if(r.where!==where) continue;
+    if(r.trace && !bagCount(r.trace)) continue;
     if(where!=='bag' && r.grp && r.grp!==lastGrp){
       lastGrp=r.grp;
       html+='<div class="fgrp">'+r.grp+'</div>';
@@ -775,62 +781,128 @@ function destroyOne(){
 }
 
 
+// 遗迹和自建木箱共用双栏界面。用物品栈本身记录选择，取空后不会误选下一格。
+var chestSelection=null;
+function chestGrid(stacks,cap,source){
+  var html='';
+  for(var i=0;i<Math.max(stacks.length,cap);i++){
+    var stack=stacks[i];
+    if(!stack){ html+='<span aria-hidden="true"></span>'; continue; }
+    var it=ITEMS[stack.id];
+    html+='<button type="button" data-action="'+source+'" data-index="'+i+'" aria-pressed="'+(stack===chestSelection)+'">'
+      +'<i class="'+it.kind+'">'+it.ch+'</i><span>'+it.name+'</span><b>×'+stack.n+'</b></button>';
+  }
+  return html;
+}
 function renderChest(){
-  var st=$('chestStore'), bg=$('chestBag');
-  if(!st||!bg) return;
-  var items=(chestBuild&&chestBuild.items)||[];
-  var html='', i;
-  for(i=0;i<chestSlots();i++){
-    var s2=items[i];
-    if(!s2){ html+='<div class="slot empty"></div>'; continue; }
-    var it=ITEMS[s2.id];
-    html+='<div class="slot" data-store="'+i+'">'+it.ch+(s2.n>1?'<b>'+s2.n+'</b>':'')+'</div>';
-  }
-  st.innerHTML=html;
-  var h2='';
-  for(i=0;i<bagCap();i++){
-    var t=META.bag[i];
-    if(!t){ h2+='<div class="slot empty"></div>'; continue; }
-    var it2=ITEMS[t.id];
-    h2+='<div class="slot" data-put="'+i+'">'+it2.ch+(t.n>1?'<b>'+t.n+'</b>':'')+'</div>';
-  }
-  bg.innerHTML=h2;
+  var items=chestBuild.items;
+  $('chestStore').innerHTML=chestGrid(items,chestSlots(),'take');
+  $('chestBag').innerHTML=chestGrid(META.bag,bagCap(),'store');
+  setText($('chestUsed'),items.length+' / '+chestSlots());
+  setText($('chestBagUsed'),META.bag.length+' / '+bagCap());
+  $('chestAll').disabled=!items.length;
+  renderChestSelection();
 }
-function chestStore(i){
-  var s=META.bag[i];
-  if(!s || !chestBuild) return;
-  var arr=chestBuild.items||(chestBuild.items=[]);
-  var idx=-1, k;
-  for(k=0;k<arr.length;k++) if(arr[k].id===s.id){ idx=k; break; }
-  if(idx<0){
-    if(arr.length>=chestSlots()){ toast('箱子满了'); return; }
-    arr.push({id:s.id, n:s.n});
-  } else arr[idx].n+=s.n;
-  META.bag.splice(i,1);
-  if(SFX.pick) SFX.pick();
-  saveMeta(); renderChest(); renderBag(); renderMats(); syncHUD();
+function renderChestSelection(){
+  var stack=chestSelection, fromBag=META.bag.includes(stack), it=stack && ITEMS[stack.id];
+  setText($('chestName'),stack?(fromBag?'行囊':'箱内')+' · '+it.name+' ×'+stack.n:
+    (chestBuild.items.length?'选择物品':'箱子已空'));
+  setText($('chestDesc'),stack?it.desc:'点选箱内物品取出，点选行囊物品存入。');
+  setText($('chestMove'),fromBag?'存入':'取出');
+  setText($('chestStack'),fromBag?'存整组':'取整组');
+  $('chestQty').value=1;
+  $('chestQty').max=stack?stack.n:1;
+  $('chestControls').disabled=!stack;
 }
-function chestTake(i){
-  var arr=chestBuild&&chestBuild.items;
-  if(!arr || !arr[i]) return;
-  var s=arr[i];
-  if(!bagAdd(s.id, s.n)){ toast('行囊放不下'); return; }
-  arr.splice(i,1);
-  if(SFX.pick) SFX.pick();
-  renderChest(); renderBag(); renderMats(); syncHUD();
+function finishChestMove(msg){
+  if(chestSelection && !chestSelection.n) chestSelection=null;
+  SFX.pick();
+  saveMeta(); renderChest(); renderMats(); syncHUD();
+  setText($('chestStatus'),msg);
+}
+function moveChestStack(fromBag,i,n){
+  if(!chestBuild) return false;
+  var items=chestBuild.items, from=fromBag?META.bag:items, stack=from[i];
+  if(!stack) return false;
+  if(n===undefined) n=stack.n;
+  if(!Number.isInteger(n) || n<1 || n>stack.n){
+    setText($('chestStatus'),'请输入 1 到 '+stack.n+' 之间的整数');
+    return false;
+  }
+  if(fromBag){
+    var old=items.find(s=>s.id===stack.id);
+    if(old) old.n+=n;
+    else if(items.length<chestSlots()) items.push({id:stack.id,n:n});
+    else { setText($('chestStatus'),'箱子已满，请先取出一组物品'); return false; }
+  } else if(!bagAdd(stack.id,n)){
+    setText($('chestStatus'),'行囊已满，物品仍在箱中');
+    return false;
+  }
+  stack.n-=n;
+  if(!stack.n) from.splice(i,1);
+  finishChestMove((fromBag?'已存入':'已取出')+' · '+ITEMS[stack.id].name+' ×'+n);
+  return true;
+}
+function chestTakeAll(){
+  if(!chestBuild) return;
+  var items=chestBuild.items, before=items.length;
+  // 行囊满格后仍要尝试合并后面的同类物品。原地移除，保持和山图存档的引用。
+  for(var i=0;i<items.length;){
+    if(bagAdd(items[i].id,items[i].n)) items.splice(i,1);
+    else i++;
+  }
+  if(before===items.length){ setText($('chestStatus'),'行囊已满，物品仍在箱中'); return; }
+  if(!items.includes(chestSelection)) chestSelection=null;
+  finishChestMove(items.length?'已取出 '+(before-items.length)+' 组，行囊已满，余下的留在箱中':'已全部取出');
+}
+function chestClick(e){
+  var button=e.target.closest('[data-action]');
+  if(!button || !chestBuild) return;
+  var action=button.dataset.action;
+  if(action==='all'){ chestTakeAll(); return; }
+  if(action==='take' || action==='store'){
+    chestSelection=(action==='take'?chestBuild.items:META.bag)[button.dataset.index];
+    $('chest').querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed','false');
+    button.setAttribute('aria-pressed','true');
+    setText($('chestStatus'),'');
+    renderChestSelection();
+    return;
+  }
+  if(!chestSelection) return;
+  var qty=$('chestQty'), n=Number(qty.value);
+  if(action==='less' || action==='more'){
+    qty.value=clamp(Math.floor(n)+(action==='more'?1:-1),1,chestSelection.n);
+    return;
+  }
+  var fromBag=META.bag.includes(chestSelection);
+  var index=(fromBag?META.bag:chestBuild.items).indexOf(chestSelection);
+  moveChestStack(fromBag,index,action==='stack'?chestSelection.n:n);
 }
 function openChest(b){
-  chestBuild=b; chestOpen=true;
-  if(b) b.open=true;
+  if(!b || G.state!=='playing') return;
+  chestBuild=b; chestOpen=true; b.open=true;
+  b.items=b.items||[];
+  chestSelection=b.items[0]||null;
+  G.state='chest'; input.attack=input.mouseDown=false; input.keys={};
+  stickL.active=stickR.active=false; stickL.id=stickR.id=null;
+  updateBenchTip();
+  setText($('chestTitle'),b.ruinKey?'遗迹宝箱':'木箱');
+  setText($('chestHint'),b.ruinKey?'留在箱中的物品，随时可以回来取。':'工作台和锻器台可直接取用箱中材料。');
+  setText($('chestStatus'),'');
   renderChest();
+  $('chestStore').scrollTop=$('chestBag').scrollTop=0;
   showOverlay('chest');
-  if(G.state==='playing'){ G.state='chest'; input.attack=false; }
+  SFX.gather?.('mu');
+  ($('chest').querySelector('[aria-pressed="true"]')||$('chestBack')).focus();
 }
 function closeChest(){
-  if(chestBuild) chestBuild.open=false;
-  chestOpen=false; chestBuild=null;
+  if(!chestBuild) return;
+  chestBuild.open=!!chestBuild.ruinKey && !chestBuild.items.length;
+  chestOpen=false; chestBuild=null; chestSelection=null;
   hideOverlay('chest');
-  if(G.state==='chest'){ G.state='playing'; input.attack=input.mouseDown; }
+  G.state='playing'; input.attack=input.mouseDown=false; input.keys={};
+  SFX.gather?.('mu');
+  updateBenchTip();
 }
 
 function nearBench(){
@@ -875,12 +947,15 @@ function updateTitleStats(){
 }
 
 // ================= 山图快照（人物另存） =================
+function copyChestItems(items){
+  return items.map(s=>({id:s.id,n:s.n}));
+}
 function snapshot(){
   var bv=[], i, k, dead={};
   for(i=0;i<builds.length;i++){
     var b=builds[i];
     bv.push([b.type, Math.round(b.x), Math.round(b.y), Math.round((b.ang||0)*100)/100,
-             (b.items && b.items.length)?b.items:{0:0}]);
+             (b.items && b.items.length)?copyChestItems(b.items):[]]);
   }
   for(k in chg){
     if(chg[k] && chg[k].length) dead[k]=chg[k].slice(0,64);
@@ -891,10 +966,15 @@ function snapshot(){
   }
   var vis=[];
   for(k in visitedKeys) vis.push(k);
+  // 没有物品时沿用旧档的区块键，其余箱子额外保存内容。
+  var opened=Object.keys(openedKeys).map(key=>{
+    var items=openedKeys[key];
+    return items.length?[key,copyChestItems(items)]:key;
+  });
   return {
-    v:2, ob:3, seed:SEED, at:Date.now(), realm:realmId, layers:realmLayers,
+    v:2, ob:3, seed:SEED, at:Date.now(), realm:realmId, layers:realmLayers, wind:surfaceWind,
     p:[Math.round(P.x), Math.round(P.y)],
-    builds:bv, dead:dead, ndead:ndead, vis:vis, opened:Object.keys(openedKeys),
+    builds:bv, dead:dead, ndead:ndead, vis:vis, opened:opened,
     g:{elapsed:Math.round(G.elapsed*10)/10, kills:G.kills, threat:G.threat,
        matsGained:G.matsGained, deaths:G.deaths||0,
        dt:Math.round((G.dayTime||0)*10)/10, dc:G.dayCount||1,
@@ -924,7 +1004,10 @@ function loadRealmTerrain(sv){
     if(sv.dead && sv.ob===3){ for(k in sv.dead) chg[k]=sv.dead[k].slice(0); }
     if(sv.ndead){ for(k in sv.ndead) nodeChg[k]=sv.ndead[k].slice(0); }
     if(sv.vis){ for(i=0;i<sv.vis.length;i++) visitedKeys[sv.vis[i]]=1; }
-    if(sv.opened){ for(i=0;i<sv.opened.length;i++) openedKeys[sv.opened[i]]=1; }
+    for(var entry of sv.opened||[]){
+      if(typeof entry==='string') openedKeys[entry]=1;
+      else if(Array.isArray(entry) && Array.isArray(entry[1])) openedKeys[entry[0]]=copyChestItems(entry[1]);
+    }
   } else {
     // 旧档：把原来的墙与穴固定在山里，山继续往外长
     SEED=(Math.random()*2147483647)|0;
@@ -935,16 +1018,16 @@ function loadRealmTerrain(sv){
 
   P.x=sv.p?sv.p[0]:START.x;
   P.y=sv.p?sv.p[1]:START.y;
-  syncWorld(true);
 
   var bl=sv.builds||[];
   for(i=0;i<bl.length;i++){
     if(!BUILDS[bl[i][0]]) continue;
     var bit=bl[i][4];
     builds.push({type:bl[i][0], x:bl[i][1], y:bl[i][2], ang:bl[i][3]||0, t:0, cd:0, warm:0, fire:0, lit:0,
-                 items:(bit && bit.length)?bit.map(function(x){ return {id:x.id, n:x.n}; }):null});
+                 items:(bit && bit.length)?copyChestItems(bit):null});
   }
-  rebuildSolids();
+  // 先还原建筑，再生成周围地形和气流，避开已有的营地。
+  syncWorld(true);
 }
 function respawn(){
   hideOverlay('dead');
@@ -1234,10 +1317,10 @@ function drawBigMap(){
   ctx.font='600 13px "Songti SC",serif';
   ctx.fillStyle='#f0c88d';
   var ly=y+vh+19;
-  ctx.fillText(realmId==='surface'?'洞 · 洞天　空 · 空岛　焚 · 焚界　溟 · 溟渊':'归 · 返回刃山　　'+REALMS[realmId].hint,W/2,ly,W-22);
+  ctx.fillText(realmId==='surface'?'洞 · 洞天　焚 · 焚界　溟 · 溟渊　'+windStatus():'归 · 返回刃山　　'+REALMS[realmId].hint,W/2,ly,W-22);
   ctx.fillStyle='#d8e5df';
   ctx.font='12px "Songti SC",serif';
-  ctx.fillText('靠近入口按 E 或点提示穿行　　红菱为巢，金三角为祭坛',W/2,ly+18,W-26);
+  ctx.fillText('靠近后按 E 或点提示　　红菱为巢，金三角为祭坛',W/2,ly+18,W-26);
   var keys=REALMS[realmId].biomes, columns=W<534?4:8;
   var step=Math.min((W-20)/columns,75);
   ctx.textAlign='left';

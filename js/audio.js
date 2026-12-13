@@ -168,6 +168,18 @@ const SFX=(()=>{
     kill(){if(ready('kill')){drum(.22);voice('noise',1530,160,.36,.24)}},
     hurt(){voice('triangle',245,52,.32,.32);voice('noise',650,90,.42,.4)},
     wave(){drum(.3);chime(220,.21);chime(330,.17,.18);chime(660,.11,.34)},
+    passage(kind,up){
+      if(kind==='sky'){
+        voice('noise',up?260:2700,up?2700:260,1.2,.55,0,0,'effects',.32);
+        [392,587,784].forEach((f,i)=>chime(f,.11,(up?i:2-i)*.16));
+      }else if(kind==='tide'){
+        voice('noise',1300,180,.8,.4);
+        for(let i=0;i<8;i++)voice('sine',rand(270,440),rand(680,990),.15,.1,.08*i,rand(-.4,.4));
+      }else{
+        voice('noise',kind==='ash'?1900:490,90,.92,.52,0,0,'effects',.16);
+        for(let i=0;i<4;i++)drum(.17-i*.025,i*.13);
+      }
+    },
     level(){[392,494,587,784].forEach((f,i)=>chime(f,.154,i*.095))},
     ult(){drum(.46);voice('noise',230,2800,.55,.43,0,0,'effects',.15);chime(293.66,.18,.09)},
     dash(){voice('noise',450,3000,.22,.35,0,0,'effects',.045);voice('sine',330,67,.14,.12)},

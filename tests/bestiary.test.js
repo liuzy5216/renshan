@@ -8,6 +8,7 @@ function start() {
   game.G.state = 'playing';
   game.P.invuln = 1e6;
   game.splat = () => {};
+  game.document.querySelectorAll = () => [];
   game.computeMods();
   const ids = Object.keys(game.ETYPES).filter(id => id !== 'boss').concat(Object.keys(game.BOSSDEF));
   const souls = runInContext('SOULS', game);
@@ -52,7 +53,126 @@ test('满行囊也可收集专属掉落，击杀和拾取都完成后才能得�
       game.drops.length = game.enemies.length = 0;
     }
     assert.ok(!game.bagCount('trace_'+id));
+    const before=entry.loot;
+    const material='trace_'+id;
+    assert.equal(game.codex().pending[material].n,before,id);
+    assert.equal(game.claimTrophy(material),false,id);
+    game.META.bag.pop();
+    assert.ok(game.claimTrophy(material),id);
+    assert.equal(game.bagCount(material),before,id);
+    assert.equal(entry.loot,before,id);
+    assert.equal(game.claimTrophy(material),false,id);
+    if(game.BOSSDEF[id]) assert.equal(game.codex().pending['relicWeapon_'+id].n,1,id);
   }
+});
+
+test('每种妖材都能拾取并随身炼制，丢出重捡和消耗不改变任务进度', () => {
+  const {game,ids,souls}=start();
+  for(const id of ids){
+    const trace='trace_'+id, item=game.ITEMS[trace];
+    assert.equal(item.kind,'mat',id);
+    assert.equal(item.name,souls[id].loot,id);
+    const recipe=game.RECIPES.find(r=>r.cost[trace]);
+    assert.equal(recipe.where,'bag',id);
+    game.META.bag=[];
+    game.recordHunt({type:game.BOSSDEF[id]?'boss':id,bk:id,x:game.P.x,y:game.P.y});
+    for(let j=0;j<50;j++) game.updateDrops(1/30);
+    assert.equal(game.bagCount(trace),1,id);
+    assert.equal(game.soulHunt(id).loot,1,id);
+    game.bagSel=game.bagIndex(trace);
+    game.dropOne();
+    game.drops[0].x=game.P.x; game.drops[0].y=game.P.y;
+    game.drops[0].pickupDelay=0;
+    game.updateDrops(1/30);
+    assert.equal(game.bagCount(trace),1,id);
+    game.renderRecipeList(game.$('bagRecipes'),'bag');
+    assert.ok(game.$('bagRecipes').innerHTML.includes(recipe.id),id);
+    game.craft(recipe.id);
+    assert.equal(game.bagCount(trace),0,id);
+    assert.equal(game.bagCount(recipe.out),recipe.n,id);
+    assert.equal(game.soulHunt(id).loot,1,id);
+    assert.ok(!game.$('bagRecipes').innerHTML.includes(recipe.id),id);
+  }
+});
+
+test('首领每次必掉一件自己的兵器，装备后使用兵器类别与专属效果', () => {
+  const {game}=start();
+  const names=new Set();
+  for(const id of Object.keys(game.BOSSDEF)){
+    const key='relicWeapon_'+id, item=game.ITEMS[key];
+    assert.equal(item.bossId,id);
+    assert.equal(item.slot,'blade');
+    assert.ok(!names.has(item.name));
+    names.add(item.name);
+    game.META.bag=[];
+    game.recordHunt({type:'boss',bk:id,x:game.P.x,y:game.P.y});
+    game.recordHunt({type:'boss',bk:id,x:game.P.x,y:game.P.y});
+    for(let j=0;j<50;j++) game.updateDrops(1/30);
+    assert.equal(game.bagCount(key),2,id);
+    assert.ok(game.equipItem(key),id);
+    assert.equal(game.META.equip.blade,key,id);
+    assert.equal(game.G.mods.wtype,item.wtype,id);
+    assert.ok(game.G.mods.dmg>12,id);
+    for(const effect of ['throwB','shock','chain','burn','echo','freeze','wrath','drink','crit','lifesteal','mythRed']){
+      if(item.stats[effect]) assert.equal(game.G.mods[effect],item.stats[effect],id+' '+effect);
+    }
+  }
+});
+
+test('随身炼制先检查空位，满包时可用最后一份妖材腾出格子', () => {
+  const {game}=start();
+  game.bagAdd('trace_fox',2);
+  while(game.META.bag.length<game.bagCap()) game.META.bag.push({id:'tong',n:1});
+  game.craft('refine_fox');
+  assert.equal(game.bagCount('trace_fox'),2);
+  assert.equal(game.bagCount('band'),0);
+  game.bagTake('trace_fox',1);
+  game.craft('refine_fox');
+  assert.equal(game.bagCount('trace_fox'),0);
+  assert.equal(game.bagCount('band'),2);
+});
+
+test('从图鉴提前收下战利品，存入木箱再取出，不重复结算', () => {
+  const {game}=start();
+  game.recordHunt({type:'boss',bk:'stormbird',x:game.P.x,y:game.P.y});
+  for(const key of ['trace_stormbird','relicWeapon_stormbird']) assert.ok(game.claimTrophy(key));
+  assert.equal(game.drops.length,0);
+  const chest={type:'chest',items:[]};
+  game.openChest(chest);
+  assert.ok(game.moveChestStack(true,game.bagIndex('trace_stormbird')));
+  assert.ok(game.moveChestStack(true,game.bagIndex('relicWeapon_stormbird')));
+  assert.equal(chest.items.length,2);
+  game.chestTakeAll();
+  assert.equal(chest.items.length,0);
+  assert.equal(game.bagCount('trace_stormbird'),1);
+  assert.equal(game.bagCount('relicWeapon_stormbird'),1);
+  assert.equal(game.soulHunt('stormbird').loot,1);
+  assert.ok(game.soulHunt('stormbird').earned);
+});
+
+test('未拾取的首领掉落可重载后从图鉴领取，旧档藏品可取一次', () => {
+  const store={}, game=launch(store);
+  game.createHero('寻星','storm');
+  game.enterMountain(0,'旧月');
+  game.recordHunt({type:'boss',bk:'giant',x:game.P.x,y:game.P.y});
+  game.toTitle();
+  const reload=launch(store);
+  reload.heroPrimaryAction();
+  reload.openBestiary();
+  const click=dataset=>reload.$('bestiary').click({target:{closest:()=>({dataset})}});
+  click({filter:'待领'});
+  assert.ok(reload.$('codexDetail').innerHTML.includes('撼岳锤'));
+  click({claim:'relicWeapon_giant'});
+  click({claim:'trace_giant'});
+  assert.equal(reload.bagCount('relicWeapon_giant'),1);
+  assert.equal(reload.bagCount('trace_giant'),1);
+  assert.ok(reload.soulHunt('giant').earned);
+  assert.equal(Object.keys(reload.codex().pending).length,0);
+  reload.META.codex={hunts:{dog:{kills:3,loot:2,earned:true}}};
+  assert.ok(reload.claimTrophy('trace_dog'));
+  assert.equal(reload.soulHunt('dog').loot,2);
+  assert.equal(reload.bagCount('trace_dog'),2);
+  assert.equal(reload.claimTrophy('trace_dog'),false);
 });
 
 test('全部魄技可施放、冷却期间不可连发或更换魄绕过冷却', () => {

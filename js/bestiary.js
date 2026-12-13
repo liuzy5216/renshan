@@ -1,4 +1,4 @@
-// 妖物图鉴。专属掉落单独存放在人物的图鉴里，不占用行囊或木箱。
+// 妖物图鉴。狩猎与收集进度跟随人物，消耗或存入木箱不会扣减进度。
 function soul(name,loot,goal,skill,cd,desc,cast){
   return {name,loot,goal,skill,cd,desc,cast};
 }
@@ -54,11 +54,18 @@ const SOULS={
   kiln:soul('熔炉君','熔心铸印',1,'焚城',10,'焚烧周身敌人，沿刃向喷出一枚巨火球。',p=>{ soulBlast(p,278,3.4,'burn'); soulShots(p,1,0,4,'burn',5,17); }),
   whale:soul('吞潮鲸','鲸落幽珀',1,'吞海',11,'将大范围敌人卷入寒潮，回复 18% 生命。',p=>{ soulBlast(p,374,3.8,'pull'); soulHeal(P.maxHp*0.18); })
 };
-for(const id in SOULS) MATCH['trace_'+id]=SOULS[id].loot.slice(-1);
+registerMonsterLoot(SOULS);
 
 function codex(){
   const book=META.codex||(META.codex={});
   if(!book.hunts) book.hunts={};
+  if(!book.pending){
+    book.pending={};
+    // 旧档的藏品只能看不能用，首次载入时允许逐项取出，不重复计入任务。
+    for(const [id,rec] of Object.entries(book.hunts)){
+      if(SOULS[id] && rec.loot>0) book.pending['trace_'+id]={n:rec.loot,counted:rec.loot};
+    }
+  }
   return book;
 }
 function soulHunt(id){
@@ -79,16 +86,51 @@ function recordHunt(e){
   rec.kills++;
   // 第一次必掉。此后小怪有一半几率掉落，首领仍然必掉。
   if(!rec.loot || BOSSDEF[id] || Math.random()<0.5){
-    spawnDrop(e.x,e.y,'trace_'+id,1,120,{home:true,pickupDelay:0.25});
+    dropTrophy(e,'trace_'+id);
   }
+  if(BOSSDEF[id]) dropTrophy(e,'relicWeapon_'+id);
   awardSoul(id);
   metaDirty=true;
+}
+// 死亡结算时就记入人物存档。回城、换境或重新载入导致地面物消失时，仍可从图鉴领取。
+function dropTrophy(e,item){
+  const pending=codex().pending;
+  if(!pending[item]) pending[item]={n:0,counted:0};
+  pending[item].n++;
+  spawnDrop(e.x,e.y,item,1,120,{home:true,pickupDelay:0.25,trophy:true});
+}
+function pickupTrophy(item){
+  const book=codex(), stack=book.pending[item], it=ITEMS[item];
+  if(!stack) return;
+  const fits=bagAdd(item,1);
+  if(fits){
+    stack.n--;
+    if(!stack.n) delete book.pending[item];
+  }else{
+    stack.counted++;
+    book.unread=it.bossId||it.source;
+  }
+  if(it.source) collectTrace(it.source,1);
+  pushText(P.x,P.y-(it.bossId?96:69),0,(fits?'+1 ':'图鉴待领 · ')+it.name,it.bossId?18:15,false);
+  metaDirty=true;
+}
+function claimTrophy(item){
+  const pending=codex().pending, stack=pending[item], it=ITEMS[item];
+  if(!stack || !bagAdd(item,stack.n)) return false;
+  if(it.source && stack.n>stack.counted) collectTrace(it.source,stack.n-stack.counted);
+  delete pending[item];
+  // 手动领取有可能早于自动拾取，只清掉本次结算的物品，不动玩家丢出的同名物品。
+  for(let i=drops.length-1;i>=0;i--){
+    if(drops[i].trophy && drops[i].type===item) drops.splice(i,1);
+  }
+  metaDirty=true;
+  return true;
 }
 function collectTrace(id,n){
   if(!SOULS[id]) return false;
   const rec=soulHunt(id);
   rec.loot+=n;
-  pushText(P.x,P.y-69,0,'+'+n+' '+SOULS[id].loot,15,false);
+  G.matsGained+=n;
   awardSoul(id);
   metaDirty=true;
   return true;
@@ -197,7 +239,8 @@ const codexFilters={
   '全部':()=>true,
   '妖物':id=>!BOSSDEF[id],
   '首领':id=>!!BOSSDEF[id],
-  '已得魄':id=>!!codex().hunts[id]?.earned
+  '已得魄':id=>!!codex().hunts[id]?.earned,
+  '待领':id=>!!(codex().pending['trace_'+id]||codex().pending['relicWeapon_'+id])
 };
 
 function syncSoulButton(){
@@ -275,7 +318,7 @@ function renderBestiary(reveal){
   const list=$('codexList'), detail=$('codexDetail');
   list.innerHTML=ids.map(id=>{
     const rec=book.hunts[id]||{}, def=SOULS[id];
-    const status=book.equipped===id?'已装备':rec.earned?'得魄':Math.min(rec.kills||0,def.goal)+' / '+def.goal;
+    const status=codexFilters['待领'](id)?'待领':book.equipped===id?'已装备':rec.earned?'得魄':Math.min(rec.kills||0,def.goal)+' / '+def.goal;
     return '<button type="button" data-beast="'+id+'" aria-pressed="'+(id===codexId)+'">'+
       '<canvas width="96" height="96" aria-hidden="true"></canvas><span>'+def.name+'</span>'+
       '<small class="'+(rec.earned?'obtained':'')+'">'+status+'</small></button>';
@@ -283,6 +326,11 @@ function renderBestiary(reveal){
   list.querySelectorAll('canvas').forEach((canvas,i)=>codexPortrait(canvas,ids[i],false));
   if(reveal) list.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
   if(!ids.length){
+    if(codexTab==='待领'){
+      list.innerHTML='<p>没有待领掉落</p>';
+      detail.innerHTML='<p>行囊满时，妖物专属材料与首领兵器会暂存在这里。</p>';
+      return;
+    }
     list.innerHTML='<p>尚未得魄</p>';
     detail.innerHTML='<p>完成任一妖物的狩猎与收集任务，即可获得它的魄。<br>魄会随人物前往其他山图。</p>';
     return;
@@ -291,12 +339,21 @@ function renderBestiary(reveal){
   const category=boss?cnNum(boss.tier)+'阶首领':'妖物';
   const hint=boss?'在巢穴或祭坛遭遇':ETYPES[id].tier?'击败 '+ETYPES[id].tier+' 个首领后出没':'夜间活跃';
   const equipped=book.equipped===id;
+  const trace='trace_'+id, weapon=ITEMS['relicWeapon_'+id];
+  const claims=['relicWeapon_'+id,trace].filter(key=>book.pending[key]).map(key=>{
+    const full=bagCount(key)===0 && META.bag.length>=bagCap();
+    return '<div class="codex-task"><span>'+ITEMS[key].name+' ×'+book.pending[key].n+'</span>'+
+      '<strong>'+(full?'行囊已满':'<button type="button" data-claim="'+key+'">领取到行囊 ›</button>')+'</strong></div>';
+  }).join('');
   detail.innerHTML=
     '<div class="codex-profile"><canvas width="320" height="320" aria-hidden="true"></canvas><div>'+
       '<small>'+category+'　·　'+hint+'</small><h3>'+def.name+'</h3>'+
       '<p>'+codexLocations(id)+'</p></div></div>'+
-    '<div class="codex-label">狩猎任务<span>共斩 '+(rec.kills||0)+'　·　藏品 '+(rec.loot||0)+'</span></div>'+
+    (claims?'<div class="codex-label">待领掉落</div>'+claims:'')+
+    '<div class="codex-label">狩猎任务<span>共斩 '+(rec.kills||0)+'　·　累计收集 '+(rec.loot||0)+'</span></div>'+
     codexTask('击杀'+def.name,rec.kills||0,def.goal)+codexTask('收集专属掉落「'+def.loot+'」',rec.loot||0,1)+
+    '<p>'+ITEMS[trace].desc+'</p>'+
+    (weapon?'<p>必掉兵器「'+weapon.name+'」 · '+weapon.effect+'</p>':'')+
     '<div class="codex-label">魄技<span>冷却 '+def.cd+' 秒</span></div>'+
     '<h4>'+def.skill+'</h4><p>'+def.desc+'</p>'+
     (rec.earned?
@@ -317,6 +374,9 @@ $('bestiary').addEventListener('click',ev=>{
   if(!btn) return;
   if(btn.dataset.filter){ codexTab=btn.dataset.filter; renderBestiary(true); }
   if(btn.dataset.beast){ codexId=btn.dataset.beast; renderBestiary(false); }
+  if(btn.dataset.claim && claimTrophy(btn.dataset.claim)){
+    SFX.pick(); saveMeta(); renderBestiary(true);
+  }
   if(btn.id==='equipSoul' && soulHunt(codexId).earned){
     const book=codex();
     book.equipped=book.equipped===codexId?null:codexId;

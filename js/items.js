@@ -194,8 +194,65 @@ var WTYPE = {
 var SLOTFULL = {blade:'兵器', guard:'护手', grip:'刀柄', charm:'铭', armor:'护甲', relic:'法宝'};
 var bagTab='inv', eqSel=null, dragJust=false, dropHoming=false, anvilOpen=false;
 
+// 每份妖材可在行囊里加工一次，图鉴和合成界面共用同一份产物表。
+const TROPHY_YIELDS={
+  dog:['gu',2], fox:['band',2], wolf:['whet',1], boar:['nail',3],
+  ink:['mo',2], charger:['tie',2], spitter:['song',2], splitter:['gem',1], mini:['mo',1],
+  deepone:['han',2], color:['gem',1], tentacle:['cord',2], rakshasa:['whet',2],
+  garuda:['jin',2], asura:['tie',4], minotaur:['tong',5], medusa:['shui',3],
+  cyclops:['brick',4], anubis:['jin',3], scarab:['jin',2], berserker:['salve',2],
+  valkyrie:['yin',3], xingtian:['han',3], nine_fox:['pill_high',1],
+  bat:['salve',1], geode:['yu',2], crane:['cord',1], kite:['yin',2],
+  wick:['camp_pack',1], salamander:['song',3], ray:['han',2], jelly:['shui',2],
+  moth:['yu',2], thorn:['cao',3],
+  wolfking:['pill_high',1], giant:['brick',8], stonebell:['gem',2], stormbird:['yin',6],
+  jiao:['shui',6], mandrill:['jin',5], bloodbat:['pill_high',2], sunhart:['gem',3],
+  flame:['jin',8], frost:['han',8], cthulhu:['gem',4], asura_king:['pill_high',3],
+  jormungandr:['han',10], kiln:['jin',10], whale:['pill_high',3]
+};
+
+function bossWeapon(name,ch,wtype,tint,stats,effect){
+  return {kind:'gear',slot:'blade',name,ch,wtype,tint,stats,effect};
+}
+const BOSS_WEAPONS={
+  wolfking:bossWeapon('啸月刀','啸','blade','#c6e6ff',{dmgMul:1.35,lenAdd:9,crit:0.12},'暴击率 +12%'),
+  giant:bossWeapon('撼岳锤','岳','hammer','#ffbc67',{dmgMul:1.3,lenAdd:10,hp:24},'生命上限 +24'),
+  stonebell:bossWeapon('暮钟锤','钟','hammer','#a4eded',{dmgMul:1.25,lenAdd:12,shock:1},'挥击震出冲击波'),
+  stormbird:bossWeapon('惊雷枪','雷','spear','#bcafff',{dmgMul:1.25,lenAdd:7,chain:1},'每三击引一次连锁雷'),
+  jiao:bossWeapon('逆鳞枪','鳞','spear','#76f4c4',{dmgMul:1.55,lenAdd:15,freeze:1},'命中减速 2 秒'),
+  mandrill:bossWeapon('赤面钺','魈','axe','#f88760',{dmgMul:1.6,lenAdd:14,wrath:1},'击杀积怒 +45%'),
+  bloodbat:bossWeapon('饮夜刀','夜','blade','#ff7192',{dmgMul:1.65,lenAdd:16,lifesteal:0.06},'吸取 6% 伤害为生命'),
+  sunhart:bossWeapon('逐日枪','曦','spear','#ffde72',{dmgMul:1.55,lenAdd:13,throwB:1},'挥击射出一道飞刃'),
+  flame:bossWeapon('焚天斧','焚','axe','#ff7b38',{dmgMul:1.95,lenAdd:20,burn:3},'命中引燃 3 秒'),
+  frost:bossWeapon('凝霜刀','霜','blade','#75e0ff',{dmgMul:2.05,lenAdd:28,freeze:2,crit:0.1},'命中减速 3.2 秒，暴击率 +10%'),
+  kiln:bossWeapon('熔心锤','熔','hammer','#ff4835',{dmgMul:1.9,lenAdd:21,shock:2,burn:1},'引燃目标并震出冲击波'),
+  whale:bossWeapon('吞海锤','鲸','hammer','#48cfff',{dmgMul:2,lenAdd:25,drink:6,hp:30},'生命上限 +30，每斩一敌回复 6 点'),
+  cthulhu:bossWeapon('沉眠之刃','渊','blade','#86e997',{dmgMul:2.12,lenAdd:30,throwB:2,mythRed:0.2},'挥击射出两道飞刃，神话伤害减免 20%'),
+  asura_king:bossWeapon('修罗六道斧','修','axe','#ff556c',{dmgMul:2.1,lenAdd:22,echo:1},'挥击后追加一次残影斩'),
+  jormungandr:bossWeapon('环世蛇矛','蟒','spear','#d7ff74',{dmgMul:2.08,lenAdd:25,chain:2,lifesteal:0.04},'每三击引连锁雷，吸血 4%')
+};
+
+function registerMonsterLoot(souls){
+  for(const [id,def] of Object.entries(souls)){
+    const trace='trace_'+id, [out,n]=TROPHY_YIELDS[id], product=ITEMS[out];
+    const result=product.name+(n>1?' ×'+n:'');
+    const ch=def.loot.slice(-1);
+    MATCH[trace]=ch;
+    ITEMS[trace]={name:def.loot,ch,kind:'mat',source:id,
+      desc:def.name+'专属材料。在行囊中可炼成'+result+'。'};
+    RECIPES.push({id:'refine_'+id,where:'bag',trace,ch:product.ch,name:def.loot+' → '+result,
+      desc:product.desc,cost:{[trace]:1},out,n});
+    const weapon=BOSS_WEAPONS[id];
+    if(!weapon) continue;
+    const key='relicWeapon_'+id;
+    MATCH[key]=weapon.ch;
+    ITEMS[key]={...weapon,bossId:id,
+      desc:def.name+'专属 · 伤害 +'+Math.round(100*(weapon.stats.dmgMul-1))+'%，长度 +'+weapon.stats.lenAdd+'。'+weapon.effect+'。'};
+  }
+}
+
 // 以 +x 为刃尖方向画兵器（手里的、器灵的都用它）
-function drawWeaponShape(type, L){
+function drawWeaponShape(type, L, itemId){
   ctx.lineCap='round'; ctx.lineJoin='round';
   if(type==='blade'){
     bladePath(L); ctx.fillStyle='#191713'; ctx.fill();
@@ -236,6 +293,24 @@ function drawWeaponShape(type, L){
     ctx.fillStyle='rgba(168,51,42,0.85)';
     ctx.fillRect(L*0.74-2,-4,26,8);
     ctx.fillStyle='#2C4652'; ctx.fillRect(-6,-3.5,12,7);
+  }
+  const weapon=ITEMS[itemId];
+  if(weapon?.bossId){
+    ctx.save();
+    const x=type==='hammer'?L*0.74+11:L*0.82, y=type==='axe'?-15:0;
+    ctx.shadowColor=ctx.strokeStyle=ctx.fillStyle=weapon.tint;
+    ctx.shadowBlur=7+Math.sin(G.t*5)*2;
+    ctx.lineWidth=1.8;
+    ctx.beginPath();
+    ctx.moveTo(12,0);
+    ctx.quadraticCurveTo(L*0.60,type==='blade'?4:0,x,y);
+    ctx.stroke();
+    ctx.translate(x,y);
+    ctx.beginPath();
+    ctx.moveTo(-9,0); ctx.lineTo(0,-5); ctx.lineTo(11,0); ctx.lineTo(0,5);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle='#fff8df'; ctx.fillRect(-2,-2,4,4);
+    ctx.restore();
   }
   ctx.lineCap='butt'; ctx.lineJoin='miter';
 }
