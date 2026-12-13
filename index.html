@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>刃山 · 五境行</title>
-<meta name="description" content="水墨斜视角动作冒险。踏遍五境，收集妖魄，修习百怪之技。">
+<meta name="description" content="水墨斜视角动作冒险。踏遍五境，狩猎百怪，以妖技替换怒斩绝学。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23E9E1CE'/%3E%3Cpath d='M7 27 L21 5 L25 8 L11 30 Z' fill='%23191713'/%3E%3Cpath d='M7 27 L11 30 L6 31 Z' fill='%23A8332A'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/scene.css">
@@ -34,7 +34,7 @@
         <div class="meter">
           <span>怒</span>
           <div class="bar rage" id="rageBar"><i id="rageFill"></i></div>
-          <span class="val tiny">怒斩</span>
+          <span class="val tiny" id="ultName">怒斩</span>
         </div>
         <div class="meter">
           <span>境</span>
@@ -69,7 +69,7 @@
 
     <div id="quickbar" class="quickbar"></div>
 
-    <div class="hud-keys">WASD 走位 · 左键挥斩 · 空格闪身 · 右键怒斩 · 1-5 快捷物 · I 行囊 · E 交互 · M 地图 · B 图鉴 · F 魄技</div>
+    <div class="hud-keys">WASD 走位 · 左键挥斩 · 空格闪身 · 右键/Q 怒斩绝技 · 1-5 快捷物 · I 行囊 · E 交互 · M 地图 · B 图鉴</div>
   </div>
 
   <button id="benchTip" class="bench-tip is-hidden" type="button">按 E · 工作台</button>
@@ -118,15 +118,15 @@
     <form method="dialog"><button aria-label="关闭指南" autofocus>×</button></form>
     <h2>游玩指南</h2>
     <h3>人物与山图</h3>
-    <p>先选人物，再选一座山。同一人物可以带着装备、修行和妖魄走进不同山图。在暂停菜单存档并退出，就能换人或换山。</p>
+    <p>先选人物，再选一座山。同一人物可以带着装备、修行和已解锁的绝技走进不同山图。在暂停菜单存档并退出，就能换人或换山。</p>
     <h3>踏遍五境</h3>
     <p>按 M 查看山图。找地裂或洞口下探洞天，沿火山裂隙进入焚界，从深泉潜入溟渊。看到「风」时，赶在风停前走进气流，按 E 或点提示乘风上岛。气流每次都会换地方，回程沿垂云藤滑下。</p>
     <h3>山势与筑造</h3>
     <p>上坡慢，下坡快。站得比目标高出三丈时，近战挥斩伤害增加 20%。选平地建造，靠近自建木栅栏或石垒按 E 收回。挥斩断墙和洞天岩壁能凿开道路。</p>
     <h3>宝箱与战利品</h3>
     <p>靠近箱子按 E，点选物品后可指定数量或取整组，剩下的留在箱里。妖材可在行囊中炼制，每位首领还会掉落专属武器。行囊满时，去图鉴的「待领」取回专属掉落。</p>
-    <h3>收魄与施技</h3>
-    <p>按 B 打开图鉴，查看每种妖物的击杀与掉落任务。完成后装备对应的魄，按 F 施放它的技能。</p>
+    <h3>妖物绝技 · 怒斩替换</h3>
+    <p>按 B 打开图鉴，查看每种妖物的击杀与掉落任务。完成后即可在图鉴中将其绝技设为主动「怒斩」，怒气攒满后按右键或 Q 直接打出该怪物的专属大招。</p>
     <h3>操作</h3>
     <p>WASD 移动，鼠标瞄准，按住左键挥斩，空格闪身，右键或 Q 怒斩。I 行囊，1–5 快捷物品，M 山图，Esc 暂停。</p>
     <p>触屏时，左侧拖动走位，右侧拖动挥斩。点右上角的「鉴」查看图鉴。</p>
