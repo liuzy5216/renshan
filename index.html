@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>刃山 · 一柄刀的肉鸽</title>
+<meta name="description" content="俯视角肉鸽动作游戏：你操控一柄刀，用挥斩、闪身、怒斩在墨妖山里活下去。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23E9E1CE'/%3E%3Cpath d='M7 27 L21 5 L25 8 L11 30 Z' fill='%23191713'/%3E%3Cpath d='M7 27 L11 30 L6 31 Z' fill='%23A8332A'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="stage">
+  <canvas id="cv"></canvas>
+
+  <!-- ===== 视图：HUD ===== -->
+  <div id="hud" class="is-hidden">
+    <div class="hud-tl">
+      <div class="wave-row">
+        <span id="killNum" class="big-num">0</span>
+        <span class="wave-label">斩</span>
+      </div>
+      <div class="meta"><span id="timeNum">00:00</span><span class="dot">·</span><span id="biomeTag">原野</span><span class="dot">·</span>山中 <span id="threatNum">一</span> 分凶</div>
+      <div class="meters">
+        <div class="meter">
+          <span>命</span>
+          <div class="bar hp"><i id="hpFill"></i></div>
+          <span class="val" id="hpText">100</span>
+        </div>
+        <div class="meter">
+          <span>怒</span>
+          <div class="bar rage" id="rageBar"><i id="rageFill"></i></div>
+          <span class="val tiny">怒斩</span>
+        </div>
+        <div class="meter">
+          <span>境</span>
+          <div class="bar xp"><i id="xpFill"></i></div>
+          <span class="val tiny" id="lvText">一</span>
+        </div>
+      </div>
+      <div class="mats" id="mats"></div>
+    </div>
+
+    <div id="dayHud" class="day-hud">
+      <span id="dayIcon" class="day-icon">☀</span>
+      <span id="dayPhase">白昼</span>
+      <div class="day-bar"><i id="dayFill"></i></div>
+      <span id="dayNum" class="day-num">第1天</span>
+    </div>
+
+    <div class="hud-tr">
+      <button id="btnMap" class="icon-btn craft-btn" type="button" aria-label="地图" title="地图（M）">图</button>
+      <button id="btnBag" class="icon-btn craft-btn" type="button" aria-label="行囊" title="行囊（I）">囊</button>
+      <button id="btnSound" class="icon-btn" type="button" aria-label="开关声音" title="声音">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 9v6h3l5 4V5L7 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7" class="wave1"/><path d="M19 6a8.5 8.5 0 0 1 0 12" class="wave2"/>
+        </svg>
+      </button>
+      <button id="btnPause" class="icon-btn" type="button" aria-label="暂停" title="暂停">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+          <path d="M9 5v14M15 5v14"/>
+        </svg>
+      </button>
+    </div>
+
+    <div id="quickbar" class="quickbar"></div>
+
+    <div class="hud-keys">WASD 走位 · 左键挥斩 · 空格闪身 · 右键怒斩 · 1-5 快捷物 · I 行囊 · E 交互 · M 地图</div>
+  </div>
+
+  <button id="benchTip" class="bench-tip is-hidden" type="button">按 E · 工作台</button>
+
+  <div id="buildBar" class="build-bar is-hidden">
+    <b id="buildBarName">木栅栏</b>
+    <span id="buildBarNum">剩 1</span>
+    <span class="k">左键落 · 右键 / Esc 收</span>
+  </div>
+
+  <div id="banner"></div>
+
+  <!-- ===== 视图：标题 ===== -->
+  <div id="title" class="overlay">
+    <div class="title-inner">
+      <div class="seal-stamp">肉<br>鸽</div>
+      <h1 class="game-title">刃山</h1>
+      <div class="title-rule"></div>
+      <p class="tagline">你是一柄刀。山里的一切，都在等你出鞘。</p>
+      <div class="manual">
+        <div class="manual-row"><b>WASD</b><span>走位</span></div>
+        <div class="manual-row"><b>鼠标</b><span>引刃</span></div>
+        <div class="manual-row"><b>左键</b><span>挥斩</span></div>
+        <div class="manual-row"><b>空格</b><span>闪身</span></div>
+        <div class="manual-row"><b>右键 / Q</b><span>怒斩</span></div>
+        <div class="manual-row"><b>I</b><span>行囊</span></div>
+        <div class="manual-row"><b>E</b><span>工作台</span></div>
+        <div class="manual-row"><b>M</b><span>山图</span></div>
+        <div class="manual-row"><b>ESC</b><span>暂停</span></div>
+      </div>
+      <p class="touch-tip">左侧摇杆走位 · 右侧挥斩 · 攻击键旁闪身与怒斩</p>
+      <div class="title-actions">
+        <button id="startBtn" class="ink-btn" type="button">入山</button>
+        <button id="bagBtn" class="ghost-btn" type="button">行囊</button>
+        <button id="saveBtn" class="ghost-btn" type="button">山图</button>
+      </div>
+      <p class="best-line">最长活 <span id="bestTime">—</span>　·　料 <span id="matTotal">0</span></p>
+      <p class="save-line" id="saveLine">尚无山图</p>
+    </div>
+  </div>
+
+  <!-- ===== 视图：锻刀（局外） ===== -->
+  <div id="forge" class="overlay is-hidden">
+    <div class="forge-wrap">
+      <div class="lv-kicker">局外 · 磨刀</div>
+      <h2 class="lv-title">锻刀</h2>
+      <p class="forge-soul">刃魄 <b id="soulNum2">0</b><span>刀断一次，山里的东西便还你一点</span></p>
+      <div id="forgeList" class="forge-list"></div>
+      <button id="forgeBack" class="ghost-btn" type="button">合上刀匣</button>
+    </div>
+  </div>
+
+  <!-- ===== 视图：卷宗（存档） ===== -->
+  <div id="saves" class="overlay is-hidden">
+    <div class="saves-wrap">
+      <div class="lv-kicker">同时开着几座山 · 山图</div>
+      <h2 class="lv-title">山图</h2>
+      <p class="saves-tip">每座山都是开卷时新掷的：墙、妖穴、料场全不重样。<br>刀断了总在入山处还魂，山本身不会重排。</p>
+      <div id="saveList" class="save-list"></div>
+      <button id="savesBack" class="ghost-btn" type="button">合上山图</button>
+    </div>
+  </div>
+
+  <!-- ===== 视图：背包 ===== -->
+  <div id="bag" class="overlay is-hidden">
+    <button class="ov-x" type="button" data-close="bag" aria-label="关闭" title="关闭（Esc）">×</button>
+    <div class="bag-wrap">
+      <div class="lv-kicker">随身 · 行囊</div>
+      <h2 class="lv-title">行囊</h2>
+      <div class="bag-tabs" id="bagTabs">
+        <button type="button" data-tab="inv" class="on">行囊</button>
+        <button type="button" data-tab="skill">修行</button>
+        <button type="button" data-tab="pets">器灵</button>
+      </div>
+      <div class="bag-pane" data-pane="inv">
+        <div class="inv-layout">
+          <div class="equip-col">
+            <p class="col-kick">身上</p>
+            <div class="eq-grid" id="eqGrid"></div>
+            <div class="eq-stats" id="eqStats"></div>
+          </div>
+          <div class="inv-col">
+            <div id="bagGrid" class="bag-grid"></div>
+            <div id="bagDetail" class="bag-detail"></div>
+            <p class="bag-note" id="bagNote"></p>
+          </div>
+        </div>
+        <div class="bag-sub">随身制作</div>
+        <div id="bagRecipes" class="forge-list"></div>
+        <p class="bag-hint">把兵器、护手拖到左边对应格子即可换上；拖回右边就卸下。重东西要有台子——在工作台 / 锻器台旁按 E</p>
+      </div>
+      <div class="bag-pane is-hidden" data-pane="skill" id="skillPane"></div>
+      <div class="bag-pane is-hidden" data-pane="pets" id="petPane"></div>
+      <button id="bagBack" class="ghost-btn" type="button">合上行囊</button>
+    </div>
+  </div>
+
+  <!-- ===== 视图：工作台 ===== -->
+  <div id="bench" class="overlay is-hidden">
+    <button class="ov-x" type="button" data-close="bench" aria-label="关闭" title="关闭（Esc）">×</button>
+    <div class="forge-wrap">
+      <div class="lv-kicker">台上有火 · 工作台</div>
+      <h2 class="lv-title">工作台</h2>
+      <p class="bench-wear" id="benchWear"></p>
+      <div id="benchList" class="forge-list"></div>
+      <button id="benchBack" class="ghost-btn" type="button" style="margin-top:20px">离开工作台</button>
+    </div>
+  </div>
+
+  <div id="anvil" class="overlay is-hidden">
+    <button class="ov-x" type="button" data-close="anvil" aria-label="关闭" title="关闭（Esc）">×</button>
+    <div class="forge-wrap">
+      <div class="lv-kicker">炉火正旺 · 锻器台</div>
+      <h2 class="lv-title">锻器台</h2>
+      <p class="bench-wear" id="anvilWear"></p>
+      <div id="anvilList" class="forge-list"></div>
+      <div class="bag-sub">唤灵</div>
+      <p class="bench-wear">多余的兵器喂墨核，唤成器灵：跟着你打、替你采料、帮你守点。在行囊「器灵」页指派。</p>
+      <div id="awakenList" class="forge-list"></div>
+      <p class="bag-note" id="anvilNote"></p>
+      <button id="anvilBack" class="ghost-btn" type="button" style="margin-top:20px">离开锻器台</button>
+    </div>
+  </div>
+
+  <div id="chest" class="overlay is-hidden">
+    <button class="ov-x" type="button" data-close="chest" aria-label="关闭" title="关闭（Esc）">×</button>
+    <div class="forge-wrap">
+      <div class="lv-kicker">放下就能回来取 · 木箱</div>
+      <h2 class="lv-title">木箱</h2>
+      <p class="bench-wear">点行囊里的东西存进来 · 点箱里的东西拿出去</p>
+      <div class="bag-grid" id="chestStore"></div>
+      <p class="fgrp" style="max-width:400px;margin:14px auto 6px;text-align:left">行囊</p>
+      <div class="bag-grid" id="chestBag"></div>
+      <button id="chestBack" class="ghost-btn" type="button">合上箱子</button>
+    </div>
+  </div>
+
+  <!-- ===== 视图：NPC 交互 ===== -->
+  <div id="npcModal" class="overlay is-hidden">
+    <button class="ov-x" type="button" data-close="npcModal" aria-label="关闭" title="关闭（Esc）">×</button>
+    <div class="npc-wrap">
+      <div class="npc-head">
+        <div class="npc-portrait" id="npcPortrait">商</div>
+        <div class="npc-meta">
+          <div class="npc-role" id="npcRole">行脚奇商</div>
+          <h2 class="npc-title" id="npcTitle">行脚商人·多宝</h2>
+        </div>
+      </div>
+      <div class="npc-bubble" id="npcBubble">「客官，山路迢迢，我这行囊里藏着山外奇珍，只要你带够了金银玉石或灵芝兽骨，尽管开口挑！」</div>
+      <div class="npc-list" id="npcList"></div>
+      <button id="npcBack" class="ghost-btn" type="button" style="align-self:center">抱拳告别</button>
+    </div>
+  </div>
+
+  <!-- ===== 视图：死亡 ===== -->  <!-- ===== 视图：死亡 ===== -->
+  <div id="dead" class="overlay is-hidden">
+    <div class="dead-wrap">
+      <div class="dead-char">殁</div>
+      <p class="dead-line">刀断了。</p>
+      <p class="dead-sub">山没塌，卷没烧——东西都还在原处，只把你送回入山的地方。</p>
+      <div class="dead-stats">
+        <div><b id="deadKills">0</b><span>斩</span></div>
+        <div><b id="deadMats">0</b><span>采</span></div>
+        <div><b id="deadTime">00:00</b><span>时</span></div>
+        <div><b id="deadDeaths">0</b><span>折</span></div>
+      </div>
+      <div class="title-actions">
+        <button id="againBtn" class="ink-btn" type="button">还魂归穴</button>
+        <button id="bagBtn2" class="ghost-btn" type="button">行囊</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 视图：暂停 ===== -->
+  <div id="paused" class="overlay is-hidden">
+    <div class="pause-wrap">
+      <div class="dead-char small">歇</div>
+      <div class="pause-actions">
+        <button id="resumeBtn" class="ink-btn" type="button">继续</button>
+        <button id="restartBtn" class="ghost-btn" type="button">存档并退出</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="js/config.js"></script>
+<script src="js/items.js"></script>
+<script src="js/world.js"></script>
+<script src="js/entities.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>

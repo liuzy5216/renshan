@@ -7,6 +7,15 @@ import { dirname, join } from 'node:path'
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const htmlContent = readFileSync(join(__dirname, 'index.html'), 'utf-8')
 
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml'
+}
+
 const app = new Hono()
 
 app.get('/health', (c) => c.text('OK'))
