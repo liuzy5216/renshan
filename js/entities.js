@@ -1584,6 +1584,21 @@ function tryUltimate(){
   if(G.state!=='playing') return;
   if(G.rage<100 || P.ultT>0) return;
   var sp = typeof equippedSoulProfile === 'function' ? equippedSoulProfile() : null;
+  if(sp && typeof castMonsterUltimate === 'function'){
+    if(sp.id==='stormbird' && !nearestEnemyTo(P.x,P.y,435)){ toast('附近没有落雷目标'); return; }
+    G.rage=0;
+    P.invuln=Math.max(P.invuln,1.2);
+    G.shake=Math.max(G.shake,9);
+    castMonsterUltimate(sp.id);
+    if(sp.combat && sp.combat.ult){
+      var ultKind = sp.combat.ult.kind;
+      P.ultSoulKind = ultKind;
+      var ringFx = ultKind==='burn_nova'?'burn':ultKind==='frost_prison'?'slow':ultKind==='void_pull'?'pull':ultKind==='crit_rend'?'bleed':null;
+      rings.push({x:P.x,y:P.y,r:24,maxR:Math.max(W,H)*0.38,life:0.52,max:0.52,dmg:G.mods.dmg*0.8*(G.mods.ult||1),hit:new Set(),soulEffect:ringFx,isCrit:(ultKind==='crit_rend')});
+    }
+    SFX.ult();
+    return;
+  }
   var ultKind = sp ? sp.combat.ult.kind : null;
   G.rage=0;
   P.ultT=1.5; P.ultTick=0; P.ultA=P.aim;
