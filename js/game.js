@@ -233,7 +233,8 @@ function updateRings(dt){
         var d=hyp(e.x-r.x, e.y-r.y);
         if(d < r.r+e.r && d > r.r-80){
           r.hit.add(e.id);
-          hitEnemy(e, r.dmg, {angle:Math.atan2(e.y-r.y, e.x-r.x)});
+          hitEnemy(e, r.dmg, {angle:Math.atan2(e.y-r.y, e.x-r.x), forceCrit:!!r.isCrit});
+          if(r.soulEffect && typeof applySoulEffect === 'function') applySoulEffect(e, r.soulEffect);
         }
       }
     }

@@ -83,7 +83,15 @@ var ITEMS = {
   relic_eldritch:{name:'旧日符咒', ch:'符', kind:'gear', slot:'relic', stats:{mythRed:0.30, sanity:1}, desc:'【饰品·法宝】受神话/异界怪物伤害 −30%，免疫狂乱吸怒与石化减速'},
   relic_asura:{name:'阿修罗金刚腕', ch:'腕', kind:'gear', slot:'relic', stats:{crit:0.22, ult:0.40}, desc:'【饰品·法宝】暴击率 +22%（暴击 1.8 倍伤），怒斩伤害 +40%'},
   relic_ice:{name:'寒冰宝珠', ch:'冰', kind:'gear', slot:'relic', stats:{freeze:2, frostDmg:0.12}, desc:'【饰品·法宝】近战附带寒霜冰冻减速，刃伤 +12%'},
-  // 商人交易稀有物与消耗品
+  // 妖物专属高阶锻造（饰品/防具/护符/神兵）
+  charm_wolf_fang:{name:'啸月牙坠', ch:'月', kind:'gear', slot:'charm', stats:{crit:0.14, ult:0.28}, desc:'【妖材锻造·铭】暴击率 +14%，怒斩伤害 +28%'},
+  charm_flame_core:{name:'焚炎心印', ch:'炎', kind:'gear', slot:'charm', stats:{burn:2, ult:0.35}, desc:'【妖材锻造·铭】近战附带灼烧，怒斩伤害 +35%'},
+  guard_boar_tusk:{name:'獠牙重护', ch:'牙', kind:'gear', slot:'guard', stats:{hp:46, dmgRed:0.08}, desc:'【妖材锻造·护】生命上限 +46，减伤 8%'},
+  grip_garuda_feather:{name:'金翎缠柄', ch:'翎', kind:'gear', slot:'grip', stats:{swingMul:0.78, spd:0.08}, desc:'【妖材锻造·柄】出手快 22%，走位 +8%'},
+  relic_nine_fox:{name:'九尾魅珠', ch:'狐', kind:'gear', slot:'relic', stats:{lifesteal:0.06, crit:0.15, spd:0.10}, desc:'【妖材锻造·宝】近战吸血 6%，暴击 +15%，移速 +10%'},
+  relic_storm_bone:{name:'鸣雷佩', ch:'雷', kind:'gear', slot:'relic', stats:{chain:1, thunder_dmg:1, spd:0.08}, desc:'【妖材锻造·宝】每三击引连锁雷，雷伤 +30%，移速 +8%'},
+  armor_frost_core:{name:'玄霜宝甲', ch:'霜', kind:'gear', slot:'armor', stats:{hp:145, dmgRed:0.28, freeze:2}, desc:'【妖材锻造·甲】生命 +145，减伤 28%，近战附带寒霜减速'},
+  // 便携营火与消耗品
   lingzhi:{name:'千年灵芝', ch:'芝', kind:'mat', desc:'山中罕见的灵药，行脚商人极爱的珍材。'},
   pill_high:{name:'九转大还丹', ch:'丹', kind:'use', heal:120, rage:40, desc:'【高级药丸】吞服后瞬间回血 120，并激荡 40 点怒气。'},
   camp_pack:{name:'便携营火', ch:'营', kind:'use', placeCamp:true, desc:'【便携营火】随时随地在脚下支起暖意篝火，无需进入建造模式。'},
@@ -239,7 +247,7 @@ function registerMonsterLoot(souls){
     const ch=def.loot.slice(-1);
     MATCH[trace]=ch;
     ITEMS[trace]={name:def.loot,ch,kind:'mat',source:id,
-      desc:def.name+'专属材料。在行囊中可炼成'+result+'。'};
+      desc:def.name+'专属稀有掉落。可在行囊炼制'+result+'，或在工作台/锻器台打造高阶神兵法宝。'};
     RECIPES.push({id:'refine_'+id,where:'bag',trace,ch:product.ch,name:def.loot+' → '+result,
       desc:product.desc,cost:{[trace]:1},out,n});
     const weapon=BOSS_WEAPONS[id];
@@ -249,6 +257,15 @@ function registerMonsterLoot(souls){
     ITEMS[key]={...weapon,bossId:id,
       desc:def.name+'专属 · 伤害 +'+Math.round(100*(weapon.stats.dmgMul-1))+'%，长度 +'+weapon.stats.lenAdd+'。'+weapon.effect+'。'};
   }
+  RECIPES.push(
+    {id:'craft_wolf_fang',    where:'bench', grp:'妖材秘炼', ch:'月', name:'啸月牙坠',   cost:{trace_wolf:2,trace_dog:2,yin:2},       out:'charm_wolf_fang',    desc:'妖材锻造 · 暴击 +14%，怒斩 +28%'},
+    {id:'craft_boar_tusk',    where:'bench', grp:'妖材秘炼', ch:'牙', name:'獠牙重护',   cost:{trace_boar:2,tie:4,gu:3},              out:'guard_boar_tusk',    desc:'妖材锻造 · 生命 +46，减伤 8%'},
+    {id:'craft_garuda_grip',  where:'bench', grp:'妖材秘炼', ch:'翎', name:'金翎缠柄',   cost:{trace_garuda:2,teng:4,yu:2},           out:'grip_garuda_feather',desc:'妖材锻造 · 出手快 22%，走位 +8%'},
+    {id:'craft_flame_core',   where:'anvil', grp:'妖材秘炼', ch:'炎', name:'焚炎心印',   cost:{trace_flame:1,trace_salamander:2,jin:4},out:'charm_flame_core',  desc:'妖材秘炼 · 附带灼烧，怒斩 +35%'},
+    {id:'craft_nine_fox',     where:'anvil', grp:'妖材秘炼', ch:'狐', name:'九尾魅珠',   cost:{trace_nine_fox:2,gem:1,yu:4},          out:'relic_nine_fox',     desc:'妖材秘炼 · 吸血 6%，暴击 +15%，移速 +10%'},
+    {id:'craft_storm_bone',   where:'anvil', grp:'妖材秘炼', ch:'雷', name:'鸣雷佩',     cost:{trace_stormbird:1,trace_kite:2,yin:4}, out:'relic_storm_bone',   desc:'妖材秘炼 · 连锁雷 + 雷伤 + 移速'},
+    {id:'craft_frost_armor',  where:'anvil', grp:'妖材秘炼', ch:'霜', name:'玄霜宝甲',   cost:{trace_frost:1,trace_geode:2,han:6},    out:'armor_frost_core',   desc:'妖材秘炼 · 生命 +145，减伤 28%，寒霜减速'}
+  );
 }
 
 // 以 +x 为刃尖方向画兵器（手里的、器灵的都用它）

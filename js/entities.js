@@ -1467,11 +1467,44 @@ function spawnBlade(ang, dmg){
   var speed = 640 * (1 + 0.15*sq);
   var life = 1.0 * (1 + 0.2*sq);
   var pierce = 2 + sq;
-  bullets.push({
-    x:P.x+Math.cos(ang)*18, y:P.y+Math.sin(ang)*18,
-    vx:Math.cos(ang)*speed, vy:Math.sin(ang)*speed,
-    r:9 + (sq>0?2:0), dmg:dmg * (1 + 0.2*sq), life:life, pierce:pierce, hit:new Set(), foe:false, ang:ang
-  });
+  var sp = typeof equippedSoulProfile === 'function' ? equippedSoulProfile() : null;
+  var shotKind = sp ? sp.combat.shot.kind : null;
+  var extraCfg = { homing:0, soulTint:null, soulEffect:null, splitFire:false, chainShot:false };
+  if(shotKind==='pierce_bleed'){
+    pierce += 2;
+    extraCfg.soulTint = '#ffb3a7';
+    extraCfg.soulEffect = 'bleed';
+  } else if(shotKind==='pierce_frost'){
+    pierce += 2;
+    life *= 1.15;
+    extraCfg.soulTint = '#8feafa';
+    extraCfg.soulEffect = 'slow';
+  } else if(shotKind==='split_fire'){
+    extraCfg.soulTint = '#ff8b52';
+    extraCfg.soulEffect = 'burn';
+    extraCfg.splitFire = true;
+  } else if(shotKind==='chain_shot'){
+    extraCfg.soulTint = '#bcafff';
+    extraCfg.chainShot = true;
+  } else if(shotKind==='homing_split'){
+    pierce += 1;
+    speed *= 0.82;
+    life *= 1.45;
+    extraCfg.homing = 6.5;
+    extraCfg.soulTint = '#fca6c7';
+    extraCfg.splitFire = true;
+  }
+  var count = (shotKind==='split_fire' || shotKind==='homing_split') ? 2 : 1;
+  for(var i=0; i<count; i++){
+    var a = count===1 ? ang : ang + (i===0?-0.11:0.11);
+    bullets.push({
+      x:P.x+Math.cos(a)*18, y:P.y+Math.sin(a)*18,
+      vx:Math.cos(a)*speed, vy:Math.sin(a)*speed,
+      r:9 + (sq>0?2:0), dmg:dmg * (1 + 0.2*sq) * (count>1?0.78:1), life:life, pierce:pierce, hit:new Set(), foe:false, ang:a,
+      homing:extraCfg.homing, soulTint:extraCfg.soulTint, soulEffect:extraCfg.soulEffect,
+      chainShot:extraCfg.chainShot, splitFire:extraCfg.splitFire
+    });
+  }
 }
 
 function chainLightning(){
@@ -1517,12 +1550,32 @@ function tryDash(){
   var dx=mv.x, dy=mv.y;
   if(hyp(dx,dy)<0.1){ dx=Math.cos(P.aim); dy=Math.sin(P.aim); }
   var mg=hyp(dx,dy)||1; dx/=mg; dy/=mg;
+  var sp = typeof equippedSoulProfile === 'function' ? equippedSoulProfile() : null;
+  var dashKind = sp ? sp.combat.dash.kind : null;
   P.dashT=0.17;
   P.dashCd=G.mods.dashCd;
-  P.invuln=Math.max(P.invuln,0.3);
+  var invDur = (dashKind==='frost_escape' || dashKind==='ember_trail' || dashKind==='phase_guard') ? 0.48 : 0.3;
+  P.invuln=Math.max(P.invuln, invDur);
   var dMul = (G.mods && G.mods.dashDist) ? G.mods.dashDist : 1;
+  if(dashKind==='blink_bolt') dMul *= 1.32;
   P.dvx=dx*780*dMul; P.dvy=dy*780*dMul;
-  P.dashHits=(G.mods.step>0)?new Set():null;
+  P.dashHits=((G.mods.step>0) || dashKind==='phase_guard')?new Set():null;
+  P.dashSoulKind = dashKind;
+  if(dashKind==='frost_escape'){
+    rings.push({x:P.x,y:P.y,r:16,maxR:118,life:0.38,max:0.38,dmg:G.mods.dmg*0.6,hit:new Set(),soulEffect:'slow'});
+    pushText(P.x, P.y-38, 0, '冰霜脱身', 12, false);
+  } else if(dashKind==='shadow_clone'){
+    rings.push({x:P.x,y:P.y,r:18,maxR:135,life:0.45,max:0.45,dmg:G.mods.dmg*0.85,hit:new Set(),soulEffect:'pull'});
+    pushText(P.x, P.y-38, 0, '残影幻身', 12, false);
+  } else if(dashKind==='blink_bolt'){
+    var target=nearestEnemyTo(P.x,P.y,380);
+    if(target){
+      bolts.push({x1:P.x,y1:P.y-220,x2:target.x,y2:target.y,life:0.25,max:0.25});
+      hitEnemy(target, G.mods.dmg*0.95, {quiet:true});
+    }
+  } else if(dashKind==='ember_trail'){
+    pushText(P.x, P.y-38, 0, '炎步余烬', 12, false);
+  }
   G.shake=Math.max(G.shake,2);
   SFX.dash();
 }
@@ -1530,12 +1583,21 @@ function tryDash(){
 function tryUltimate(){
   if(G.state!=='playing') return;
   if(G.rage<100 || P.ultT>0) return;
+  var sp = typeof equippedSoulProfile === 'function' ? equippedSoulProfile() : null;
+  var ultKind = sp ? sp.combat.ult.kind : null;
   G.rage=0;
   P.ultT=1.5; P.ultTick=0; P.ultA=P.aim;
+  P.ultSoulKind = ultKind;
   P.invuln=Math.max(P.invuln,1.7);
   G.shake=Math.max(G.shake,9);
-  rings.push({x:P.x,y:P.y,r:30,maxR:Math.max(W,H)*0.5,life:0.6,max:0.6,dmg:G.mods.dmg*1.1*(G.mods.ult||1),hit:new Set()});
-  pushText(P.x, P.y-46, 0, '怒', 28, false);
+  var ringFx = null;
+  if(ultKind==='burn_nova') ringFx='burn';
+  else if(ultKind==='frost_prison') ringFx='slow';
+  else if(ultKind==='void_pull') ringFx='pull';
+  else if(ultKind==='crit_rend') ringFx='bleed';
+  rings.push({x:P.x,y:P.y,r:30,maxR:Math.max(W,H)*0.5,life:0.6,max:0.6,dmg:G.mods.dmg*1.1*(G.mods.ult||1),hit:new Set(),soulEffect:ringFx,isCrit:(ultKind==='crit_rend')});
+  if(ultKind==='void_pull') soulHeal(P.maxHp*0.1);
+  pushText(P.x, P.y-46, 0, sp ? ('怒·'+sp.combat.ult.label) : '怒', 26, false);
   SFX.ult();
 }
 
@@ -1546,11 +1608,26 @@ function updateUlt(dt){
   if(P.ultTick<=0){
     P.ultTick=0.16;
     var R=G.mods.bladeLen+24;
+    var ultKind = P.ultSoulKind;
     for(var i=0;i<enemies.length;i++){
       var e=enemies[i];
       if(e.dead) continue;
       if(hyp(e.x-P.x,e.y-P.y) < R+e.r){
-        hitEnemy(e, G.mods.dmg*1.15, {angle:Math.atan2(e.y-P.y,e.x-P.x)});
+        var ang=Math.atan2(e.y-P.y,e.x-P.x);
+        var dmgMul = (ultKind==='crit_rend') ? 1.45 : 1.15;
+        hitEnemy(e, G.mods.dmg*dmgMul, {angle:ang, forceCrit:(ultKind==='crit_rend')});
+        if(ultKind==='burn_nova' && typeof applySoulEffect==='function') applySoulEffect(e,'burn');
+        else if(ultKind==='frost_prison' && typeof applySoulEffect==='function') applySoulEffect(e,'slow');
+        else if(ultKind==='crit_rend' && typeof applySoulEffect==='function'){ applySoulEffect(e,'bleed'); applySoulEffect(e,'push'); }
+        else if(ultKind==='void_pull' && typeof applySoulEffect==='function') applySoulEffect(e,'pull');
+      }
+    }
+    if(ultKind==='thunder_cleave'){
+      var tPool=enemies.filter(function(x){ return !x.dead && hyp(x.x-P.x,x.y-P.y)<360; });
+      if(tPool.length>0){
+        var t=tPool[Math.floor(Math.random()*tPool.length)];
+        bolts.push({x1:t.x+rand(-40,40),y1:t.y-260,x2:t.x,y2:t.y,life:0.25,max:0.25});
+        hitEnemy(t, G.mods.dmg*0.9, {quiet:true});
       }
     }
   }
@@ -1582,6 +1659,9 @@ function updatePlayer(dt){
   if(P.dashT>0){
     P.dashT-=dt;
     P.x+=P.dvx*dt; P.y+=P.dvy*dt;
+    if(P.dashSoulKind==='ember_trail' && Math.random()<0.65){
+      parts.push(makePart(P.x, P.y, rand(-20,20), rand(-50,-10), 4, 'ember', 0.4));
+    }
     if(P.dashHits){
       for(var i=0;i<enemies.length;i++){
         var e=enemies[i];
@@ -1589,6 +1669,8 @@ function updatePlayer(dt){
         if(hyp(e.x-P.x,e.y-P.y) < e.r+P.r+26){
           P.dashHits.add(e.id);
           hitEnemy(e, G.mods.dmg*0.9, null);
+          if(P.dashSoulKind==='ember_trail' && typeof applySoulEffect==='function') applySoulEffect(e,'burn');
+          if(P.dashSoulKind==='phase_guard' && typeof applySoulEffect==='function') applySoulEffect(e,'bleed');
         }
       }
     }
@@ -1631,7 +1713,7 @@ function pushText(x,y,v,txt,size,hurt){
 function hitEnemy(e, dmg, opts){
   if(e.dead) return;
   if(G.auraDmg) dmg*=1+G.auraDmg;
-  var isCrit = (G.mods && G.mods.crit>0 && Math.random()<G.mods.crit);
+  var isCrit = (opts && opts.forceCrit) || (G.mods && G.mods.crit>0 && Math.random()<G.mods.crit);
   if(isCrit) dmg*=1.8;
   // 刑天残魂举盾格挡减伤
   if(e.type==='xingtian' && e.shieldUp && !(opts && opts.ignoreShield)){
@@ -2104,6 +2186,19 @@ function updateBullets(dt){
         if(hyp(e.x-b.x, e.y-b.y) < e.r+b.r){
           b.hit.add(e.id);
           if(b.soulEffect) applySoulEffect(e,b.soulEffect);
+          if(b.chainShot){
+            var bestNext=null, bestD=260;
+            for(var ni=0;ni<enemies.length;ni++){
+              var ne=enemies[ni];
+              if(ne.dead || ne===e || b.hit.has(ne.id)) continue;
+              var nd=hyp(ne.x-e.x, ne.y-e.y);
+              if(nd<bestD){ bestD=nd; bestNext=ne; }
+            }
+            if(bestNext){
+              bolts.push({x1:e.x,y1:e.y,x2:bestNext.x,y2:bestNext.y,life:0.22,max:0.22});
+              hitEnemy(bestNext, b.dmg*0.65, {quiet:true});
+            }
+          }
           hitEnemy(e, b.dmg, {angle:Math.atan2(b.vy,b.vx)});
           b.pierce--;
           if(b.pierce<=0){ b.life=0; break; }

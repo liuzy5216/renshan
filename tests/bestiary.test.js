@@ -230,3 +230,74 @@ test('通过图鉴选择、装备、施放与卸下魄，未完成的任务不�
   assert.ok(!book.equipped);
   assert.equal(game.$('btnSoul').hidden,true);
 });
+
+test('妖材可在工作台与锻器台秘炼为高阶装备并可正常装备生效', () => {
+  const {game} = start();
+  game.META.bag = [];
+  game.bagAdd('trace_wolf', 2);
+  game.bagAdd('trace_dog', 2);
+  game.bagAdd('yin', 2);
+  game.craft('craft_wolf_fang');
+  assert.equal(game.bagCount('charm_wolf_fang'), 1);
+  assert.ok(game.equipItem('charm_wolf_fang'));
+  assert.equal(game.META.equip.charm, 'charm_wolf_fang');
+  assert.ok(game.G.mods.crit >= 0.14);
+
+  game.bagAdd('trace_nine_fox', 2);
+  game.bagAdd('gem', 1);
+  game.bagAdd('yu', 4);
+  game.craft('craft_nine_fox');
+  assert.equal(game.bagCount('relic_nine_fox'), 1);
+  assert.ok(game.equipItem('relic_nine_fox'));
+  assert.equal(game.META.equip.relic, 'relic_nine_fox');
+  assert.ok(game.G.mods.lifesteal >= 0.06);
+});
+
+test('装备不同妖魄可深度强化怒斩、闪身与飞刃剑气机制', () => {
+  const {game} = start();
+  game.SFX.ult = game.SFX.dash = () => {};
+  const book = game.codex();
+
+  // 1. 火焰系（赤炎兽之魄）：怒斩灼烧震波 + 闪身延无敌 + 飞刃分裂灼烧
+  book.equipped = 'flame';
+  game.soulHunt('flame').earned = true;
+  game.G.rage = 100;
+  game.tryUltimate();
+  assert.equal(game.P.ultSoulKind, 'burn_nova');
+  assert.equal(game.rings[game.rings.length - 1].soulEffect, 'burn');
+  game.P.ultT = 0;
+
+  game.spawnBlade(0, 20);
+  const fireShots = game.bullets.filter(b => b.soulEffect === 'burn');
+  assert.equal(fireShots.length, 2);
+
+  // 2. 寒霜系（雪魄之魄）：闪身冰霜脱身震波减速 + 飞刃贯穿减速
+  game.bullets.length = 0;
+  game.rings.length = 0;
+  book.equipped = 'frost';
+  game.soulHunt('frost').earned = true;
+  game.P.dashCd = 0; game.P.dashT = 0;
+  game.moveVector = () => ({x:1, y:0});
+  game.tryDash();
+  assert.equal(game.P.dashSoulKind, 'frost_escape');
+  assert.ok(game.P.invuln >= 0.45);
+  assert.ok(game.rings.some(r => r.soulEffect === 'slow'));
+
+  game.spawnBlade(0, 20);
+  const frostShot = game.bullets.find(b => b.soulEffect === 'slow');
+  assert.ok(frostShot && frostShot.pierce >= 4);
+
+  // 3. 雷电系（雷鹏之魄）：闪身距离提升并引落天雷 + 飞刃命中触发连锁雷击
+  game.bullets.length = 0;
+  game.bolts.length = 0;
+  book.equipped = 'stormbird';
+  game.soulHunt('stormbird').earned = true;
+  const foe1 = game.spawnEnemy('dog', game.P.x + 80, game.P.y);
+  const foe2 = game.spawnEnemy('dog', game.P.x + 140, game.P.y);
+  foe1.hp = foe1.maxHp = 500;
+  foe2.hp = foe2.maxHp = 500;
+  game.spawnBlade(0, 20);
+  assert.ok(game.bullets[0].chainShot);
+  for (let i = 0; i < 20; i++) game.updateBullets(1/60);
+  assert.ok(game.bolts.length > 0);
+});

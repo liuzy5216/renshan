@@ -84,8 +84,8 @@ function recordHunt(e){
   const id=e.type==='boss'?(e.bk||'giant'):e.type;
   const rec=soulHunt(id);
   rec.kills++;
-  // 第一次必掉。此后小怪有一半几率掉落，首领仍然必掉。
-  if(!rec.loot || BOSSDEF[id] || Math.random()<0.5){
+  // 第一次必掉，便于解锁图鉴与体验；此后普通妖物稀有掉落（约 18%），首领必掉。
+  if(!rec.loot || BOSSDEF[id] || Math.random()<0.18){
     dropTrophy(e,'trace_'+id);
   }
   if(BOSSDEF[id]) dropTrophy(e,'relicWeapon_'+id);
@@ -136,6 +136,61 @@ function collectTrace(id,n){
   return true;
 }
 
+function soulBattleProfile(id){
+  if(!id || !SOULS[id]) return null;
+  if(SOULS[id].combat) return SOULS[id].combat;
+  const boss = !!BOSSDEF[id];
+  const flameSet = new Set(['rakshasa','asura','wick','salamander','flame','sunhart','kiln']);
+  const frostSet = new Set(['deepone','medusa','geode','moth','ray','jelly','frost','whale']);
+  const thunderSet = new Set(['stormbird','garuda','kite','crane']);
+  const voidSet = new Set(['ink','spitter','splitter','mini','color','tentacle','cthulhu','nine_fox','anubis']);
+  const bleedSet = new Set(['dog','wolf','boar','charger','minotaur','berserker','valkyrie','xingtian','bat','thorn','wolfking','giant','mandrill','bloodbat','asura_king','jormungandr','stonebell','jiao','scarab','cyclops']);
+  if(flameSet.has(id)){
+    return {
+      ult:{kind:'burn_nova', label:'业火焚域', desc:'怒斩附带范围灼烧与炎爆震波'},
+      dash:{kind:'ember_trail', label:'炎步余烬', desc:'闪身留下灼烧残影并延长无敌帧'},
+      shot:{kind:'split_fire', label:'分裂炎矢', desc:'飞刃/剑气分裂灼烧并可触发炎爆'}
+    };
+  }
+  if(frostSet.has(id)){
+    return {
+      ult:{kind:'frost_prison', label:'极寒冰域', desc:'怒斩冰封减速周围妖物并碎冰重创'},
+      dash:{kind:'frost_escape', label:'冰霜脱身', desc:'闪身无敌延长，落地迸发寒霜震波减速周围'},
+      shot:{kind:'pierce_frost', label:'贯穿霜矢', desc:'飞刃/剑气贯穿提升并附带极寒减速'}
+    };
+  }
+  if(thunderSet.has(id)){
+    return {
+      ult:{kind:'thunder_cleave', label:'天雷狂斩', desc:'怒斩期间引落天雷连劈四周'},
+      dash:{kind:'blink_bolt', label:'瞬雷残影', desc:'闪身距离增加，起落处引落天雷'},
+      shot:{kind:'chain_shot', label:'雷击飞刃', desc:'飞刃/剑气命中引出连锁雷击'}
+    };
+  }
+  if(voidSet.has(id)){
+    return {
+      ult:{kind:'void_pull', label:'虚空吸噬', desc:'怒斩牵引群妖并回复生命'},
+      dash:{kind:'shadow_clone', label:'残影幻身', desc:'闪身留下持续吸引并爆炸的残影'},
+      shot:{kind:'homing_split', label:'追踪分裂', desc:'飞刃/剑气自动追踪并分裂穿透'}
+    };
+  }
+  if(bleedSet.has(id)){
+    return {
+      ult:{kind:'crit_rend', label:boss?'霸道撕裂':'范围撕裂', desc:'怒斩暴击率翻倍，命中造成范围撕裂流血与强力击退'},
+      dash:{kind:'phase_guard', label:'铁血突袭', desc:'闪身无敌帧延长并穿敌撕裂'},
+      shot:{kind:'pierce_bleed', label:'贯穿裂刃', desc:'飞刃/剑气穿透力+2并附加流血撕裂'}
+    };
+  }
+  return {
+    ult:{kind:'crit_rend', label:'范围撕裂', desc:'怒斩附带范围撕裂与击退'},
+    dash:{kind:'phase_guard', label:'轻身避伤', desc:'闪身无敌帧延长'},
+    shot:{kind:'pierce_bleed', label:'贯穿剑气', desc:'飞刃/剑气穿透增强'}
+  };
+}
+function equippedSoulProfile(){
+  const book=codex(), id=book.equipped;
+  if(!id || !SOULS[id] || !soulHunt(id).earned) return null;
+  return {id, def:SOULS[id], combat:soulBattleProfile(id)};
+}
 function addSoulRage(n){ G.rage=Math.min(100,G.rage+n); }
 function soulGuard(sec){ P.invuln=Math.max(P.invuln,sec); }
 function soulHeal(n){ P.hp=Math.min(P.maxHp,P.hp+n); }
@@ -340,6 +395,13 @@ function renderBestiary(reveal){
   const hint=boss?'在巢穴或祭坛遭遇':ETYPES[id].tier?'击败 '+ETYPES[id].tier+' 个首领后出没':'夜间活跃';
   const equipped=book.equipped===id;
   const trace='trace_'+id, weapon=ITEMS['relicWeapon_'+id];
+  const craftMap={
+    wolf:'啸月牙坠（工作台）', dog:'啸月牙坠（工作台）', boar:'獠牙重护（工作台）',
+    garuda:'金翎缠柄（工作台）', flame:'焚炎心印（锻器台）', salamander:'焚炎心印（锻器台）',
+    nine_fox:'九尾魅珠（锻器台）', stormbird:'鸣雷佩（锻器台）', kite:'鸣雷佩（锻器台）',
+    frost:'玄霜宝甲（锻器台）', geode:'玄霜宝甲（锻器台）'
+  };
+  const cp=soulBattleProfile(id);
   const claims=['relicWeapon_'+id,trace].filter(key=>book.pending[key]).map(key=>{
     const full=bagCount(key)===0 && META.bag.length>=bagCap();
     return '<div class="codex-task"><span>'+ITEMS[key].name+' ×'+book.pending[key].n+'</span>'+
@@ -352,10 +414,15 @@ function renderBestiary(reveal){
     (claims?'<div class="codex-label">待领掉落</div>'+claims:'')+
     '<div class="codex-label">狩猎任务<span>共斩 '+(rec.kills||0)+'　·　累计收集 '+(rec.loot||0)+'</span></div>'+
     codexTask('击杀'+def.name,rec.kills||0,def.goal)+codexTask('收集专属掉落「'+def.loot+'」',rec.loot||0,1)+
-    '<p>'+ITEMS[trace].desc+'</p>'+
+    '<p>'+ITEMS[trace].desc+(craftMap[id]?' 可在工作台/锻器台秘炼高阶装备「'+craftMap[id]+'」。':'')+'</p>'+
     (weapon?'<p>必掉兵器「'+weapon.name+'」 · '+weapon.effect+'</p>':'')+
     '<div class="codex-label">魄技<span>冷却 '+def.cd+' 秒</span></div>'+
     '<h4>'+def.skill+'</h4><p>'+def.desc+'</p>'+
+    (cp?
+      '<div class="codex-label">魂魄战斗增幅<span>装备魄后自动融入招式</span></div>'+
+        '<p><b>怒斩 · '+cp.ult.label+'：</b>'+cp.ult.desc+'</p>'+
+        '<p><b>闪身 · '+cp.dash.label+'：</b>'+cp.dash.desc+'</p>'+
+        '<p><b>剑气 · '+cp.shot.label+'：</b>'+cp.shot.desc+'</p>':'')+
     (rec.earned?
       '<div class="codex-act"><button type="button" id="equipSoul">'+(equipped?'卸下魄':'装备魄')+'</button>'+
       '<span>'+(equipped?'已装备 · ':'')+'按 F 或点击「魄」施放</span></div>':
