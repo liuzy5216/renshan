@@ -3,10 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>刃山 · 一柄刀的肉鸽</title>
-<meta name="description" content="俯视角肉鸽动作游戏：你操控一柄刀，用挥斩、闪身、怒斩在墨妖山里活下去。">
+<title>刃山 · 五境行</title>
+<meta name="description" content="水墨斜视角动作冒险。踏遍五境，收集妖魄，修习百怪之技。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23E9E1CE'/%3E%3Cpath d='M7 27 L21 5 L25 8 L11 30 Z' fill='%23191713'/%3E%3Cpath d='M7 27 L11 30 L6 31 Z' fill='%23A8332A'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/scene.css">
+<link rel="stylesheet" href="css/heroes.css">
+<link rel="stylesheet" href="css/bestiary.css">
 </head>
 <body>
 <div id="stage">
@@ -16,6 +19,7 @@
   <div id="hud" class="is-hidden">
     <div class="hud-tl">
       <div class="wave-row">
+        <span id="hudHero"></span>
         <span id="killNum" class="big-num">0</span>
         <span class="wave-label">斩</span>
       </div>
@@ -50,7 +54,7 @@
     <div class="hud-tr">
       <button id="btnMap" class="icon-btn craft-btn" type="button" aria-label="地图" title="地图（M）">图</button>
       <button id="btnBag" class="icon-btn craft-btn" type="button" aria-label="行囊" title="行囊（I）">囊</button>
-      <button id="btnSound" class="icon-btn" type="button" aria-label="开关声音" title="声音">
+      <button id="btnSound" class="icon-btn" type="button" aria-label="声音设置" title="声音设置">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M4 9v6h3l5 4V5L7 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7" class="wave1"/><path d="M19 6a8.5 8.5 0 0 1 0 12" class="wave2"/>
         </svg>
@@ -64,7 +68,7 @@
 
     <div id="quickbar" class="quickbar"></div>
 
-    <div class="hud-keys">WASD 走位 · 左键挥斩 · 空格闪身 · 右键怒斩 · 1-5 快捷物 · I 行囊 · E 交互 · M 地图</div>
+    <div class="hud-keys">WASD 走位 · 左键挥斩 · 空格闪身 · 右键怒斩 · 1-5 快捷物 · I 行囊 · E 交互 · M 地图 · B 图鉴 · F 魄技</div>
   </div>
 
   <button id="benchTip" class="bench-tip is-hidden" type="button">按 E · 工作台</button>
@@ -79,32 +83,49 @@
 
   <!-- ===== 视图：标题 ===== -->
   <div id="title" class="overlay">
+    <button id="openMix" type="button">声音设置</button>
     <div class="title-inner">
-      <div class="seal-stamp">肉<br>鸽</div>
-      <h1 class="game-title">刃山</h1>
-      <div class="title-rule"></div>
-      <p class="tagline">你是一柄刀。山里的一切，都在等你出鞘。</p>
-      <div class="manual">
-        <div class="manual-row"><b>WASD</b><span>走位</span></div>
-        <div class="manual-row"><b>鼠标</b><span>引刃</span></div>
-        <div class="manual-row"><b>左键</b><span>挥斩</span></div>
-        <div class="manual-row"><b>空格</b><span>闪身</span></div>
-        <div class="manual-row"><b>右键 / Q</b><span>怒斩</span></div>
-        <div class="manual-row"><b>I</b><span>行囊</span></div>
-        <div class="manual-row"><b>E</b><span>工作台</span></div>
-        <div class="manual-row"><b>M</b><span>山图</span></div>
-        <div class="manual-row"><b>ESC</b><span>暂停</span></div>
-      </div>
-      <p class="touch-tip">左侧摇杆走位 · 右侧挥斩 · 攻击键旁闪身与怒斩</p>
+      <h1 class="game-title" aria-label="刃山">
+        <svg viewBox="0 0 340 172" aria-hidden="true" fill="currentColor">
+          <path d="M19 42Q27 48 44 42L118 20 125 14Q153 24 155 34L146 47Q136 116 117 143L99 161 92 161Q89 146 65 128L91 135Q100 136 109 108L125 37 76 49 87 53Q76 89 62 107 43 137 2 152L26 133 15 139Q60 96 61 54L32 63Z"/>
+          <path d="M13 65L35 72Q82 79 99 99L98 115 83 107 55 90 62 96Q41 81 17 77L29 77ZM28 37L116 17 49 36ZM122 120L135 82 132 102ZM10 155L47 134 29 148Z"/>
+          <path d="M233 9L247 5Q274 9 273 20L266 37 250 121 289 113 301 64 299 54Q319 55 327 71L314 116 305 143 297 153 288 142 288 129Q227 134 182 155L171 161 158 141Q174 124 178 84L174 70 189 76 201 88 186 136 227 126Q244 30 239 18ZM228 118L233 69 233 104ZM268 64L271 35 277 19ZM163 131L169 109 178 91ZM320 118L334 70 330 101ZM188 155L232 141 218 148Z"/>
+          <path d="M75 39L94 32 107 31 64 45ZM125 52L133 30 124 70ZM248 63L253 28 241 106ZM186 115L190 89 179 130ZM305 96L312 71 310 88Z" fill="#112329" opacity=".74"/>
+        </svg>
+        <span class="seal-stamp">五<br>境</span>
+      </h1>
+      <div class="title-rule"><span>雪 落 五 境</span></div>
       <div class="title-actions">
         <button id="startBtn" class="ink-btn" type="button">入山</button>
+        <button id="saveBtn" class="ghost-btn" type="button">人物与山图</button>
         <button id="bagBtn" class="ghost-btn" type="button">行囊</button>
-        <button id="saveBtn" class="ghost-btn" type="button">山图</button>
+        <button class="ghost-btn" type="button" data-guide>游玩指南</button>
       </div>
-      <p class="best-line">最长活 <span id="bestTime">—</span>　·　料 <span id="matTotal">0</span></p>
-      <p class="save-line" id="saveLine">尚无山图</p>
+      <p class="save-line" id="saveLine"></p>
+      <p class="best-line">最长存活 <span id="bestTime">—</span>　·　物料 <span id="matTotal">0</span></p>
     </div>
   </div>
+  <dialog id="mix">
+    <form method="dialog"><button aria-label="关闭声音设置">×</button></form>
+    <h2>声音设置</h2>
+    <label>音效<input type="range" id="effects" max="100"><output></output></label>
+    <label>环境<input type="range" id="ambience" max="100"><output></output></label>
+    <label>乐曲<input type="range" id="music" max="100"><output></output></label>
+    <footer><button id="silence" class="ghost-btn">静音</button><button id="trySound" class="ghost-btn">试听</button></footer>
+  </dialog>
+  <dialog id="guide">
+    <form method="dialog"><button aria-label="关闭指南" autofocus>×</button></form>
+    <h2>游玩指南</h2>
+    <h3>人物与山图</h3>
+    <p>先选人物，再选一座山。同一人物可以带着装备、修行和妖魄走进不同山图。在暂停菜单存档并退出，就能换人或换山。</p>
+    <h3>踏遍五境</h3>
+    <p>从营地向左下走，沿裂缝下探洞穴。向右下走，乘风登上空岛。营地西侧与东侧另有通往焚界和溟渊的门。靠近后按 E 或点交互提示，原路可返回。</p>
+    <h3>收魄与施技</h3>
+    <p>按 B 打开图鉴，查看每种妖物的击杀与掉落任务。完成后装备对应的魄，按 F 施放它的技能。</p>
+    <h3>操作</h3>
+    <p>WASD 移动，鼠标瞄准，按住左键挥斩，空格闪身，右键或 Q 怒斩。I 行囊，1–5 快捷物品，M 山图，Esc 暂停。</p>
+    <p>触屏时，左侧拖动走位，右侧拖动挥斩。点右上角的「鉴」查看图鉴。</p>
+  </dialog>
 
   <!-- ===== 视图：锻刀（局外） ===== -->
   <div id="forge" class="overlay is-hidden">
@@ -243,6 +264,8 @@
     <div class="pause-wrap">
       <div class="dead-char small">歇</div>
       <div class="pause-actions">
+        <button class="ghost-btn" id="pauseMix" type="button">声音设置</button>
+        <button class="ghost-btn" type="button" data-guide>游玩指南</button>
         <button id="resumeBtn" class="ink-btn" type="button">继续</button>
         <button id="restartBtn" class="ghost-btn" type="button">存档并退出</button>
       </div>
@@ -250,11 +273,32 @@
   </div>
 </div>
 
-<script src="js/config.js"></script>
-<script src="js/items.js"></script>
-<script src="js/world.js"></script>
-<script src="js/entities.js"></script>
-<script src="js/ui.js"></script>
-<script src="js/game.js"></script>
+<script>
+// 使用普通脚本，支持从磁盘直接打开。依赖加载完成后再启动游戏。
+(async function boot(){
+  const stage=document.getElementById('stage');
+  stage.inert=true;
+  function load(name){
+    return new Promise((resolve,reject)=>{
+      const tag=document.createElement('script');
+      tag.onload=resolve;
+      tag.onerror=()=>{tag.remove();reject(new Error(name))};
+      tag.src='js/'+name+'.js';
+      document.body.appendChild(tag);
+    });
+  }
+  try{
+    for(const name of ['config','audio','items','world','entities','ui','scene','realms','bestiary','heroes','yuzu','game']){
+      try{await load(name)}catch{await load(name)}
+    }
+    stage.inert=false;
+  }catch(error){
+    const message=document.createElement('p');
+    message.id='saveWarning';
+    message.textContent='未能载入 js/'+error.message+'.js。请检查游戏目录是否完整，再刷新重试。';
+    document.body.appendChild(message);
+  }
+})();
+</script>
 </body>
 </html>

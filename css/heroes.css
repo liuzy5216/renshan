@@ -1,0 +1,191 @@
+/* 卷宗与天赋 */
+#saves{
+  --gold-leaf:#edc98c;
+  --etched:rgba(224,195,144,.32);
+  --faded:#a4b7b5;
+  display:flex;
+  padding:clamp(12px,4vw,36px);
+  background:rgba(4,13,18,.64);
+  backdrop-filter:blur(5px);
+  color:#f3ebda;
+}
+#saves .saves-wrap{
+  position:relative;
+  margin:auto;
+  padding:clamp(22px,4.4vw,44px);
+  max-width:680px;
+  background:
+    radial-gradient(ellipse at 20% 0,rgba(54,98,102,.32),transparent 68%),
+    linear-gradient(120deg,#13272c,#0b191e);
+  box-shadow:0 22px 85px #0007;
+  border:1px solid var(--etched);
+  outline:1px solid #cfae6940;
+  outline-offset:-7px;
+}
+#saves .lv-kicker{
+  display:flex;
+  justify-content:center;
+  gap:14px;
+  align-items:center;
+  opacity:1;
+  color:var(--gold-leaf);
+  font-size:11px;
+}
+#saves .lv-kicker::before,#saves .lv-kicker::after{
+  content:"";height:1px;width:48px;background:linear-gradient(90deg,transparent,var(--gold-leaf))
+}
+#saves .lv-kicker::after{transform:rotate(180deg)}
+#saves .lv-title{margin-bottom:9px;font-size:clamp(24px,3.5vw,34px);text-indent:.16em}
+#saves .saves-tip{
+  margin:0 0 24px;
+  font:13px/1.7 var(--sans);
+  color:#baccbf;
+  opacity:1;
+  letter-spacing:.04em;
+}
+#saves .save-list{margin:0;gap:10px;max-height:none;overflow:visible;padding:0}
+#saves button{cursor:pointer;transition:background .18s,border-color .18s,color .18s}
+#saves button:focus-visible{outline:1px solid var(--gold-leaf);outline-offset:2px}
+#saves small{display:block;margin-top:5px;font:12.5px/1.65 var(--sans);color:#c0cecb}
+#saves b{font:600 19px/1.4 var(--serif);letter-spacing:.1em;overflow-wrap:anywhere}
+#saves svg{width:40px;flex:none;filter:drop-shadow(0 0 8px #eee5b42e)}
+#saves .hero-field{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:18px;
+  color:var(--gold-leaf);
+  font-size:15px;
+  letter-spacing:.16em;
+  white-space:nowrap;
+}
+.hero-field input{
+  width:min(200px,46vw);
+  text-align:center;
+  border:none;
+  padding:6px;
+  color:#ffefce;
+  font:18px var(--serif);
+  letter-spacing:.1em;
+  background:rgba(4,12,15,.25);
+  border-radius:0;
+  border-bottom:1px solid var(--etched);
+  outline:none;
+}
+.hero-field input:focus{border-color:var(--gold-leaf)}
+.trait-options{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:12px;
+  margin:22px 0 24px;
+}
+.trait-options button,#saves .hero-row{
+  border:1px solid #d5deb22c;
+  background:#0a15194d;
+}
+.trait-options button,.hero-pick{
+  position:relative;
+  display:flex;
+  align-items:center;
+  text-align:left;
+  padding:18px 14px;
+  gap:15px;
+}
+.trait-options button[aria-pressed="true"],#saves .hero-row.is-current{
+  background:linear-gradient(110deg,#d9a24721,#9b612314);
+  border-color:#eac78d;
+}
+.trait-options button[aria-pressed="true"]::after{
+  content:"";
+  position:absolute;
+  right:10px;
+  top:10px;
+  height:7px;
+  width:7px;
+  transform:rotate(45deg);
+  background:var(--gold-leaf);
+  box-shadow:0 0 10px #ffc96b73;
+}
+.trait-options button[aria-pressed="true"] b{color:var(--gold-leaf)}
+#saves .hero-submit{
+  padding:12px 34px;
+  letter-spacing:.18em;
+  text-indent:.18em;
+  font-size:17px;
+  color:#ffeed2;
+  background:linear-gradient(110deg,#a33825,#942e20);
+  border:1px solid #d08260;
+  box-shadow:inset 0 0 0 3px #842418;
+}
+#saves .hero-submit:hover{background:#bd462f}
+#savesBack{
+  margin-top:18px;
+  padding:7px 18px;
+  color:var(--faded);
+  font-size:14px;
+  border:none;
+}
+#savesBack:hover,.hero-add:hover{color:var(--gold-leaf)}
+#saves .hero-row{display:flex;align-items:center;padding-right:10px}
+#saves .hero-row i{
+  width:40px;
+  flex:none;
+  color:var(--gold-leaf);
+  font:26px var(--serif);
+  text-align:center;
+}
+.hero-pick{flex:1;border:none;background:none;min-width:0}
+.hero-pick em{font-style:normal;font-size:14px;color:var(--gold-leaf);margin-left:auto;white-space:nowrap}
+#saves .hero-pick:hover,.trait-options button:hover,.hero-add:hover{background:#e5c98110}
+.hero-add{
+  padding:15px;
+  letter-spacing:.12em;
+  color:var(--gold-leaf);
+  background:transparent;
+  border:1px dashed var(--etched);
+}
+.hero-delete{
+  color:#c5a99b;
+  border:none;
+  font:12px var(--sans);
+  padding:12px;
+  background:none;
+}
+.hero-delete:hover{color:#ffa881}
+#worldForm{margin-top:8px;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:18px 26px}
+.hero-skill{margin:2px auto 14px;font-size:13px;line-height:1.6}
+#saveWarning{
+  position:absolute;
+  z-index:40;
+  left:50%;
+  transform:translateX(-50%);
+  bottom:3px;
+  width:max-content;
+  max-width:96vw;
+  padding:6px 16px;
+  color:#fff1cf;
+  background:#882819;
+  font:13px var(--sans);
+  pointer-events:none;
+}
+@media(max-width:580px){
+  .trait-options{grid-template-columns:1fr;gap:8px;margin:16px 0}
+  .trait-options button,.hero-pick{padding:11px 10px;gap:10px}
+  #saves .saves-tip{margin-bottom:14px;font-size:12px}
+  #saves b{font-size:17px}
+  #saves small{font-size:12px;margin-top:2px}
+  #saves svg,#saves .hero-row i{width:32px}
+  #saves .hero-row{padding-right:1px}
+  #saves .hero-delete{padding:12px 7px}
+  #saves .hero-pick em{font-size:12px}
+  #savesBack{margin-top:10px}
+}
+@media(max-height:530px) and (min-width:581px){
+  #saves{padding:10px}
+  #saves .saves-wrap{padding:18px 24px}
+  #saves .lv-kicker{display:none}
+  #saves .saves-tip{margin-bottom:8px}
+  .trait-options{margin:10px 0}
+  .trait-options button,.hero-pick{padding:9px 12px}
+  #savesBack{margin-top:6px}
+}

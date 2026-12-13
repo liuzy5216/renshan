@@ -41,12 +41,14 @@ function makeChunkNode(type,x,y){
 function genChunk(cx,cy){
   var key=cx+','+cy;
   if(chunks[key]) return chunks[key];
-  var b=(cx===0&&cy===0)?'plain':pickBiome(cx,cy);
+  var b=pickBiome(cx,cy);
   var c={cx:cx, cy:cy, biome:b, walls:[], nodes:[], pits:[], deco:[], flora:[], ruin:false, ruinAt:null, sleep:false};
-  var ox=cx*CHUNK, oy=cy*CHUNK, M=54, i, t;
+  var ox=cx*CHUNK, oy=cy*CHUNK, M=hasRealmEdges()?126:54, i, t;
   function r(k){ return crand(cx,cy,k); }
 
-  planRuin(c, cx, cy, b, r, ox, oy);
+  if(realmDenIndex(cx,cy)!==-1){
+    c.lair={x:ox+CHUNK/2,y:oy+CHUNK/2+(cy===-1?74:0),bk:BIOME_BOSS[b],state:'sleep',key:key+':l'};
+  } else planRuin(c, cx, cy, b, r, ox, oy);
   // 障碍物：按群系抽种类，全落在边界空带以内；彼此留出能走人的缝
   var bo=BIOME_OBST[b]||BIOME_OBST.plain;
   var nw = bo.n[0] + ((r(2)*(bo.n[1]-bo.n[0]+1))|0);
@@ -70,6 +72,7 @@ function genChunk(cx,cy){
       var oc=obCenter(ob);
       if(cx===0&&cy===0 && hyp(oc.x-(ox+CHUNK/2), oc.y-(oy+CHUNK/2))<250) continue;
       var bb=obBox(ob), bad=false;
+      if(c.lair && obHit(ob,c.lair.x,c.lair.y,104)) continue;
       if(c.ruinRect && rectNear(bb, c.ruinRect, 60)) continue;
       for(var j=0;j<c.walls.length;j++){
         var o=obBox(c.walls[j]), G2=52;
@@ -91,7 +94,8 @@ function genChunk(cx,cy){
   var nn = 3 + ((r(30)*4)|0);
   for(i=0;i<nn;i++){
     for(t=0;t<12;t++){
-      var nx=ox+64+r(40+i*13+t)*(CHUNK-128), ny=oy+64+r(41+i*13+t)*(CHUNK-128);
+      var pad=M+10;
+      var nx=ox+pad+r(40+i*13+t)*(CHUNK-2*pad), ny=oy+pad+r(41+i*13+t)*(CHUNK-2*pad);
       if(cwallHit(c.walls,nx,ny,44)) continue;
       var ndObj=makeChunkNode(pool[(r(42+i*13+t)*pool.length)|0], nx, ny);
       ndObj.key=key; ndObj.nidx=c.nodes.length;
@@ -109,7 +113,7 @@ function genChunk(cx,cy){
     c.deco.push({x:ox+r(70+i*5)*CHUNK, y:oy+r(71+i*5)*CHUNK, t:r(72+i*5), a:r(73+i*5), s:r(74+i*5)});
   }
   // 群系地貌：松、水洼、石簇、枯枝、草丛
-  var fcount={plain:5, pine:8, waste:6, marsh:5, shoal:9, bamboo:7, ember:6, snow:8}[b]||5;
+  var fcount={plain:5, pine:8, waste:6, marsh:5, shoal:9, bamboo:7, ember:6, snow:8}[b]||8;
   for(i=0;i<fcount;i++){
     for(t=0;t<6;t++){
       var fx=ox+70+r(80+i*11+t)*(CHUNK-140), fy=oy+70+r(81+i*11+t)*(CHUNK-140);
@@ -126,6 +130,7 @@ function genChunk(cx,cy){
   if(nca){ for(i=0;i<nca.length;i++){ if(c.nodes[nca[i]]) c.nodes[nca[i]].dead=true; } }
   if(openedKeys[key] && c.chest) c.chest.open=true;
   if(c.lair && bossDone[c.lair.key]) c.lair.state='done';
+  finishRealmChunk(c);
   chunks[key]=c;
   return c;
 }
@@ -141,7 +146,7 @@ function planRuin(c, cx, cy, b, r, ox, oy){
   if(cx===0 && cy===0) return;
   var ch={waste:0.30, shoal:0.26, ember:0.30, snow:0.20, bamboo:0.22}[b]||0.16;
   if(r(600)>=ch) return;
-  var w=300+r(601)*90, h=230+r(602)*70, M=70;
+  var w=300+r(601)*90, h=230+r(602)*70, M=hasRealmEdges()?124:70;
   c.ruinRect={x:ox+M+r(603)*(CHUNK-2*M-w), y:oy+M+r(604)*(CHUNK-2*M-h), w:w, h:h};
   c.ruin=true;
 }
@@ -173,7 +178,7 @@ function buildRuin(c, r){
   var n2=makeChunkNode('bei', R.x+R.w-54, R.y+R.h-54); n2.key=c.cx+','+c.cy; n2.nidx=c.nodes.length; c.nodes.push(n2);
   var v=r(620);
   if(v<0.42){
-    c.lair={x:mx, y:my+48, bk:(r(621)<0.5?'giant':BIOME_BOSS[c.biome]), state:'sleep', key:c.cx+','+c.cy+':g', ruin:true};
+    c.lair={x:mx, y:my+48, bk:(realmId==='surface' && r(621)<0.5?'giant':BIOME_BOSS[c.biome]), state:'sleep', key:c.cx+','+c.cy+':g', ruin:true};
     c.chest.lair=c.lair;
   } else if(v<0.64){
     c.altar={x:mx+R.w*0.27, y:my+26, cd:0, ritT:0};
@@ -228,6 +233,7 @@ function useAltar(a){
   if(SFX.ult) SFX.ult();
 }
 function updateLandmarks(dt){
+  updateRealmPools(dt);
   var i, a;
   for(i=0;i<lairs.length;i++){
     var L=lairs[i];
@@ -283,11 +289,13 @@ function interactTarget(){
   cand('anvil', nearAnvil(), 96);
   cand('ruin', nearRuinChest(), 84);
   cand('chest', nearChest(), 96);
+  for(var gi=0;gi<realmPassages.length;gi++) cand('passage',realmPassages[gi],100);
   for(var ni=0;ni<NPCS.length;ni++) cand('npc', NPCS[ni], 96);
   for(var i=0;i<altars.length;i++) cand('altar', altars[i], 92);
   return best;
 }
 function interactLabel(t){
+  if(t.kind==='passage') return (isTouch?'轻触':'按 E')+' · '+t.o.name+' · '+t.o.action+REALMS[t.o.target].name;
   if(t.kind==='npc') return '按 E · 与 '+t.o.name+' 交谈';
   if(t.kind==='bench') return '按 E · 工作台';
   if(t.kind==='anvil') return '按 E · 锻器台';
@@ -303,7 +311,8 @@ function interactLabel(t){
 }
 function doInteract(t){
   if(!t) return;
-  if(t.kind==='npc') openNpcModal(t.o);
+  if(t.kind==='passage') enterPassage(t.o);
+  else if(t.kind==='npc') openNpcModal(t.o);
   else if(t.kind==='bench') openBench();
   else if(t.kind==='anvil') openAnvil();
   else if(t.kind==='ruin') openRuinChest(t.o);
@@ -328,6 +337,7 @@ function drawRuinFloor(ch){
 }
 
 function drawLandmarks(){
+  drawRealmPassages();
   var i;
   for(i=0;i<lairs.length;i++){
     var L=lairs[i];
@@ -398,6 +408,15 @@ function drawMapMarks(FX, FY, sc, z){
     var L=lairs[i], lx=FX(L.x), ly=FY(L.y), s=6*z+2;
     ctx.fillStyle=L.state==='done'?'rgba(25,23,19,0.3)':'rgba(168,51,42,0.95)';
     ctx.beginPath(); ctx.moveTo(lx, ly-s); ctx.lineTo(lx+s, ly); ctx.lineTo(lx, ly+s); ctx.lineTo(lx-s, ly); ctx.closePath(); ctx.fill();
+    if(z===1 && sc>.08 && L.state!=='done'){
+      ctx.save();
+      ctx.font='600 11px "Songti SC",serif';ctx.textAlign='center';
+      ctx.lineWidth=3;ctx.strokeStyle='#efe6d3';
+      var name=BOSSDEF[L.bk].name, width=Math.min(sc*CHUNK*.95,120);
+      ctx.strokeText(name,lx,ly-s-3,width);
+      ctx.fillText(name,lx,ly-s-3,width);
+      ctx.restore();
+    }
   }
   for(i=0;i<altars.length;i++){
     var A=altars[i], ax=FX(A.x), ay=FY(A.y), t=5*z+2;
@@ -414,9 +433,11 @@ function syncWorld(force){
   for(dy=-R;dy<=R;dy++) for(dx=-R;dx<=R;dx++) want[(pcx+dx)+','+(pcy+dy)]=1;
   for(k in activeKeys){ if(!want[k]){ c=chunks[k]; if(c) c.sleep=true; delete activeKeys[k]; } }
   walls.length=0; nodes.length=0; pits.length=0; chests.length=0; lairs.length=0; altars.length=0;
+  realmPassages.length=0;
   for(k in want){
     var pp=k.split(','), cxx=+pp[0], cyy=+pp[1];
     c=genChunk(cxx,cyy);
+    realmPassages.push.apply(realmPassages,c.passages);
     c.sleep=false; activeKeys[k]=1; visitedKeys[k]=1;
     for(i=0;i<c.walls.length;i++) if(!c.walls[i].dead) walls.push(c.walls[i]);
     for(i=0;i<c.nodes.length;i++) if(!c.nodes[i].dead) nodes.push(c.nodes[i]);
@@ -432,11 +453,12 @@ function syncWorld(force){
 }
 
 function buildWorld(){
-  SEED=(Math.random()*2147483647)|0;
+  SEED=((Math.random()*2147483647)|0)||1;
   chunks={}; chg={}; nodeChg={}; activeKeys={}; visitedKeys={}; openedKeys={};
   legacyWalls=[]; legacyPits=[]; decals.length=0;
   actCX=1e9; actCY=1e9; gradCache={};
   START={x:CHUNK*0.5, y:CHUNK*0.5};
+  P.x=START.x; P.y=START.y;
   syncNpcPositions();
   syncWorld(true);
 }
@@ -493,6 +515,7 @@ function damageWall(x,y,r,dmg){
 // 障碍挨一下：刀或妖都走这里；拆塌后掉料
 function hurtObstacle(w, dmg, hx, hy, byPlayer){
   if(w.dead) return;
+  if(byPlayer && SFX.gather) SFX.gather(OBST[w.k]?.mat);
   w.hp-=dmg;
   w.shake=0.22;
   for(var k=0;k<3;k++){
@@ -660,7 +683,7 @@ function drawChunkDeco(ch){
   var d, i, t, fl=ch.flora;
   if(ch.ruinRect) drawRuinFloor(ch);
   if(fl){
-    var bi=ch.biome;
+    var bi=BIOMES[ch.biome].detail||ch.biome;
     for(i=0;i<fl.length;i++){
       var f=fl[i];
       if(f.x<cam.x-60||f.x>cam.x+W+60||f.y<cam.y-60||f.y>cam.y+H+60) continue;
@@ -788,14 +811,14 @@ function drawChunkDeco(ch){
 }
 
 function drawGroundWorld(){
-  ctx.fillStyle='#E9E1CE';
+  ctx.fillStyle=REALMS[realmId].ground;
   ctx.fillRect(cam.x-4, cam.y-4, W+8, H+8);
 
   var c0=Math.floor(cam.x/CHUNK)-1, c1=Math.floor((cam.x+W)/CHUNK)+1;
   var r0=Math.floor(cam.y/CHUNK)-1, r1=Math.floor((cam.y+H)/CHUNK)+1;
   for(var cy=r0;cy<=r1;cy++){
     for(var cx=c0;cx<=c1;cx++){
-      var b=BIOMES[(cx===0&&cy===0)?'plain':pickBiome(cx,cy)];
+      var b=BIOMES[pickBiome(cx,cy)];
       var gx=cx*CHUNK+CHUNK*0.5, gy=cy*CHUNK+CHUNK*0.5;
       var gk=cx+','+cy, g=gradCache[gk];
       if(!g){
@@ -818,20 +841,11 @@ function drawGroundWorld(){
     ctx.globalAlpha=1;
   }
 
-  ctx.strokeStyle='rgba(58,52,42,0.040)';
-  ctx.lineWidth=1;
-  var gs=72, sx0=Math.floor(cam.x/gs)*gs, sy0=Math.floor(cam.y/gs)*gs;
-  for(var x=sx0;x<cam.x+W+gs;x+=gs){
-    ctx.beginPath(); ctx.moveTo(x+0.5, cam.y-4); ctx.lineTo(x+0.5, cam.y+H+4); ctx.stroke();
-  }
-  for(var y=sy0;y<cam.y+H+gs;y+=gs){
-    ctx.beginPath(); ctx.moveTo(cam.x-4, y+0.5); ctx.lineTo(cam.x+W+4, y+0.5); ctx.stroke();
-  }
-
   for(var k2 in activeKeys){
     var ch=chunks[k2];
-    if(ch) drawChunkDeco(ch);
+    if(ch){drawTerrainInk(ch);drawChunkDeco(ch);}
   }
+  drawRealmGround(c0,c1,r0,r1);
 }
 
 function drawDecals(){
@@ -849,14 +863,14 @@ function updateBiomeTag(){
   var n=$('biomeTag');
   if(!n) return;
   var bkey=biomeAt(P.x,P.y), b=BIOMES[bkey];
-  if(b && n.textContent!==b.name) n.textContent=b.name;
+  if(b) setText(n,realmId==='surface'?b.name:REALMS[realmId].name+' · '+b.name);
   biomeFirstVisit(bkey);
 }
 
 function resize(){
   var r = cv.getBoundingClientRect();
-  W = Math.max(320, r.width);
-  H = Math.max(320, r.height);
+  W = Math.max(1, r.width);
+  H = Math.max(1, r.height);
   DPR = Math.min(window.devicePixelRatio || 1, 2);
   cv.width = Math.round(W*DPR);
   cv.height = Math.round(H*DPR);
@@ -881,6 +895,8 @@ var builds = [];
 
 function rebuildSolids(){
   solids.length=0;
+  addRealmEdges();
+  if(realmId==='surface') solids.push(YUZU_HOME.wall);
   for(var i=0;i<walls.length;i++) solids.push(walls[i]);
   for(var j=0;j<builds.length;j++){
     var b=builds[j], d=BUILDS[b.type];
@@ -897,6 +913,8 @@ function buildOkAt(type, x, y){
   if(!d) return false;
   var r=(d.size||40)*0.45;
   if(hitWall(x,y,r)) return false;
+  if(realmId==='surface' && hyp(x-YUZU_HOME.kidX,y-YUZU_HOME.kidY)<r+32) return false;
+  if(realmPassages.some(function(gate){ return hyp(x-gate.x,y-gate.y)<r+70; })) return false;
   if(hyp(P.x-x, P.y-y) < r+16) return false;
   return true;
 }
@@ -945,9 +963,9 @@ function updateBuildBar(){
   bar.classList.remove('is-hidden');
 }
 
-function drawBuildGhost(){
+function drawBuildGhost(point){
   if(!buildMode || !BUILDS[buildItem]) return;
-  var gx=input.mx+cam.x, gy=input.my+cam.y;
+  var gx=point.x, gy=point.y;
   var d=BUILDS[buildItem];
   var ok=buildOkAt(buildItem, gx, gy);
   var ghost={type:buildItem, x:gx, y:gy, t:G.t*4, cd:0, warm:0, fire:0};
@@ -1148,7 +1166,7 @@ function hitNode(n, ang){
   spawnDrop(n.x, n.y, d.mat, gn);
   pushText(n.x+rand(-6,6), n.y-22, 0, '+'+gn+' '+MATCH[d.mat], 12, false);
   G.shake=Math.max(G.shake, 1.8);
-  SFX.pick();
+  if(SFX.gather) SFX.gather(d.mat);
   if(n.hp<=0){
     n.dead=true;
     if(n.key!==undefined && n.nidx!==undefined){
@@ -1202,12 +1220,13 @@ function spawnDrop(x, y, type, n, life, opt){
     n: n||1,
     t: 0,
     life: life||30,
-    home: opt.noHome ? false : dropHoming,
+    home: opt.noHome ? false : (dropHoming || !!opt.home),
     pickupDelay: opt.pickupDelay || 0
   });
 }
 
 function matAdd(id, n){
+  if(id.startsWith('trace_')) return collectTrace(id.slice(6), n);
   if(!bagAdd(id, n)) return false;
   G.matsGained+=n;
   metaDirty=true;
@@ -1227,7 +1246,9 @@ function updateDrops(dt){
       d.y+=dy/dist*sp*dt;
       if(dist<20){
         if(matAdd(d.type, d.n)){
-          pushText(P.x+rand(-10,10), P.y-32, 0, '+'+d.n+' '+(MATCH[d.type]||(ITEMS[d.type]?ITEMS[d.type].name:'')), 12, false);
+          if(!d.type.startsWith('trace_')){
+            pushText(P.x+rand(-10,10), P.y-32, 0, '+'+d.n+' '+(MATCH[d.type]||(ITEMS[d.type]?ITEMS[d.type].name:'')), 12, false);
+          }
           drops.splice(i,1);
           SFX.pick();
         } else if(!G.bagFullT || G.t-G.bagFullT>3){

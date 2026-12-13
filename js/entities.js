@@ -1,19 +1,23 @@
 // 《刃山》玩家状态与属性、普通/神话怪物 AI、Boss 进阶与弹幕系统、NPC 交互、器灵
 
+// 异界也计入首领战绩。避免反复刷图鉴令低阶地图无限膨胀。
+function bossPressure(){ return clamp(G.bossKills|0,0,6); }
+
 function spawnBoss(bk, x, y){
   var d=BOSSDEF[bk]||BOSSDEF.giant;
   var e=spawnEnemy('boss', x, y);
-  var bkills=G.bossKills|0;
+  var bkills=bossPressure();
   var sc=(1+0.3*bkills)*(1+G.threat*0.04);
   e.bk=bk; e.name=d.name; e.r=d.r;
   e.hp=e.maxHp=d.hp*sc;
   e.speed=d.speed; e.dmg=d.dmg*(1+0.1*bkills); e.xp=d.xp;
   e.appear=0.2; e.mode='walk'; e.cd=1.6; e.cd2=5; e.trail=[]; e.hop=0;
-  G.shake=Math.max(G.shake, 9);
+  G.shake=Math.max(G.shake, 9); SFX.wave();
   return e;
 }
 function bossShoot(e, ang, spd, dmg, opt){
   opt=opt||{};
+  if(SFX.volley) SFX.volley(e);
   bullets.push({x:e.x, y:e.y, vx:Math.cos(ang)*spd, vy:Math.sin(ang)*spd, r:opt.r||7, dmg:dmg, life:opt.life||3.6,
                 foe:true, frost:!!opt.frost, col:opt.col||null, homing:opt.homing||0, spin:opt.spin||0});
 }
@@ -26,7 +30,7 @@ function bossAI(e, dt, d, ux, uy, mx, my, spd){
   e.cd-=dt; e.cd2-=dt; e.cd3=(e.cd3||3)-dt;
   var enrage = (e.hp < e.maxHp * 0.5);
   if(enrage && !e.enraged){
-    e.enraged = true;
+    e.enraged = true; SFX.thunder();
     banner(e.name+' 狂暴！', '凶气暴涨，绝技全开');
     G.shake = Math.max(G.shake, 14);
     rings.push({x:e.x, y:e.y, r:20, maxR:260, life:0.7, max:0.7, dmg:0, hit:new Set(), ink:true});
@@ -34,7 +38,9 @@ function bossAI(e, dt, d, ux, uy, mx, my, spd){
   }
   if(enrage) spd *= 1.32;
 
-  if(bk==='giant'){
+  if(bk==='stonebell'||bk==='stormbird'||bk==='bloodbat'||bk==='sunhart'||bk==='kiln'||bk==='whale'){
+    realmBossAI(e, dt, d, a, mx, my, spd, enrage);
+  } else if(bk==='giant'){
     // 远古巨灵：岩石巨拳砸地多段地刺岩突 + 滚动巨石冲击 + 全屏落石弹幕
     e.x+=mx*spd*dt; e.y+=my*spd*dt;
     e.shootCd-=dt;
@@ -267,7 +273,7 @@ function bossAI(e, dt, d, ux, uy, mx, my, spd){
         var px0=e.x+ux*70, py0=e.y+uy*70;
         rings.push({x:px0, y:py0, r:16, maxR:enrage?160:125, life:0.46, max:0.46, dmg:0, hit:new Set(), ink:true});
         if(hyp(P.x-px0, P.y-py0)<(enrage?160:125)) hurtPlayer(e.dmg*0.95, px0, py0);
-        G.shake=Math.max(G.shake, 9);
+        G.shake=Math.max(G.shake, 9); SFX.wave();
       }
     } else if(e.mode==='wind'){
       e.windT-=dt;
@@ -341,18 +347,15 @@ function onBossKilled(e){
   }
   gainXp((e.xp||40)*3);
   var unlockNote = '';
-  if((bk==='wolfking'||bk==='giant') && G.killedBosses[bk]===1 && !bossTierUnlocked(2)){
-    // unlocked right now!
-  }
-  if((bk==='wolfking'||bk==='giant') && (bossKilledCount('wolfking')+bossKilledCount('giant'))===1){
-    unlockNote=' · 中阶 Boss（泽蛟 / 山魈）封印已开！';
-  } else if((bk==='jiao'||bk==='mandrill') && (bossKilledCount('jiao')+bossKilledCount('mandrill'))===1){
-    unlockNote=' · 高阶 Boss（赤炎兽 / 雪魄）封印已开！';
+  if(BOSSDEF[bk].tier===1 && bossTierKills(1)===1){
+    unlockNote='中阶祭坛已解封';
+  } else if(BOSSDEF[bk].tier===2 && bossTierKills(2)===1){
+    unlockNote='极境祭坛已解封';
   }
   var msg=TIER_MSG[G.bossKills];
   if(msg) setTimeout(function(){ banner(msg[0], msg[1]); }, 1800);
-  else banner((e.name||'巨灵')+'已除', '这一带清净了'+unlockNote);
-  if(unlockNote) toast('封印松动：'+unlockNote);
+  else banner((e.name||'巨灵')+'已除', unlockNote||'这一带清净了');
+  if(unlockNote) toast(unlockNote);
   metaDirty=true;
 }
 
@@ -391,8 +394,8 @@ function updateNpcs(dt){
     if(n.moveWait <= 0){
       // 随机决定是闲逛走动还是停下歇息
       if(!n.walking){
-        // 在基地锚点周围 50~130px 范围内巡逻走动
-        var rad = rand(35, 110);
+        // 在基地锚点周围 25~74px 范围内巡逻走动
+        var rad = rand(25, 74);
         var ang = rand(0, TAU);
         n.tx = n.bx + Math.cos(ang) * rad;
         n.ty = n.by + Math.sin(ang) * rad;
@@ -482,6 +485,7 @@ function doNpcTrade(tid){
   if(tr.once){ if(!META.craft) META.craft={}; META.craft[tr.once]=1; }
   if(tr.lv){ if(!META.craft) META.craft={}; META.craft[tr.lv]=(META.craft[tr.lv]|0)+1; computeMods(); }
   if(tr.out) bagAdd(tr.out, tr.n||1);
+  renderNpcModal();
   if(tr.tip){
     setText($('npcBubble'), '「'+tr.tip+'」');
   } else {
@@ -490,67 +494,17 @@ function doNpcTrade(tid){
   }
   if(SFX.pick) SFX.pick();
   saveMeta(); metaDirty=true;
-  renderNpcModal(); renderBag(); renderMats(); syncHUD();
+  renderBag(); renderMats(); syncHUD();
 }
-function drawNpcs(){
-  for(var i=0;i<NPCS.length;i++){
-    var n=NPCS[i];
-    if(n.x<cam.x-100||n.x>cam.x+W+100||n.y<cam.y-100||n.y>cam.y+H+100) continue;
-    ctx.save();
-    ctx.translate(n.x, n.y);
-    // 水墨底座阴影
-    ctx.fillStyle='rgba(25,23,19,0.14)';
-    ctx.beginPath(); ctx.ellipse(0, 14, 18, 7, 0, 0, TAU); ctx.fill();
-    // 斗笠/袍服水墨剪影（行走时带有轻微脚步颠簸）
-    var walkBob = n.walking ? Math.abs(Math.sin(n.stepT || 0)) * 3 : 0;
-    var idleBob = Math.sin(G.t*2.4+i)*2;
-    ctx.translate(0, idleBob - walkBob);
-    if(n.face===-1) ctx.scale(-1, 1);
-
-    ctx.fillStyle=n.col;
-    ctx.beginPath(); ctx.moveTo(-14, 14); ctx.quadraticCurveTo(0, -14, 14, 14); ctx.closePath(); ctx.fill();
-    ctx.fillStyle='#e9e1ce';
-    ctx.beginPath(); ctx.arc(0, -10, 8, 0, TAU); ctx.fill();
-    ctx.strokeStyle='#191713'; ctx.lineWidth=1.5; ctx.stroke();
-
-    // 行走时的衣摆/随身包裹摆动细节
-    if(n.walking){
-      ctx.fillStyle='rgba(25,23,19,0.4)';
-      var sway = Math.sin(n.stepT || 0) * 4;
-      ctx.fillRect(-6 + sway*0.5, 12, 4, 3);
-      ctx.fillRect(2 - sway*0.5, 12, 4, 3);
-    }
-
-    if(n.face===-1) ctx.scale(-1, 1); // 还原翻转以保证文字始终正向
-
-    // 头顶标志字与对话气泡
-    ctx.font='600 12px "Songti SC","STSong",serif';
-    ctx.textAlign='center';
-    ctx.fillStyle='#191713';
-    ctx.fillText(n.name, 0, -24);
-    var dist=hyp(P.x-n.x, P.y-n.y);
-    if(dist<180){
-      var bw=118, bh=22;
-      ctx.fillStyle='rgba(25,23,19,0.85)';
-      ctx.fillRect(-bw/2, -54, bw, bh);
-      ctx.fillStyle='#f2ebd9';
-      ctx.font='11px "Songti SC",serif';
-      ctx.fillText('按 E / 点击交谈', 0, -39);
-    }
-    ctx.restore();
-  }
-  ctx.textAlign='left';
-}
-
-
-function drawQuad(e, look, col, r){
-  var gait=Math.sin(e.t*13)*r*0.22, k;
+function drawQuad(e, look, col, r, ctx){
+  var gait=Math.sin(e.t*(look==='boar'?9:13))*r*(e.mode==='dash'?0.34:0.22), k;
   // 腿
   ctx.strokeStyle='rgba(25,23,19,0.75)'; ctx.lineWidth=Math.max(2, r*0.16); ctx.lineCap='round';
   var legs=[[0.35,1],[0.35,-1],[-0.5,1],[-0.5,-1]];
   for(k=0;k<4;k++){
-    var lx=legs[k][0]*r, sgn=legs[k][1], g=(k%2===0?gait:-gait);
-    ctx.beginPath(); ctx.moveTo(lx, sgn*r*0.35); ctx.lineTo(lx+g, sgn*r*0.68); ctx.stroke();
+    var lx=legs[k][0]*r, sgn=legs[k][1], g=(k===0||k===3?gait:-gait);
+    ctx.beginPath(); ctx.moveTo(lx, sgn*r*0.35); ctx.lineTo(lx+g-r*0.12, sgn*r*0.59);
+    ctx.lineTo(lx+g+r*0.07,sgn*r*0.67); ctx.stroke();
   }
   // 尾
   if(look==='fox'){
@@ -565,14 +519,22 @@ function drawQuad(e, look, col, r){
   // 身
   ctx.fillStyle=col;
   ctx.beginPath(); ctx.ellipse(-r*0.12, 0, r*0.98, r*(look==='boar'?0.66:0.52), 0, 0, TAU); ctx.fill();
-  if(look==='wolfking'){
+  // 逆光下的鬃毛与肩胛随步伐起伏。
+  var king=look==='wolfking';
+  ctx.fillStyle=look==='fox'?'#de884e':look==='boar'?'#614639':look==='dog'?'#a07a56':'#8d9aa7';
+  for(k=0;k<4;k++){
+    var back=(0.38-k*0.23)*r, lift=Math.sin(e.t*8+k)*0.035;
+    ctx.beginPath(); ctx.moveTo(back,-r*0.35); ctx.lineTo(back-r*0.5,(-0.51+lift)*r);
+    ctx.lineTo(back-r*0.18,-r*0.12); ctx.fill();
+  }
+  if(king){
     // 鬃
     ctx.fillStyle='#2a2c2e';
     for(k=0;k<9;k++){
       var ma=-Math.PI/2+k/8*Math.PI;
       ctx.beginPath();
       ctx.moveTo(r*0.45+Math.cos(ma)*r*0.35, Math.sin(ma)*r*0.5);
-      ctx.lineTo(r*0.3+Math.cos(ma)*r*0.85, Math.sin(ma)*r*0.95);
+      ctx.lineTo(r*0.3+Math.cos(ma)*r*0.85, Math.sin(ma)*r*(0.95+0.08*Math.sin(e.t*7+k)));
       ctx.lineTo(r*0.45+Math.cos(ma+0.25)*r*0.35, Math.sin(ma+0.25)*r*0.5);
       ctx.fill();
     }
@@ -583,6 +545,7 @@ function drawQuad(e, look, col, r){
   }
   // 头
   var hr=r*(look==='boar'?0.48:0.42);
+  ctx.translate(0,Math.sin(e.t*6)*0.045*r);
   ctx.fillStyle=col;
   ctx.beginPath(); ctx.arc(r*0.82, 0, hr, 0, TAU); ctx.fill();
   // 耳
@@ -591,6 +554,21 @@ function drawQuad(e, look, col, r){
     ctx.moveTo(r*0.78, -hr*0.6); ctx.lineTo(r*0.55, -hr*1.35); ctx.lineTo(r*0.98, -hr*0.8);
     ctx.moveTo(r*0.78, hr*0.6); ctx.lineTo(r*0.55, hr*1.35); ctx.lineTo(r*0.98, hr*0.8);
     ctx.fill();
+  }
+  if(king||look==='wolf'){
+    for(var side=-1;side<=1;side+=2){
+      ctx.fillStyle=king?'#f1b955':'#aab3c4';
+      ctx.beginPath(); ctx.moveTo(1.08*r,side*0.23*r); ctx.lineTo(0.31*r,side*0.49*r);
+      ctx.lineTo(0.79*r,side*0.12*r); ctx.fill();
+    }
+    if(king){
+      ctx.lineWidth=r*0.08; ctx.strokeStyle='#f9e9b7';
+      ctx.beginPath(); ctx.arc(0.43*r,0,0.21*r,1.2,5.1); ctx.stroke();
+    }
+  } else if(look==='dog'){
+    ctx.strokeStyle='#a53123'; ctx.lineWidth=r*0.16;
+    ctx.beginPath(); ctx.moveTo(0.43*r,-0.38*r);ctx.lineTo(0.43*r,0.38*r);ctx.stroke();
+    ctx.fillStyle='#ffd67e';ctx.beginPath();ctx.arc(0.43*r,-0.23*r,r*0.075,0,TAU);ctx.fill();
   }
   // 吻
   ctx.fillStyle=(look==='fox')?'rgba(240,232,214,0.95)':'rgba(25,23,19,0.55)';
@@ -601,11 +579,13 @@ function drawQuad(e, look, col, r){
     ctx.beginPath(); ctx.moveTo(r*1.1, r*0.18); ctx.quadraticCurveTo(r*1.35, r*0.3, r*1.3, r*0.45); ctx.stroke();
   }
   // 眼
-  ctx.fillStyle=(look==='wolfking')?'#C0533C':'#EFE7D6';
-  ctx.beginPath(); ctx.arc(r*0.92, -hr*0.4, Math.max(1.4, r*0.07), 0, TAU); ctx.arc(r*0.92, hr*0.4, Math.max(1.4, r*0.07), 0, TAU); ctx.fill();
+  ctx.fillStyle=king?'#fa6348':'#ffe8af';
+  for(var eye=-1;eye<=1;eye+=2){
+    ctx.beginPath(); ctx.ellipse(r*0.92,eye*hr*0.4,Math.max(1.5,r*0.11),Math.max(0.8,r*0.048),eye*-0.6,0,TAU); ctx.fill();
+  }
   ctx.lineCap='butt';
 }
-function drawBlobBoss(e, look, col, r){
+function drawBlobBoss(e, look, col, r, ctx){
   var k;
   if(look==='flame' || look==='frost'){
     for(k=0;k<10;k++){
@@ -632,6 +612,10 @@ function drawBlobBoss(e, look, col, r){
     ctx.fillStyle=g; ctx.beginPath(); ctx.arc(0,0,r*0.8,0,TAU); ctx.fill();
   }
   if(look==='frost'){ ctx.strokeStyle='rgba(90,130,160,0.7)'; ctx.lineWidth=1.6; ctx.stroke(); }
+  if(look==='giant'||look==='ink'||look==='mini'||look==='spitter'||look==='splitter'||look==='charger'){
+    drawInkMask(ctx,e,look,r);
+    return;
+  }
   if(look==='mandrill'){
     // 臂
     ctx.strokeStyle=col; ctx.lineWidth=r*0.3; ctx.lineCap='round';
@@ -652,7 +636,56 @@ function drawBlobBoss(e, look, col, r){
   ctx.fillStyle=ec;
   ctx.beginPath(); ctx.arc(r*0.62, -r*0.25, Math.max(2, r*0.09), 0, TAU); ctx.arc(r*0.62, r*0.25, Math.max(2, r*0.09), 0, TAU); ctx.fill();
 }
-function drawCreature(e){
+// 墨妖的面具是墨壳裂开后露出的骨瓷，每个变体都有独立轮廓。
+function drawInkMask(g,e,look,r){
+  const color={giant:'#ee9a63',ink:'#80dfc5',mini:'#b7d9ef',spitter:'#bada69',splitter:'#b49bfe',charger:'#fe6f4b'}[look];
+  const beat=Math.sin(e.t*6+e.seed);
+  g.save(); g.scale(r,r);
+  if(look==='giant'){
+    for(let side=-1;side<=1;side+=2){
+      g.save(); g.scale(1,side); g.translate(beat*side*0.14,0);
+      g.fillStyle='#17191b'; g.strokeStyle=color; g.lineWidth=0.04;
+      g.beginPath(); g.moveTo(-0.58,0.55); g.lineTo(0.17,1.34);
+      g.lineTo(0.92,1.22);g.lineTo(0.98,0.78);g.lineTo(0.16,0.59);g.closePath();g.fill();g.stroke();
+      g.fillStyle='#525052';g.fillRect(0.27,0.84,0.47,0.29);
+      g.strokeStyle='#161818';
+      for(let k=0;k<3;k++){
+        g.beginPath(); g.moveTo(0.35,0.92+k*0.09); g.lineTo(0.77,0.92+k*0.09);g.stroke();
+      }
+      g.restore();
+    }
+  }
+  if(look==='charger'||look==='giant'){
+    g.fillStyle='#f1c893';
+    for(let s=-1;s<=1;s+=2){
+      g.beginPath();g.moveTo(0.01,s*0.46);g.quadraticCurveTo(0.72,s*1.21,1.38,s*0.59);
+      g.quadraticCurveTo(0.5,s*0.77,0.28,s*0.28);g.fill();
+    }
+  }
+  if(look==='mini'||look==='ink'){
+    for(let k=0;k<3;k++){
+      g.fillStyle=k===1?color:'#1b1916';g.beginPath();
+      g.ellipse(-1.14-0.1*Math.sin(e.t*5+k),0.48*(k-1),0.25,0.105,0,0,TAU);g.fill();
+    }
+  }
+  g.fillStyle='#ddd5be';g.beginPath();g.moveTo(-0.55,-0.56);g.lineTo(0.36,-0.51);
+  g.lineTo(0.87,0);g.lineTo(0.36,0.51);g.lineTo(-0.55,0.56);g.lineTo(-0.31,0);g.fill();
+  for(let k=-1;k<=1;k+=2){
+    g.fillStyle='#322430';g.beginPath();g.ellipse(0.26,k*0.25,0.33,0.125,-k*0.39,0,TAU);g.fill();
+    g.fillStyle=color;g.beginPath();g.arc(0.34,k*0.23,0.088+beat*0.02,0,TAU);g.fill();
+  }
+  if(look==='splitter'||look==='giant'){
+    g.lineWidth=0.08;g.strokeStyle=color;
+    g.beginPath();g.moveTo(-0.88,-0.35);g.lineTo(0.06,0.09);g.lineTo(-0.24,-0.13);g.lineTo(0.9,0);g.stroke();
+  }
+  if(look==='spitter'){
+    g.fillStyle='#324324';g.beginPath();g.arc(0.83,0,0.34,0,TAU);g.fill();
+    g.fillStyle=color;g.beginPath();g.arc(0.91,0,0.19+beat*0.07,0,TAU);g.fill();
+  }
+  g.restore();
+}
+function drawCreature(e, surface=ctx){ drawMonster(e, surface); }
+function drawMonster(e, ctx){
   var r=e.r, bk=(e.type==='boss')?e.bk:null;
   var look=bk ? BOSSDEF[bk].look : e.type;
   var col=e.flash>0 ? '#A8332A' : (bk ? BOSSDEF[bk].col : (BEASTCOL[e.type]||'#1a1814'));
@@ -676,7 +709,8 @@ function drawCreature(e){
   ctx.translate(0, -hop*34);
   ctx.rotate(f);
   if(e.mode==='crouch') ctx.scale(0.88, 1.12);
-  if(look==='dog'||look==='fox'||look==='wolf'||look==='boar'||look==='wolfking') drawQuad(e, look, col, r);
+  if(REALM_SKINS[look]) drawRealmCreature(ctx,e,look,col,r);
+  else if(look==='dog'||look==='fox'||look==='wolf'||look==='boar'||look==='wolfking') drawQuad(e, look, col, r, ctx);
   else if(look==='serpent' || look==='jormungandr'){
     ctx.fillStyle=col;
     ctx.beginPath(); ctx.ellipse(0, 0, r*1.15, r*0.78, 0, 0, TAU); ctx.fill();
@@ -850,7 +884,7 @@ function drawCreature(e){
     ctx.fillStyle='#ff94d4'; ctx.beginPath(); ctx.arc(r*0.45,-r*0.2,2.4,0,TAU); ctx.arc(r*0.45,r*0.2,2.4,0,TAU); ctx.fill();
     ctx.lineCap='butt';
   }
-  else drawBlobBoss(e, look, col, r);
+  else drawBlobBoss(e, look, col, r, ctx);
   ctx.restore();
   if(e.slowT>0){
     ctx.strokeStyle='rgba(44,70,82,0.5)'; ctx.lineWidth=1.3;
@@ -935,6 +969,7 @@ function computeMods(){
   m.chop=WD.chop||1;
   m.quake=WD.quake||0;
   if(wt==='hammer' && wit && wit.stats && wit.stats.dmgMul) m.quake=1.4;
+  applyHeroTrait(m);
   G.mods = m;
   return m;
 }
@@ -1164,42 +1199,41 @@ function updatePets(dt){
     }
   }
 }
-function drawPets(){
+function drawPets(index){
   var pets=META.pets;
   if(!pets || !pets.length) return;
-  for(var i=0;i<pets.length;i++){
-    var p=pets[i], it=ITEMS[p.item];
-    if(!it || p.x===undefined) continue;
-    if(p.mode==='guard'){
-      ctx.save();
-      ctx.setLineDash([4,6]); ctx.lineDashOffset=-G.t*10;
-      ctx.strokeStyle='rgba(44,70,82,0.28)'; ctx.lineWidth=1.2;
-      ctx.beginPath(); ctx.arc(p.ax, p.ay, 250, 0, TAU); ctx.stroke();
-      ctx.restore();
-    }
-    if(p.x<cam.x-80||p.x>cam.x+W+80||p.y<cam.y-80||p.y>cam.y+H+80) continue;
-    var bob=Math.sin((p.t||0)*3+i)*3;
-    // 灵光
-    var g=ctx.createRadialGradient(p.x, p.y+bob, 2, p.x, p.y+bob, 30);
-    g.addColorStop(0,'rgba(44,70,82,0.22)'); g.addColorStop(1,'rgba(44,70,82,0)');
-    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(p.x, p.y+bob, 30, 0, TAU); ctx.fill();
-    ctx.fillStyle='rgba(58,52,42,0.10)';
-    ctx.beginPath(); ctx.ellipse(p.x+3, p.y+16, 12, 4, 0, 0, TAU); ctx.fill();
+  var i=index;
+  var p=pets[i], it=ITEMS[p.item];
+  if(!it || p.x===undefined) return;
+  if(p.mode==='guard'){
     ctx.save();
-    ctx.translate(p.x, p.y+bob);
-    var a=(p.ang||0)+(p.sw>0 ? Math.sin(p.sw/0.18*Math.PI)*1.1 : 0);
-    ctx.rotate(a);
-    ctx.scale(0.5,0.5);
-    ctx.translate(-20,0);
-    drawWeaponShape(it.wtype||'blade', 60);
+    ctx.setLineDash([4,6]); ctx.lineDashOffset=-G.t*10;
+    ctx.strokeStyle='rgba(44,70,82,0.28)'; ctx.lineWidth=1.2;
+    ctx.beginPath(); ctx.arc(p.ax, p.ay, 250, 0, TAU); ctx.stroke();
     ctx.restore();
-    // 小字标出差事
-    ctx.font='10px "PingFang SC","Microsoft YaHei",sans-serif';
-    ctx.textAlign='center';
-    ctx.fillStyle='rgba(44,70,82,0.7)';
-    ctx.fillText(PETMODE[p.mode||'follow'], p.x, p.y+bob-20);
-    ctx.textAlign='left';
   }
+  if(p.x<cam.x-80||p.x>cam.x+W+80||p.y<cam.y-80||p.y>cam.y+H+80) return;
+  var bob=Math.sin((p.t||0)*3+i)*3;
+  // 灵光
+  var g=ctx.createRadialGradient(p.x, p.y+bob, 2, p.x, p.y+bob, 30);
+  g.addColorStop(0,'rgba(44,70,82,0.22)'); g.addColorStop(1,'rgba(44,70,82,0)');
+  ctx.fillStyle=g; ctx.beginPath(); ctx.arc(p.x, p.y+bob, 30, 0, TAU); ctx.fill();
+  ctx.fillStyle='rgba(58,52,42,0.10)';
+  ctx.beginPath(); ctx.ellipse(p.x+3, p.y+16, 12, 4, 0, 0, TAU); ctx.fill();
+  ctx.save();
+  ctx.translate(p.x, p.y+bob);
+  var a=(p.ang||0)+(p.sw>0 ? Math.sin(p.sw/0.18*Math.PI)*1.1 : 0);
+  ctx.rotate(a);
+  ctx.scale(0.5,0.5);
+  ctx.translate(-20,0);
+  drawWeaponShape(it.wtype||'blade', 60);
+  ctx.restore();
+  // 小字标出差事
+  ctx.font='10px "PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.textAlign='center';
+  ctx.fillStyle='rgba(44,70,82,0.7)';
+  ctx.fillText(PETMODE[p.mode||'follow'], p.x, p.y+bob-20);
+  ctx.textAlign='left';
 }
 
 
@@ -1233,7 +1267,7 @@ function spawnFromNight(type){
 
 function spawnEnemy(type, x, y){
   var d=ETYPES[type];
-  var bkills=G.bossKills|0;
+  var bkills=bossPressure();
   var hpScale=(1+G.threat*0.13)*(1+0.18*bkills);
   var e={
     id:++UID, type:type, x:x, y:y, r:d.r,
@@ -1268,29 +1302,33 @@ function updateRevives(dt){
 }
 
 function seedWanderers(){
-  var types=['dog','dog','fox','dog','fox','dog'];
+  var types=['dog','dog','fox','dog','fox'];
+  if(realmId!=='surface') types=[pickType(),pickType(),pickType(),pickType()];
   for(var i=0;i<types.length;i++){
     var p=freeSpot(430, 0, P.x, P.y);
     if(hitWall(p.x,p.y,30)) continue;
     var e=spawnEnemy(types[i], p.x, p.y);
-    if(e){ e.hp*=0.8; e.maxHp*=0.8; e.spd*=0.88; e.appear=1; }
+    if(e){ e.hp*=0.8; e.maxHp*=0.8; e.speed*=0.88; e.appear=1; }
   }
 }
 
 function updateSpawner(dt){
   G.threat = Math.min(20, 1 + Math.floor(G.elapsed/45));
   var ds = getDayState();
-  // 白天几乎不刷怪（极低概率刷温顺小兽），夜晚在视野外阴暗处刷出妖兽游荡接近
+  // 白天在营地附近只出现普通野兽，离开营地后按当地群系生成。
   var cap = ds.isNight ? Math.min(26, 6 + Math.round(G.threat*1.7)) : 3;
 
+  var atCamp=realmId==='surface' && hyp(P.x-START.x,P.y-START.y)<330;
   G.spawnTimer -= dt;
   if(G.spawnTimer<=0){
     if(ds.isNight){
       G.spawnTimer = Math.max(0.85, 2.5 - G.threat*0.09) * rand(0.82,1.22);
       if(countAlive() < cap) spawnFromNight(pickType());
     } else {
-      G.spawnTimer = rand(12, 20);
-      if(countAlive() < cap && Math.random()<0.35) spawnFromNight(Math.random()<0.5?'dog':'fox');
+      G.spawnTimer = atCamp?rand(12,20):rand(5,9);
+      if(countAlive() < cap && (!atCamp || Math.random()<0.35)){
+        spawnFromNight(!atCamp?pickType():(Math.random()<0.5?'dog':'fox'));
+      }
     }
   }
 }
@@ -1444,7 +1482,8 @@ function chainLightning(){
     if(!e.dead && hyp(e.x-P.x,e.y-P.y)<380) pool.push(e);
   }
   pool.sort(function(a,b){ return hyp(a.x-P.x,a.y-P.y)-hyp(b.x-P.x,b.y-P.y); });
-  
+
+  if(pool.length && SFX.thunder) SFX.thunder();
   // 1. 连锁闪电
   var px=P.x, py=P.y;
   for(var j=0;j<chainCnt && j<pool.length;j++){
@@ -1464,7 +1503,6 @@ function chainLightning(){
       var target = pool[idx];
       bolts.push({x1:target.x - 20, y1:target.y - 280, x2:target.x, y2:target.y, life:0.28, max:0.28});
       hitEnemy(target, G.mods.dmg * dmgMul * 1.25, null);
-      if(SFX.thunder) SFX.thunder();
       G.shake = Math.max(G.shake, 4);
     }
   }
@@ -1534,7 +1572,7 @@ function updatePlayer(dt){
   if(P.dashCd>0) P.dashCd-=dt;
 
   if(input.hasMouse && !isTouch){
-    P.aim=Math.atan2(input.my+cam.y-P.y, input.mx+cam.x-P.x);
+    P.aim=pointerAim();
   }
 
   var mv=moveVector();
@@ -1607,7 +1645,10 @@ function hitEnemy(e, dmg, opts){
   var ang=(opts && typeof opts.angle==='number') ? opts.angle : Math.atan2(e.y-P.y, e.x-P.x);
   e.kx+=Math.cos(ang)*110;
   e.ky+=Math.sin(ang)*110;
-  if(G.mods.burn>0){ e.burnT=3; e.burnDps=4+2*G.mods.burn; }
+  if(G.mods.burn>0){
+    e.burnDps=Math.max(e.burnT>0?e.burnDps:0,4+2*G.mods.burn);
+    e.burnT=3;
+  }
   if(G.mods.freeze>0) e.slowT=Math.max(e.slowT||0, G.mods.freeze>=2?3.2:2);
   pushText(e.x+rand(-5,5), e.y-e.r-4, Math.round(dmg), isCrit?('暴 '+Math.round(dmg)):null, e.type==='boss'?18:(isCrit?16:13), isCrit);
   for(var i=0;i<3;i++){
@@ -1619,7 +1660,7 @@ function hitEnemy(e, dmg, opts){
   if(!(opts && opts.quiet)){
     G.hitstop=Math.max(G.hitstop, e.type==='boss'?0.035:0.02);
     G.shake=Math.max(G.shake, e.type==='boss'?5:2.4);
-    SFX.hit();
+    SFX.hit(e,isCrit);
   }
   if(e.hp<=0) killEnemy(e);
 }
@@ -1628,11 +1669,18 @@ function killEnemy(e){
   if(e.dead) return;
   e.dead=true;
   G.kills++;
+  recordHunt(e);
   gainXp((e.xp||1)*4);
   G.rage=Math.min(100, G.rage + (e.type==='boss'?38:5)*(1+0.45*G.mods.wrath));
   if(G.mods.drink>0) P.hp=Math.min(P.maxHp, P.hp+G.mods.drink);
   var loot;
   if(e.type==='boss') loot=[['mo',6],['gu',5],['tie',4],['cao',3]];
+  else if(e.type==='bat'||e.type==='moth') loot=[['gu',1],['mo',1]];
+  else if(e.type==='geode') loot=[['han',1],['shi',2]];
+  else if(e.type==='crane'||e.type==='kite') loot=[['yu',1],['teng',1]];
+  else if(e.type==='salamander'||e.type==='wick') loot=[['tie',2],['jin',1]];
+  else if(e.type==='ray'||e.type==='jelly') loot=[['shui',2],['mo',1]];
+  else if(e.type==='thorn') loot=[['teng',2],['cao',1]];
   else if(e.type==='charger') loot=[['gu',2]];
   else if(e.type==='splitter') loot=[['gu',1],['mo',1]];
   else if(e.type==='spitter') loot=[['cao',2]];
@@ -1686,6 +1734,7 @@ function killEnemy(e){
 function hurtPlayer(dmg, sx, sy, isMyth){
   if(G.state!=='playing') return;
   if(P.invuln>0) return;
+  if(blockYuzuHit()) return;
   dmg*=1-0.06*((G.mods && G.mods.guard)|0);
   if(G.mods && G.mods.dmgRed>0) dmg*=(1-G.mods.dmgRed);
   if(isMyth && G.mods && G.mods.mythRed>0) dmg*=(1-G.mods.mythRed);
@@ -1709,6 +1758,7 @@ function hurtPlayer(dmg, sx, sy, isMyth){
   pushText(P.x, P.y-26, Math.round(dmg), null, 15, true);
   SFX.hurt();
   if(P.hp<=0){ P.hp=0; die(); }
+  return true;
 }
 
 // ================= 更新 =================
@@ -1734,8 +1784,7 @@ function updateHazards(dt){
     if(h.tick<=0){
       h.tick=0.55;
       if(hyp(P.x-h.x, P.y-h.y)<h.r){
-        hurtPlayer(h.dps, h.x, h.y);
-        if(h.type==='frost') P.slowT=Math.max(P.slowT||0, 1.5);
+        if(hurtPlayer(h.dps,h.x,h.y) && h.type==='frost') P.slowT=Math.max(P.slowT||0, 1.5);
       }
     }
     if(h.life<=0) hazards.splice(i,1);
@@ -1744,14 +1793,17 @@ function updateHazards(dt){
 function update(dt){
   G.t+=dt;
   G.elapsed+=dt;
+  updateSoulSkill(dt);
   updateDayNight(dt);
   if(G.shake>0) G.shake=Math.max(0, G.shake-dt*30);
   if(G.flash>0) G.flash=Math.max(0, G.flash-dt*2.0);
   if(P.flash>0) P.flash-=dt;
 
   updatePlayer(dt);
+  updateYuzu(dt);
   updateSwing(dt);
   updateNpcs(dt);
+  if(G.campGrace && (G.elapsed>=45 || P.swings || realmId!=='surface' || hyp(P.x-START.x,P.y-START.y)>=95)) G.campGrace=false;
   updateEnemies(dt);
   updateBuilds(dt);
   updatePets(dt);
@@ -1774,7 +1826,7 @@ function update(dt){
   syncHUD();
   if(metaDirty){
     G.saveT=(G.saveT||0)+dt;
-    if(G.saveT>1.6){ G.saveT=0; metaDirty=false; saveMeta(); saveNow(); }
+    if(G.saveT>1.6){ G.saveT=0; metaDirty=false; saveNow(); }
   }
   if(curSlot>=0){
     G.saveW=(G.saveW||0)+dt;
@@ -1791,6 +1843,12 @@ function updateEnemies(dt){
     if(e.flash>0) e.flash-=dt;
     if(e.slowT>0) e.slowT-=dt;
 
+    if(e.bleedT>0){
+      e.bleedT-=dt;
+      e.hp-=e.bleedDps*dt;
+      if(Math.random()<dt*6) parts.push(makePart(e.x,e.y,rand(-22,22),rand(16,45),2,'ink',0.22));
+      if(e.hp<=0){killEnemy(e);continue;}
+    }
     if(e.burnT>0){
       e.burnT-=dt;
       e.hp-=e.burnDps*dt;
@@ -1801,6 +1859,11 @@ function updateEnemies(dt){
     }
 
     var dx=P.x-e.x, dy=P.y-e.y, d=hyp(dx,dy)||1;
+    // 初入山的白天，让营地里的人能先辨认入口。离开青石圈或挥刀后解除。
+    if(G.campGrace && d<310 && e.hp===e.maxHp && e.type!=='boss'){
+      e.face=Math.atan2(dy,dx);
+      continue;
+    }
     var ux=dx/d, uy=dy/d;
     var spd=e.speed*(e.slowT>0?0.6:1)*(d>520?1.45:1);
 
@@ -1826,7 +1889,10 @@ function updateEnemies(dt){
       e.stuckT=0; e.lx=e.x; e.ly=e.y;
     }
 
-    if(e.type==='charger' || e.type==='boar' || e.type==='minotaur'){
+    if(e.type==='bat'||e.type==='geode'||e.type==='crane'||e.type==='kite'||e.type==='wick'||
+       e.type==='salamander'||e.type==='ray'||e.type==='jelly'||e.type==='moth'||e.type==='thorn'){
+      realmFoeAI(e, dt, d, Math.atan2(uy,ux), mx, my, spd);
+    } else if(e.type==='charger' || e.type==='boar' || e.type==='minotaur'){
       e.cd-=dt;
       if(e.mode==='walk'){
         e.x+=mx*spd*0.55*dt; e.y+=my*spd*0.55*dt;
@@ -1979,6 +2045,9 @@ function updateEnemies(dt){
         e.los=false; e.losT=0.6;
       }
     }
+    var warning=!!(e.mode==='wind'||e.mode==='crouch'||e.cast);
+    if(warning && !e.winding && SFX.warning) SFX.warning(e);
+    e.winding=warning;
     // 朝向：顺着挪动的方向慢慢转
     var fvx=e.x-(e._px===undefined?e.x:e._px), fvy=e.y-(e._py===undefined?e.y:e._py);
     if(fvx*fvx+fvy*fvy>0.04){
@@ -2005,8 +2074,9 @@ function updateEnemies(dt){
 function updateBullets(dt){
   for(var i=0;i<bullets.length;i++){
     var b=bullets[i];
-    if(b.homing && b.foe){
-      var hdx=P.x-b.x, hdy=P.y-b.y, hd=hyp(hdx,hdy)||1;
+    var target=b.foe?P:(b.homing&&nearestEnemyTo(b.x,b.y,340));
+    if(b.homing && target){
+      var hdx=target.x-b.x, hdy=target.y-b.y, hd=hyp(hdx,hdy)||1;
       var spd0=hyp(b.vx,b.vy)||170;
       var tx=hdx/hd*spd0, ty=hdy/hd*spd0;
       b.vx=lerp(b.vx, tx, Math.min(1, dt*b.homing));
@@ -2020,8 +2090,7 @@ function updateBullets(dt){
     }
     if(b.foe){
       if(hyp(b.x-P.x, b.y-P.y) < P.r+b.r){
-        hurtPlayer(b.dmg, b.x, b.y, !!b.myth);
-        if(b.frost && !(G.mods && G.mods.sanity)) P.slowT=1.6;
+        if(hurtPlayer(b.dmg,b.x,b.y,!!b.myth) && b.frost && !(G.mods && G.mods.sanity)) P.slowT=1.6;
         b.life=0;
       }
     } else {
@@ -2030,6 +2099,7 @@ function updateBullets(dt){
         if(e.dead || b.hit.has(e.id)) continue;
         if(hyp(e.x-b.x, e.y-b.y) < e.r+b.r){
           b.hit.add(e.id);
+          if(b.soulEffect) applySoulEffect(e,b.soulEffect);
           hitEnemy(e, b.dmg, {angle:Math.atan2(b.vy,b.vx)});
           b.pierce--;
           if(b.pierce<=0){ b.life=0; break; }
@@ -2042,3 +2112,256 @@ function updateBullets(dt){
 }
 
 
+
+// 异界妖物。小怪的招式在巢主战中会升级为多段攻击。
+function foeVolley(e,a,count,step,speed,color,options){
+  var opt=Object.assign({r:6,col:color},options);
+  for(var i=0;i<count;i++) bossShoot(e,a+(i-(count-1)/2)*step,speed,e.dmg*0.65,opt);
+}
+
+function realmFoeAI(e,dt,d,a,mx,my,speed){
+  var t=e.type, sw=Math.sin(e.t*4);
+  e.cd-=dt;
+  if(e.mode==='dash'){
+    e.x+=e.dvx*dt; e.y+=e.dvy*dt; e.dashT-=dt;
+    if(e.dashT<=0 || hitWall(e.x,e.y,e.r*0.8)){
+      e.mode='walk'; e.cd=t==='bat'?1.6:2.5;
+      if(t==='kite') foeVolley(e,a,3,0.4,210,'gold');
+    }
+    return;
+  }
+  var ranged=t==='crane'||t==='jelly'||t==='wick'||t==='thorn';
+  var drift=(t==='bat'||t==='ray'||t==='moth'||t==='kite')?sw*0.72:0;
+  var move=ranged&&d<230&&e.los?(d<160?-0.5:0):1;
+  e.x+=(mx*move-my*drift)*speed*dt;
+  e.y+=(my*move+mx*drift)*speed*dt;
+  if(e.cd>0 || d>420 || !e.los) return;
+  if(t==='kite' || t==='bat'){
+    if(d>(t==='bat'?180:315)) return;
+    e.mode='dash'; e.dashT=t==='bat'?0.22:0.38;
+    e.dvx=Math.cos(a)*480; e.dvy=Math.sin(a)*480;
+  } else if(t==='thorn'||t==='geode'){
+    if(d>260) return;
+    var n=t==='thorn'?8:6;
+    foeVolley(e,a,n,TAU/n,170,t==='thorn'?'poison':'frost',{r:5,frost:t==='geode',life:1.8});
+    e.cd=3.3;
+  } else if(t==='jelly'||t==='ray'){
+    foeVolley(e,a,t==='jelly'?2:1,0.7,180,'water',{homing:t==='jelly'?1.25:0,frost:t==='ray',life:2.6});
+    e.cd=2.4;
+  } else if(t==='salamander'){
+    if(d>210) return;
+    spawnHazard('fire',e.x,e.y,38,3.0,e.dmg*0.5);
+    e.cd=2.2;
+  } else if(t==='wick'){
+    foeVolley(e,a,2,0.27,214,'ember',{r:8});
+    e.cd=1.8;
+  } else if(t==='crane'){
+    foeVolley(e,a,3,0.22,270,'gold',{r:4});
+    e.cd=2.3;
+  } else if(t==='moth'){
+    if(d>260) return;
+    foeVolley(e,a,1,0,163,'charm',{r:8,frost:true});
+    e.cd=2.6;
+  }
+}
+
+// 蓄力时锁定落点，给玩家预留一次闪身的时间。
+function soulWarning(x,y,r,life){
+  rings.push({x:x,y:y,r:10,maxR:r,life:life,max:life,dmg:0,hit:new Set(),ink:true});
+}
+function realmBossAI(e,dt,d,a,mx,my,speed,angry){
+  var id=e.bk, k, angle;
+  if(e.mode==='dash'){
+    e.x+=e.dvx*dt; e.y+=e.dvy*dt;
+    e.dashT-=dt;
+    if(e.dashT<=0 || hitWall(e.x,e.y,e.r*0.85)){
+      e.mode='walk';
+      if(id==='bloodbat'){
+        if(countAlive()<26){
+          spawnEnemy('bat',e.x,e.y-34);
+          spawnEnemy('bat',e.x,e.y+34);
+        }
+      } else {
+        foeVolley(e,a,12,TAU/12,175,'gold',{r:7});
+      }
+    }
+    return;
+  }
+  if(e.cast){
+    var cast=e.cast;
+    cast.time-=dt;
+    if(cast.time>0) return;
+    e.cast=null;
+    if(id==='bloodbat'||id==='sunhart'){
+      angle=Math.atan2(cast.y-e.y,cast.x-e.x);
+      e.mode='dash'; e.dashT=0.46;
+      e.dvx=Math.cos(angle)*720; e.dvy=Math.sin(angle)*720;
+      return;
+    }
+    if(id==='stonebell'){
+      soulWarning(cast.x,cast.y,cast.r,0.35);
+      if(hyp(P.x-cast.x,P.y-cast.y)<cast.r) hurtPlayer(e.dmg,cast.x,cast.y,true);
+      damageWall(cast.x,cast.y,cast.r,50);
+    } else if(id==='stormbird'){
+      bolts.push({x1:cast.x-15,y1:cast.y-340,x2:cast.x,y2:cast.y,life:0.38,max:0.38});
+      if(hyp(P.x-cast.x,P.y-cast.y)<cast.r){
+        hurtPlayer(e.dmg*1.1,cast.x,cast.y,true);
+        P.slowT=Math.max(P.slowT||0,1);
+      }
+    } else if(id==='kiln'){
+      spawnHazard('fire',cast.x,cast.y,cast.r,5.4,e.dmg*0.75);
+      for(k=0;k<6;k++){
+        angle=k*TAU/6+e.t;
+        spawnHazard('fire',cast.x+Math.cos(angle)*185,cast.y+Math.sin(angle)*185,35,3.6,e.dmg*0.54);
+      }
+    } else if(id==='whale'){
+      spawnHazard('frost',cast.x,cast.y,cast.r,4.6,e.dmg*0.65);
+      foeVolley(e,a,5,0.5,146,'water',{r:10,homing:1.1});
+    }
+    G.shake=Math.max(G.shake,5);
+    return;
+  }
+  if(d<540 && e.cd2<=0){
+    e.cd2=angry?3.35:5.2;
+    var radius={stonebell:132,stormbird:90,bloodbat:50,sunhart:60,kiln:86,whale:119}[id];
+    var delay=angry?0.64:0.91;
+    e.cast={x:P.x,y:P.y,r:radius,time:delay};
+    soulWarning(P.x,P.y,radius,delay);
+    return;
+  }
+  var weave=id==='stormbird'||id==='bloodbat'?Math.sin(e.t*3)*0.75:0;
+  e.x+=(mx-my*weave)*speed*dt; e.y+=(my+mx*weave)*speed*dt;
+  if(d>580 || e.cd>0) return;
+  e.cd=angry?1.4:2.1;
+  if(id==='stonebell'){
+    var n=angry?16:10;
+    foeVolley(e,a,n,TAU/n,187,'frost',{r:8,frost:true});
+  } else if(id==='stormbird'){
+    foeVolley(e,a,angry?7:5,0.22,273,'gold');
+  } else if(id==='bloodbat'){
+    foeVolley(e,a,angry?5:3,0.45,222,'charm',{homing:0.85,life:2.7});
+  } else if(id==='sunhart'){
+    foeVolley(e,a,3,0.34,265,'gold',{r:10});
+    if(angry) foeVolley(e,a+Math.PI,3,0.34,265,'gold',{r:10});
+  } else if(id==='kiln'){
+    foeVolley(e,e.t*0.8,8,TAU/8,198,'ember',{r:9});
+    foeVolley(e,a,1,0,308,'ember',{r:14});
+  } else {
+    foeVolley(e,a,angry?9:5,0.18,204,'water',{r:9,frost:true});
+  }
+}
+
+// 异界剪影以身体半径为单位。战斗、图鉴共用相同的轮廓和染色。
+var REALM_SKINS={
+  bat:'#e38c76',bloodbat:'#ff775c',kite:'#bce4e2',crane:'#be4531',stormbird:'#f3d171',
+  moth:'#ebdeff',thorn:'#c0d57d',geode:'#86e2eb',stonebell:'#95eadd',
+  salamander:'#ff9d55',wick:'#ffbe55',kiln:'#ff8d36',sunhart:'#ffd483',
+  ray:'#7bd0e3',jelly:'#a7eae2',whale:'#84dabf'
+};
+function drawRealmCreature(g,e,id,col,r){
+  g.save(); g.scale(r,r);
+  var lit=REALM_SKINS[id], dark='#161b23', bone='#f9e5b7', k, side;
+  var flap=0.18*Math.sin(10*e.t), pulse=Math.sin(e.t*3);
+  function oval(fill,x,y,w,h,ang){
+    g.fillStyle=fill; g.beginPath(); g.ellipse(x,y,w,h,ang||0,0,TAU); g.fill();
+  }
+  function poly(fill,p){
+    g.fillStyle=fill; g.beginPath(); g.moveTo(p[0],p[1]);
+    for(var j=2;j<p.length;j+=2) g.lineTo(p[j],p[j+1]);
+    g.closePath(); g.fill();
+  }
+  function line(color,w,x,y,x1,y1,x2,y2){
+    g.lineWidth=w; g.strokeStyle=color; g.beginPath(); g.moveTo(x,y);
+    g.quadraticCurveTo(x1,y1,x2,y2); g.stroke();
+  }
+  if(e.type==='boss'){
+    g.lineWidth=0.025; g.strokeStyle=lit;
+    g.beginPath(); g.arc(0,0,1.24,e.t,e.t+5.6); g.stroke();
+    for(k=0;k<8;k++){
+      var phi=e.t+k*TAU/8;
+      oval(lit,1.25*Math.cos(phi),1.25*Math.sin(phi),0.115,0.035,phi);
+    }
+  }
+  if(id==='bat'||id==='bloodbat'||id==='crane'||id==='kite'||id==='stormbird'||id==='moth'){
+    for(side=-1;side<=1;side+=2){
+      g.save(); g.scale(1,side*(1+flap));
+      if(id==='bat'||id==='bloodbat'){
+        poly(dark,[0,0,0.7,0.86,0.32,1.58,-0.15,1.04,-0.47,1.15,-0.45,0.65,-1.1,0.83,-0.45,0.12]);
+        poly(col,[-0.2,0,0.63,0.86,0.29,1.41,-0.12,0.87,-0.4,1,-0.4,0.57,-0.85,0.72]);
+        line(lit,0.05,0,0.2,0.6,0.68,0.34,1.4);
+        poly(col,[0.16,0.18,0.49,0.58,0.52,0.17]);
+      } else if(id==='moth'){
+        oval(col,0.24,0.75,0.47,0.77,-0.36);
+        oval('#35476a',-0.34,0.61,0.37,0.56,0.47);
+        oval(lit,0.29,0.85,0.19,0.19);
+        oval(dark,0.34,0.85,0.1,0.1);
+        line(bone,0.04,0.54,0.06,0.96,0.2,1.1,0.5);
+      } else {
+        for(k=0;k<5;k++){
+          var x=0.47-k*0.2, end=1.62-k*0.21;
+          poly(k%2===0?col:dark,[x,0.15,x-0.4,end,x-0.72,0.13]);
+          poly(k===0?lit:bone,[x-0.3,end-0.57,x-0.4,end,x-0.48,end-0.46]);
+        }
+        poly(col,[0,0,-1.4,0.4,-1,0]);
+      }
+      g.restore();
+    }
+    oval(col,0,0,0.75,0.27);
+    if(id==='crane'||id==='kite'||id==='stormbird') poly(lit,[0.58,-0.13,1.35,0,0.58,0.13]);
+    if(id==='bloodbat') poly(bone,[0.35,-0.25,0.88,-0.2,0.7,0,0.88,0.2,0.35,0.25]);
+  } else if(id==='whale'||id==='ray'||id==='jelly'){
+    for(side=-1;side<=1;side+=2){
+      g.save(); g.scale(1,side);
+      if(id==='whale'){
+        poly(col,[-1,0,-1.69,0.65+flap,-1.55,0]);
+        poly(lit,[0,0.5,-0.71,1.22,-0.1,0.37]);
+      } else if(id==='ray'){
+        poly(col,[0.59,0,0,1.5+flap,-0.43,0.65,-0.77,0]);
+        poly(lit,[0.25,0.7,0,1.5+flap,0.05,0.74]);
+        line(lit,0.056,-0.55,0,-1.5,flap,-1.95,-flap);
+      } else {
+        for(k=0;k<3;k++) line(k===0?lit:col,0.095,0.07,k*0.23,-0.62,k*0.18+flap,-1.66+k*0.23,k*0.3-flap);
+      }
+      g.restore();
+    }
+    oval(col,id==='jelly'?0.3:0,0,id==='whale'?1.24:0.76,id==='ray'?0.54:0.73);
+    for(k=-2;k<=2;k++) line(lit,0.04,0,k*0.19,0.39,k*0.28,0.78,k*0.17);
+  } else if(id==='sunhart'||id==='salamander'){
+    for(side=-1;side<=1;side+=2){
+      g.save(); g.scale(1,side);
+      line(dark,0.14,-0.5,0,-0.7,0.72,-0.28+flap,0.7);
+      line(dark,0.14,0.45,0,0.26,0.72,0.66-flap,0.7);
+      if(id==='sunhart'){
+        line(lit,0.11,0.75,0.14,0.62,1.13,-0.51,1.45);
+        for(k=0;k<3;k++) line(bone,0.06,0.66-0.26*k,0.58+0.3*k,0.68-0.26*k,0.97+0.3*k,0.93-0.32*k,1.11+0.25*k);
+      }
+      g.restore();
+    }
+    if(id==='salamander'){
+      line(col,0.22,-0.62,0,-1.56,pulse*0.6,-1.78,-flap);
+      line(lit,0.073,-0.64,0,-1.4,pulse*0.6,-1.87,-flap);
+    }
+    oval(col,-0.16,0,0.94,0.5); oval(col,0.77,0,0.54,0.36);
+    for(k=-3;k<=0;k++) oval(lit,k*0.22,0,0.07,0.25-0.01*k);
+  } else {
+    var n=id==='thorn'?11:6;
+    g.save(); g.rotate(e.t*(id==='geode'?1.5:0.4));
+    for(k=0;k<n;k++){
+      g.rotate(TAU/n);
+      var tip=id==='thorn'?1.3:1.06;
+      poly(col,[0,-0.29,tip,0,0,0.43]);
+      poly(lit,[0.46,-0.13,tip,0,0.57,0.06]);
+    }
+    g.restore();
+    oval(dark,0,0,0.77,0.77);
+    if(id==='stonebell'||id==='wick'||id==='kiln'){
+      poly(col,[-0.85,-0.8,-0.9,0.8,0.48,0.51,0.75,0,0.48,-0.51]);
+      line(lit,0.085,-0.78,-0.83,-0.6,0,-0.78,0.83);
+      for(k=-1;k<=1;k++) line(lit,0.06,-0.64,k*0.37,-0.15,k*0.36,0.31,k*0.25);
+    }
+    oval(lit,0,0,0.39+flap*0.3,0.29); oval(bone,0.12,0,0.19,0.12);
+  }
+  oval(dark,0.56,0,0.24,0.235);
+  for(side=-1;side<=1;side+=2) oval(e.cast?'#fff':lit,0.61,0.13*side,0.105,0.05,side*0.42);
+  g.restore();
+}

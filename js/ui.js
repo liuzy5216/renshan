@@ -108,40 +108,6 @@ function hideOverlay(id){ var n=$(id); if(n) n.classList.add('is-hidden'); }
 
 
 function metaLv(id){ return (META.lv[id]|0)||0; }
-function loadMeta(){
-  try{
-    var o = JSON.parse(localStorage.getItem(META_KEY)||'null');
-    if(o && typeof o==='object'){
-      META.soul = Math.max(0, o.soul|0);
-      META.lv = (o.lv && typeof o.lv==='object') ? o.lv : {};
-      META.craft = (o.craft && typeof o.craft==='object') ? o.craft : {};
-      META.equip = (o.equip && typeof o.equip==='object') ? o.equip : {};
-      META.pl = (o.pl && typeof o.pl==='object') ? o.pl : null;
-      META.pets = (o.pets && o.pets.length) ? o.pets.filter(function(x){ return x && ITEMS[x.item]; }) : [];
-      META.tamed = (o.tamed && typeof o.tamed==='object') ? o.tamed : {};
-      var raw = (o.bag && o.bag.length) ? o.bag : [];
-      // 旧存档：材料并进背包
-      if(o.mats && typeof o.mats==='object'){
-        for(var mk in o.mats){ var mn=o.mats[mk]|0; if(mn>0) raw.push({id:mk, n:mn}); }
-      }
-      var merged=[], seen={};
-      for(var bi=0;bi<raw.length;bi++){
-        var b=raw[bi];
-        if(!b || !ITEMS[b.id]) continue;
-        var bn=Math.max(0, b.n|0);
-        if(bn<=0) continue;
-        if(seen[b.id]!=null) merged[seen[b.id]].n+=bn;
-        else { seen[b.id]=merged.length; merged.push({id:b.id, n:bn}); }
-      }
-      META.bag = merged.slice(0, bagCap());
-      if(o.eqv!==2) migrateEquip(META.equip, META.bag);
-      META.eqv=2;
-    }
-  }catch(e){}
-}
-function saveMeta(){
-  try{ localStorage.setItem(META_KEY, JSON.stringify(META)); }catch(e){}
-}
 function upgCost(u){
   var n = metaLv(u.id);
   return Math.round(u.base*(1+0.9*n));
@@ -213,7 +179,7 @@ function closeForge(){
 function renderSkill(){
   var box=$('skillPane');
   if(!box) return;
-  var p=plState(), need=xpNeed(p.lv), i, html='';
+  var p=plState(), need=xpNeed(p.lv), i, html=heroTraitLine();
   html+='<div class="lvl-head"><span class="lvl-big">境 '+cnNum(p.lv)+'</span>'
       + '<div class="bar xp"><i style="transform:scaleX('+clamp(p.xp/need,0,1).toFixed(3)+')"></i></div>'
       + '<span class="lvl-xp">'+Math.floor(p.xp)+' / '+need+'</span></div>';
@@ -584,7 +550,7 @@ function useItem(id){
     var angS=rand(0,TAU), distS=rand(1400,2400);
     var tx=P.x+Math.cos(angS)*distS, ty=P.y+Math.sin(angS)*distS;
     P.x=tx; P.y=ty; P.vx=0; P.vy=0; P.invuln=Math.max(P.invuln||0, 2.0);
-    syncWorld(true); updateCam(1);
+    syncWorld(true); resolveWalls(P,P.r); updateCam(1);
     for(var si=0;si<24;si++) parts.push(makePart(P.x+rand(-30,30), P.y+rand(-30,30), rand(-60,60), rand(-100,-10), rand(2,5), 'ink', rand(0.4,0.8)));
     pushText(P.x, P.y-46, 0, '秘境传送', 16, false);
     banner('破空而至', '已传送至未知秘境深处');
@@ -676,14 +642,15 @@ function renderBagDetail(){
   var s=META.bag[bagSel];
   if(!s){ box.innerHTML='<span style="opacity:.55">空着的地方。</span>'; return; }
   var it=ITEMS[s.id], btns='';
-  if(it.kind==='use') btns+='<button class="mini-btn" type="button" data-act="use">用掉</button>';
+  var inWorld=G.state!=='title';
+  if(inWorld && it.kind==='use') btns+='<button class="mini-btn" type="button" data-act="use">用掉</button>';
   if(it.kind==='gear'){
     btns+='<button class="mini-btn" type="button" data-act="equip">装上</button>';
     if(it.slot==='blade' && isTamed(s.id)) btns+='<button class="mini-btn" type="button" data-act="respirit">化回器灵</button>';
   }
-  if(it.kind==='place') btns+='<button class="mini-btn" type="button" data-act="place">放下</button>';
-  if(it.kind==='build') btns+='<button class="mini-btn" type="button" data-act="build">落成</button>';
-  btns+='<button class="mini-btn" type="button" data-act="drop">丢出</button>';
+  if(inWorld && it.kind==='place') btns+='<button class="mini-btn" type="button" data-act="place">放下</button>';
+  if(inWorld && it.kind==='build') btns+='<button class="mini-btn" type="button" data-act="build">落成</button>';
+  if(inWorld) btns+='<button class="mini-btn" type="button" data-act="drop">丢出</button>';
   btns+='<button class="mini-btn danger" type="button" data-act="destroy" style="color:var(--verm);border-color:rgba(168,51,42,.45)">销毁</button>';
   box.innerHTML='<span class="dn">'+it.name+'</span>'+(it.desc||'')+(btns?('<br>'+btns):'');
 }
@@ -757,6 +724,7 @@ function renderBench(){
 }
 
 function openBag(){
+  if(!currentHero()){ openSaves(); return; }
   SFX.unlock();
   bagOpen=true;
   renderBag();
@@ -768,7 +736,7 @@ function openBag(){
 function closeBag(){
   bagOpen=false;
   hideOverlay('bag');
-  if(G.state==='title') showOverlay('title');
+  if(G.state==='title'){ showOverlay('title'); updateSaveLine(); }
   if(G.state==='dead') showOverlay('dead');
   if(G.state==='bag'){ G.state='playing'; input.attack=input.mouseDown; }
   updateTitleStats(); syncHUD();
@@ -906,25 +874,7 @@ function updateTitleStats(){
   setText(el.matTotal, tot);
 }
 
-// ================= 卷宗（存档） =================
-var SLOT_KEY='renshan.slots.v1';
-var SLOTS=6, CN3=['一','二','三','四','五','六'];
-var saveSlots=[null,null,null,null,null,null];
-var curSlot=-1;
-
-function loadSlots(){
-  try{
-    var o=JSON.parse(localStorage.getItem(SLOT_KEY)||'null');
-    if(o && o.slots){
-      saveSlots=[null,null,null,null,null,null];
-      for(var i=0;i<SLOTS;i++) saveSlots[i]=o.slots[i]||null;
-      curSlot=(typeof o.cur==='number' && o.cur>=0 && o.cur<SLOTS)?o.cur:-1;
-    }
-  }catch(e){}
-}
-function writeSlots(){
-  try{ localStorage.setItem(SLOT_KEY, JSON.stringify({slots:saveSlots, cur:curSlot})); }catch(e){}
-}
+// ================= 山图快照（人物另存） =================
 function snapshot(){
   var bv=[], i, k, dead={};
   for(i=0;i<builds.length;i++){
@@ -941,30 +891,17 @@ function snapshot(){
   }
   var vis=[];
   for(k in visitedKeys) vis.push(k);
-  if(vis.length>400) vis=vis.slice(0,400);
   return {
-    v:2, ob:3, seed:SEED, at:Date.now(),
+    v:2, ob:3, seed:SEED, at:Date.now(), realm:realmId, layers:realmLayers,
     p:[Math.round(P.x), Math.round(P.y)],
     builds:bv, dead:dead, ndead:ndead, vis:vis, opened:Object.keys(openedKeys),
     g:{elapsed:Math.round(G.elapsed*10)/10, kills:G.kills, threat:G.threat,
        matsGained:G.matsGained, deaths:G.deaths||0,
        dt:Math.round((G.dayTime||0)*10)/10, dc:G.dayCount||1,
-       bk:G.bossKills|0, kb:G.killedBosses||{}, bd:Object.keys(bossDone), sb:Object.keys(G.seenB||{})},
-    bag:(META.bag||[]).map(function(x){ return {id:x.id, n:x.n}; }),
-    equip:JSON.parse(JSON.stringify(META.equip||{})),
-    craft:JSON.parse(JSON.stringify(META.craft||{})),
-    eqv:2,
-    pl:JSON.parse(JSON.stringify(plState())),
-    pets:(META.pets||[]).map(function(x){ return {item:x.item, mode:x.mode||'follow', ax:Math.round(x.ax||0), ay:Math.round(x.ay||0)}; }),
-    tamed:JSON.parse(JSON.stringify(META.tamed||{}))
+       bk:G.bossKills|0, kb:G.killedBosses||{}, bd:Object.keys(bossDone), sb:Object.keys(G.seenB||{})}
   };
 }
-function saveNow(){
-  if(curSlot<0 || G.state==='title') return;
-  saveSlots[curSlot]=snapshot();
-  writeSlots();
-}
-function applySave(sv){
+function loadRealmTerrain(sv){
   var i, k;
   walls.length=0; pits.length=0; nodes.length=0; builds.length=0; decals.length=0;
   START={x:CHUNK*0.5, y:CHUNK*0.5};
@@ -996,8 +933,8 @@ function applySave(sv){
     for(i=0;i<pl.length;i++) legacyPits.push({x:pl[i][0], y:pl[i][1], r:pl[i][2], t:rand(0,6), glow:0, pulse:rand(0.6,1.2)});
   }
 
-  P.x=(sv.p&&sv.p[0])||START.x;
-  P.y=(sv.p&&sv.p[1])||START.y;
+  P.x=sv.p?sv.p[0]:START.x;
+  P.y=sv.p?sv.p[1]:START.y;
   syncWorld(true);
 
   var bl=sv.builds||[];
@@ -1008,53 +945,6 @@ function applySave(sv){
                  items:(bit && bit.length)?bit.map(function(x){ return {id:x.id, n:x.n}; }):null});
   }
   rebuildSolids();
-
-  var bag=[], seen={};
-  for(i=0;i<(sv.bag||[]).length;i++){
-    var b=sv.bag[i];
-    if(!b || !ITEMS[b.id]) continue;
-    var n=Math.max(0, b.n|0);
-    if(n<=0) continue;
-    if(seen[b.id]!=null) bag[seen[b.id]].n+=n;
-    else { seen[b.id]=bag.length; bag.push({id:b.id, n:n}); }
-  }
-  META.bag=bag.slice(0, BAG_BASE+BAG_STEP*Math.min(BAG_UP_MAX, ((sv.pl&&sv.pl.bagUp)|0)));
-  META.equip=sv.equip||{};
-  if(sv.eqv!==2) migrateEquip(META.equip, META.bag);
-  META.eqv=2;
-  META.craft=sv.craft||{};
-  META.pl=sv.pl||null;
-  META.pets=(sv.pets||[]).filter(function(x){ return x && ITEMS[x.item]; });
-  META.tamed=(sv.tamed && typeof sv.tamed==='object') ? sv.tamed : {};
-  saveMeta();
-
-  var g=sv.g||{};
-  G.state='playing'; G.t=0;
-  G.elapsed=g.elapsed||0; G.kills=g.kills||0; G.matsGained=g.matsGained||0;
-  G.threat=g.threat||1; G.deaths=g.deaths||0;
-  G.rage=0; G.shake=0; G.hitstop=0; G.flash=0;
-  G.spawnTimer=2.4; G.bossTimer=150; G.nodeTimer=9;
-
-  computeMods();
-  P.x=(sv.p&&sv.p[0])||START.x; P.y=(sv.p&&sv.p[1])||START.y;
-  P.vx=0; P.vy=0; P.maxHp=G.mods.maxHp; P.hp=P.maxHp;
-  P.aim=-Math.PI/2; P.swing=null; P.swingCd=0; P.swings=0;
-  P.dashT=0; P.dashCd=0; P.dvx=0; P.dvy=0; P.dashHits=null;
-  P.invuln=1.6; P.flash=0; P.ultT=0; P.ultA=0; P.ultTick=0;
-  P.echoPending=0; P.echoAim=0;
-  bagSel=0;
-}
-function resumeSlot(i){
-  if(!saveSlots[i]) return false;
-  curSlot=i;
-  startRun({load:saveSlots[i]});
-  writeSlots();
-  return true;
-}
-function newGame(clearBag){
-  if(clearBag){ META.bag=[]; META.equip={}; META.pl=null; META.pets=[]; META.tamed={}; saveMeta(); }
-  startRun({});
-  saveNow();
 }
 function respawn(){
   hideOverlay('dead');
@@ -1077,8 +967,8 @@ function respawn(){
 }
 function toTitle(){
   saveNow();
-  tipShown=false; updateBenchTip();
   G.state='title';
+  updateBenchTip();
   document.body.classList.remove('running');
   el.hud.classList.add('is-hidden');
   hideOverlay('paused'); hideOverlay('dead'); hideOverlay('bag'); hideOverlay('bench'); hideOverlay('anvil');
@@ -1087,110 +977,55 @@ function toTitle(){
   updateSaveLine();
   updateStartBtn();
 }
-function slotLine(sv){
-  var g=(sv&&sv.g)||{};
-  return '斩 '+(g.kills||0)+' · 折 '+(g.deaths||0)+' · 建 '+((sv.builds||[]).length)+' 件 · 料 '+((sv.bag||[]).length)+' 格';
-}
-function renderSaves(){
-  var box=$('saveList'); if(!box) return;
-  var html='', i, sv;
-  for(i=0;i<SLOTS;i++){
-    sv=saveSlots[i];
-    html+='<div class="save-card'+(i===curSlot&&sv?' cur':'')+'">';
-    html+='<div class="save-no">'+CN3[i]+'</div>';
-    html+='<div class="save-main">';
-    if(sv){
-      html+='<div class="save-name">山'+CN3[i]+' · '+fmtTime((sv.g&&sv.g.elapsed)||0)+'<span class="save-tag">在此</span></div>';
-      html+='<div class="save-meta">'+slotLine(sv)+'</div>';
-    }else{
-      html+='<div class="save-name">山'+CN3[i]+' · 未开<span class="save-tag blank">空白</span></div>';
-      html+='<div class="save-meta">开这一座，便掷出一处新山场</div>';
-    }
-    html+='</div><div class="save-acts">';
-    if(sv) html+='<button class="mini-btn" type="button" data-save="enter" data-i="'+i+'">入山</button>';
-    else html+='<button class="mini-btn" type="button" data-save="new" data-i="'+i+'">开山</button>';
-    html+='<button class="mini-btn" type="button" data-save="del" data-i="'+i+'"'+(sv?'':' disabled')+'>抹去</button>';
-    html+='</div></div>';
-  }
-  box.innerHTML=html;
-}
-function openSaves(){
-  if(G.state!=='title') saveNow();
-  renderSaves();
-  updateSaveLine();
-  updateStartBtn();
-  if(G.state==='title') hideOverlay('title');
-  showOverlay('saves');
-}
-function closeSaves(){
-  hideOverlay('saves');
-  if(G.state==='title') showOverlay('title');
-  updateSaveLine(); updateStartBtn();
-}
-function updateSaveLine(){
-  var n=0, use=-1, i;
-  for(i=0;i<SLOTS;i++){ if(saveSlots[i]){ n++; if(use<0) use=i; } }
-  if(curSlot>=0 && saveSlots[curSlot]) use=curSlot;
-  var line=$('saveLine'); if(!line) return;
-  if(!n){ line.textContent='尚无山图 · 入山即掷第一座'; return; }
-  var sv=saveSlots[use];
-  line.innerHTML='山'+CN3[use]+' 在此 · <b>'+fmtTime((sv.g&&sv.g.elapsed)||0)+'</b> · 斩 <b>'+((sv.g&&sv.g.kills)||0)+'</b> · 折 <b>'+((sv.g&&sv.g.deaths)||0)+'</b> · 建 <b>'+((sv.builds||[]).length)+'</b>';
-}
-function updateStartBtn(){
-  var n=0;
-  for(var i=0;i<SLOTS;i++) if(saveSlots[i]) n++;
-  setText($('startBtn'), n>0?'续行':'入山');
-}
-
 // ================= 流程 =================
 function startRun(opts){
   opts=opts||{};
+  initRealms(opts.load);
   SFX.unlock();
+  P.slowT=0; hazards.length=0; G.revived=0; G.auraDmg=0;
+  input.keys={}; input.mouseDown=false; bagSel=0; eqSel=null; bagTab='inv';
   enemies.length=0; bullets.length=0; parts.length=0; texts.length=0;
   rings.length=0; slashes.length=0; bolts.length=0;
   decals.length=0;
 
   G.state='playing';
-  G.t=0;
+  G.t=0; G.passageAt=null;
+  setText($('hudHero'), currentHero()?.name+' · '+heroTrait()?.name);
   G.rage=0; G.shake=0; G.hitstop=0; G.flash=0;
   drops.length=0; reviveQ.length=0; nodes.length=0;
 
   bagOpen=false; benchOpen=false; buildMode=false; buildItem=null;
   hideOverlay('bag'); hideOverlay('bench'); hideOverlay('saves'); hideOverlay('anvil'); anvilOpen=false;
-  for(var pi0=0;pi0<(META.pets||[]).length;pi0++) META.pets[pi0].x=undefined;
+  META.pets=META.pets.map(heroPetRecord);
   updateBuildBar();
   hideOverlay('title'); hideOverlay('dead'); hideOverlay('paused');
   input.attack=false;
   document.body.classList.add('running');
   el.hud.classList.remove('is-hidden');
 
+  var g=(opts.load && opts.load.g)||{};
+  G.elapsed=g.elapsed||0; G.kills=g.kills||0; G.matsGained=g.matsGained||0;
+  G.threat=g.threat||1; G.deaths=g.deaths||0;
+  G.spawnTimer=2.4; G.bossTimer=150; G.nodeTimer=9;
+  computeMods();
   if(opts.load){
-    // 续卷：山、物、进度都照原样端回来
-    applySave(opts.load);
+    loadRealmTerrain(opts.load);
   }else{
-    // 开新卷：重掷一座山
-    G.elapsed=0; G.kills=0; G.matsGained=0; G.deaths=0;
-    G.dayTime=0; G.dayCount=1; G.killedBosses={}; hazards.length=0;
-    G.threat=1; G.spawnTimer=2.4; G.bossTimer=150; G.nodeTimer=9;
+    G.dayTime=0; G.dayCount=1; G.killedBosses={};
     G.bossKills=0; bossDone={}; G.seenB={plain:1};
-    for(var bi=0;bi<builds.length;bi++){
-      if(builds[bi].type==='bench') bagAdd('bench',1);
-    }
     builds.length=0;
-    computeMods();
     buildWorld();
-    rebuildSolids();
-    P.x=START.x; P.y=START.y; P.vx=0; P.vy=0;
-    P.maxHp=G.mods.maxHp; P.hp=P.maxHp;
-    P.aim=-Math.PI/2; P.swing=null; P.swingCd=0; P.swings=0;
-    P.dashT=0; P.dashCd=0; P.dvx=0; P.dvy=0; P.dashHits=null;
-    P.invuln=1.4; P.flash=0; P.ultT=0; P.ultA=0; P.ultTick=0;
-    P.echoPending=0; P.echoAim=0;
-    syncWorld(true);
-    seedWanderers();
   }
+  P.vx=0; P.vy=0; P.maxHp=G.mods.maxHp; P.hp=P.maxHp;
+  G.campGrace=!opts.load;
+  P.aim=.35; input.hasMouse=false; P.swing=null; P.swingCd=0; P.swings=0;
+  P.dashT=0; P.dashCd=0; P.dvx=0; P.dvy=0; P.dashHits=null;
+  P.invuln=1.6; P.flash=0; P.ultT=0; P.ultA=0; P.ultTick=0;
+  P.echoPending=0; P.echoAim=0;
+  seedWanderers();
   updateCam(1);
   syncHUD();
+  syncSoulButton();
   if(curSlot>=0) saveNow();
 }
 
@@ -1224,7 +1059,11 @@ function die(){
 }
 
 function togglePause(){
-  if(G.state==='playing'){ G.state='paused'; input.attack=false; showOverlay('paused'); }
+  if(G.state==='playing'){
+    G.state='paused'; input.attack=input.mouseDown=false; input.keys={};
+    stickL.active=stickR.active=false;stickL.id=stickR.id=null;
+    updateBenchTip(); showOverlay('paused');
+  }
   else if(G.state==='paused'){ G.state='playing'; input.attack=input.mouseDown; hideOverlay('paused'); }
 }
 
@@ -1273,7 +1112,7 @@ function teleportTo(b){
   P.vx=0; P.vy=0; P.invuln=Math.max(P.invuln||0, 1.0);
   syncWorld(true);
   updateCam(1);
-  G.state='playing';
+  closeMap();
   for(var i=0;i<24;i++){
     parts.push(makePart(b.x+rand(-34,34), b.y+rand(-26,26), rand(-70,70), rand(-110,-10), rand(2,5.2), 'ink', rand(0.45,0.85)));
   }
@@ -1283,12 +1122,12 @@ function teleportTo(b){
 
 function drawBigMap(){
   var bw=mapBounds();
-  var mw=Math.min(W-96, 940), mh=Math.min(H-186, 588);
+  var mw=Math.min(W-36, 940), mh=Math.min(H-168, 588);
   var sc=Math.min(mw/bw.w, mh/bw.h);
   // 图框按可用空间铺满，内容可拖、可缩
   var fitSc=sc;
   var vw=Math.max(bw.w*sc, Math.min(mw, 520)), vh=Math.max(bw.h*sc, Math.min(mh, 340));
-  var x=(W-vw)/2, y=(H-vh)/2+16;
+  var x=(W-vw)/2, y=(H-vh)/2-23;
   if(mapView.cx===null){ mapView.cx=bw.x+bw.w/2; mapView.cy=bw.y+bw.h/2; }
   sc=fitSc*mapView.zoom;
   var fcx=x+vw/2, fcy=y+vh/2, mcx=mapView.cx, mcy=mapView.cy;
@@ -1297,24 +1136,24 @@ function drawBigMap(){
   function SY(wy){ return fcy+(wy-mcy)*sc; }
 
   ctx.save();
-  ctx.fillStyle='rgba(233,225,206,0.975)';
+  ctx.fillStyle='rgba(6,24,31,0.95)';
   ctx.fillRect(0,0,W,H);
 
   // 题头
   ctx.textAlign='center';
-  ctx.fillStyle='rgba(168,51,42,0.9)';
+  ctx.fillStyle='#e3b177';
   ctx.font='600 10px "PingFang SC",sans-serif';
-  ctx.fillText('山　图　全　卷', W/2, y-34);
-  ctx.fillStyle='rgba(25,23,19,0.9)';
+  ctx.fillText('山　图　全　卷', W/2, y-41);
+  ctx.fillStyle='#fff0d2';
   ctx.font='600 26px "Songti SC","STSong",serif';
-  ctx.fillText('刃山地图', W/2, y-10);
+  ctx.fillText(REALMS[realmId].name+' · '+BIOMES[biomeAt(P.x,P.y)].name, W/2, y-11);
 
   // 图框
-  ctx.fillStyle='rgba(255,253,245,0.5)';
+  ctx.fillStyle='#e7dfc9';
   ctx.fillRect(x,y,vw,vh);
-  ctx.strokeStyle='rgba(25,23,19,0.22)';
+  ctx.strokeStyle='#b39366';
   ctx.lineWidth=1;
-  ctx.strokeRect(x+0.5,y+0.5,vw-1,vh-1);
+  ctx.strokeRect(x-3.5,y-3.5,vw+7,vh+7);
 
   ctx.beginPath(); ctx.rect(x,y,vw,vh); ctx.clip();
 
@@ -1332,11 +1171,12 @@ function drawBigMap(){
   // 群系
   for(var k in visitedKeys){
     var pp=k.split(','), cx0=+pp[0], cy0=+pp[1];
-    var b=BIOMES[(cx0===0&&cy0===0)?'plain':pickBiome(cx0,cy0)];
+    var b=BIOMES[pickBiome(cx0,cy0)];
     ctx.fillStyle='rgba('+b.tint[0]+','+b.tint[1]+','+b.tint[2]+','+(b.tint[3]*2.2).toFixed(3)+')';
     ctx.fillRect(SX(cx0*CHUNK), SY(cy0*CHUNK), CHUNK*sc, CHUNK*sc);
   }
 
+  drawRealmMapEdges(SX,SY,sc);
   // 墙
   ctx.fillStyle='rgba(25,23,19,0.55)';
   for(var i=0;i<walls.length;i++){
@@ -1375,6 +1215,7 @@ function drawBigMap(){
     }
   }
 
+  drawPassageMarks(SX,SY,sc,false);
   // 玩家
   var px2=SX(P.x), py2=SY(P.y);
   ctx.beginPath(); ctx.arc(px2, py2, 4.2, 0, TAU);
@@ -1388,63 +1229,41 @@ function drawBigMap(){
 
   ctx.restore();
 
-  // 图例
+  ctx.save();
+  ctx.textAlign='center';
+  ctx.font='600 13px "Songti SC",serif';
+  ctx.fillStyle='#f0c88d';
+  var ly=y+vh+19;
+  ctx.fillText(realmId==='surface'?'洞 · 洞天　空 · 空岛　焚 · 焚界　溟 · 溟渊':'归 · 返回刃山　　'+REALMS[realmId].hint,W/2,ly,W-22);
+  ctx.fillStyle='#d8e5df';
+  ctx.font='12px "Songti SC",serif';
+  ctx.fillText('靠近入口按 E 或点提示穿行　　红菱为巢，金三角为祭坛',W/2,ly+18,W-26);
+  var keys=REALMS[realmId].biomes, columns=W<534?4:8;
+  var step=Math.min((W-20)/columns,75);
   ctx.textAlign='left';
-  ctx.font='10px "Songti SC","STSong",serif';
-  var lx=x+12, ly=y+vh+18;
-  ctx.fillStyle='rgba(168,51,42,0.9)';
-  ctx.beginPath(); ctx.arc(lx+3, ly-3, 3.4, 0, TAU); ctx.fill();
-  ctx.fillStyle='rgba(25,23,19,0.62)';
-  ctx.fillText('你', lx+11, ly);
-  ctx.fillStyle='rgba(168,51,42,0.85)';
-  ctx.beginPath(); ctx.arc(lx+48, ly-3, 3.4, 0, TAU); ctx.fill();
-  ctx.fillStyle='rgba(25,23,19,0.62)';
-  ctx.fillText('妖穴', lx+56, ly);
-  ctx.strokeStyle='rgba(74,150,140,0.95)'; ctx.lineWidth=1.5;
-  ctx.beginPath(); ctx.arc(lx+100, ly-3, 4.2, 0, TAU); ctx.stroke();
-  ctx.fillStyle='rgba(25,23,19,0.62)';
-  ctx.fillText('传送阵 · 点它可跳过去', lx+110, ly);
-  ctx.fillStyle='rgba(25,23,19,0.28)';
-
-
-  // 第二行：群系色
-  var ly2=ly+17, bx=lx;
-  ctx.fillStyle='rgba(25,23,19,0.34)';
-  ctx.fillText('群系', bx, ly2);
-  bx+=30;
-  for(var bi2=0;bi2<BIOME_KEYS.length;bi2++){
-    var bk=BIOME_KEYS[bi2], bb2=BIOMES[bk];
-    ctx.fillStyle='rgba('+bb2.tint[0]+','+bb2.tint[1]+','+bb2.tint[2]+','+(bb2.tint[3]*4).toFixed(3)+')';
-    ctx.fillRect(bx, ly2-8, 12, 9);
-    ctx.strokeStyle='rgba(25,23,19,0.18)'; ctx.lineWidth=1;
-    ctx.strokeRect(bx+0.5, ly2-7.5, 11, 8);
-    ctx.fillStyle='rgba(25,23,19,0.5)';
-    ctx.fillText(bb2.name, bx+16, ly2);
-    bx+=58;
+  for(var i2=0;i2<keys.length;i2++){
+    var bb2=BIOMES[keys[i2]], bx=W/2-step*columns/2+step*(i2%columns)+6,by=ly+40+Math.floor(i2/columns)*17;
+    ctx.fillStyle='rgb('+bb2.tint.slice(0,3).join(',')+')';
+    ctx.fillRect(bx,by-9,10,9);
+    ctx.fillStyle='#d8e5df';
+    ctx.fillText(bb2.name,bx+14,by);
   }
-  ctx.fillStyle='rgba(25,23,19,0.28)';
-  ctx.fillText('留白处尚未踏足', bx+2, ly2);
-
-  // 第三行：各群系特产
-  var ly3=ly2+17;
-  ctx.fillStyle='rgba(25,23,19,0.34)';
-  ctx.fillText('特产', lx, ly3);
-  ctx.fillStyle='rgba(25,23,19,0.5)';
-  ctx.fillText('松林·松脂　枯谷·墨核　水泽·水精　石滩·寒铁　原野·玉屑', lx+32, ly3);
-  ctx.fillStyle='rgba(25,23,19,0.4)';
-  ctx.fillText('拖动平移 · 滚轮缩放 · 点图框外或按 M 合上', lx, ly3+17);
-  ctx.fillText('红菱 Boss 巢　金三角 祭坛　方框 遗迹（灰 = 已清）', lx, ly3+34);
+  ctx.textAlign='center'; ctx.fillStyle='#c9bdac';
+  ctx.fillText('拖动平移 · 滚轮缩放 · 点青环传送 · 点图外或按 M 合上',W/2,ly+82,W-26);
+  ctx.restore();
 }
 
 function drawMinimap(){
-  var mm=Math.min(152, W*0.17);
-  var x=W-mm-18, y=64;
-  var half=2100, sc=mm/(half*2);
+  var mm=clamp(W*0.17,82,152);
+  var x=W-mm-18, y=W<=460?110:(W<=850?72:64);
+  var half=mm*10, sc=mm/(half*2);
   ctx.save();
   ctx.fillStyle='rgba(233,225,206,0.88)';
   ctx.fillRect(x,y,mm,mm);
-  ctx.strokeStyle='rgba(25,23,19,0.24)';
+  ctx.strokeStyle='#b39366';
   ctx.lineWidth=1;
+  ctx.strokeRect(x-2.5,y-2.5,mm+5,mm+5);
+  ctx.strokeStyle='#24363e';
   ctx.strokeRect(x+0.5,y+0.5,mm-1,mm-1);
   ctx.beginPath(); ctx.rect(x,y,mm,mm); ctx.clip();
 
@@ -1454,7 +1273,8 @@ function drawMinimap(){
   // 群系底色
   for(var k in visitedKeys){
     var pp=k.split(','), cx0=+pp[0], cy0=+pp[1];
-    var b=BIOMES[(cx0===0&&cy0===0)?'plain':pickBiome(cx0,cy0)];
+    if(Math.abs(cx0-actCX)>3 || Math.abs(cy0-actCY)>3) continue;
+    var b=BIOMES[pickBiome(cx0,cy0)];
     ctx.fillStyle='rgba('+b.tint[0]+','+b.tint[1]+','+b.tint[2]+','+(b.tint[3]*2.9).toFixed(3)+')';
     ctx.fillRect(MX(cx0*CHUNK), MY(cy0*CHUNK), CHUNK*sc+0.6, CHUNK*sc+0.6);
   }
@@ -1496,6 +1316,7 @@ function drawMinimap(){
     }
   }
 
+  drawPassageMarks(MX,MY,sc,true);
   // 玩家与朝向
   ctx.beginPath(); ctx.arc(x+mm/2, y+mm/2, 3, 0, TAU);
   ctx.fillStyle='#A8332A'; ctx.fill();

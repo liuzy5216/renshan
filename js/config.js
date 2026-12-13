@@ -79,6 +79,14 @@ function h32(a,b,c){
 function crand(cx,cy,k){ return h32(cx*7919+13, cy*104729+7, k*31337+11); }
 
 function pickBiome(cx,cy){
+  if(realmId!=='surface'){
+    var keys=REALMS[realmId].biomes;
+    if(cx===0 && cy===0) return keys[0];
+    var den=realmDenIndex(cx,cy);
+    if(den!==-1) return keys[den];
+    return keys[Math.floor(crand(cx,cy,914)*keys.length)];
+  }
+  if(cx===0 && cy===0) return 'plain';
   var v = crand(Math.floor(cx/2)+7, Math.floor(cy/2)-3, 907)*0.6 + crand(cx,cy,911)*0.4;
   // 近处（两块以内）保持原样；再往外才有竹海、赤岩、雪原
   if(Math.max(Math.abs(cx),Math.abs(cy))>=2){
@@ -95,7 +103,6 @@ function pickBiome(cx,cy){
 }
 function biomeAt(x,y){
   var cx=Math.floor(x/CHUNK), cy=Math.floor(y/CHUNK);
-  if(cx===0&&cy===0) return 'plain';
   return pickBiome(cx,cy);
 }
 
@@ -155,6 +162,12 @@ var BIOME_OBST = {
 var lairs=[], altars=[];          // 活动山块里的巢与祭坛
 var bossDone={};                  // 已平的巢/守卫：key → 1
 var BOSSDEF = {
+  stonebell:  {name:'石钟鬼母', tier:1, hp:370, speed:40, r:34, dmg:17, xp:46, look:'stonebell', col:'#3b4550'},
+  stormbird:  {name:'雷鹏',     tier:1, hp:320, speed:72, r:30, dmg:16, xp:44, look:'stormbird', col:'#25384c'},
+  bloodbat:   {name:'赤翼夜侯', tier:2, hp:440, speed:88, r:29, dmg:18, xp:64, look:'bloodbat', col:'#522538'},
+  sunhart:    {name:'玄日鹿',   tier:2, hp:465, speed:68, r:30, dmg:19, xp:68, look:'sunhart', col:'#733c2a'},
+  kiln:       {name:'熔炉君',   tier:3, hp:610, speed:48, r:40, dmg:24, xp:94, look:'kiln', col:'#371f20'},
+  whale:      {name:'吞潮鲸',   tier:3, hp:670, speed:45, r:41, dmg:22, xp:98, look:'whale', col:'#164058'},
   wolfking:{name:'狼王',   tier:1, hp:300, speed:80, r:28, dmg:16, xp:40, look:'wolfking', col:'#4d5154'},
   giant:   {name:'巨灵',   tier:1, hp:380, speed:36, r:46, dmg:22, xp:50, look:'giant',    col:'#1a1814'},
   jiao:    {name:'泽蛟',   tier:2, hp:390, speed:48, r:28, dmg:16, xp:55, look:'serpent',  col:'#2f5658'},
@@ -167,16 +180,18 @@ var BOSSDEF = {
 };
 var BOSS_TIER_NAME = {1:'一阶 · 初境', 2:'二阶 · 凶煞', 3:'三阶 · 极境 / 神话'};
 function bossKilledCount(bk){ return (G.killedBosses && G.killedBosses[bk])|0; }
+function bossTierKills(tier){
+  var n=0;
+  for(var k in BOSSDEF) if(BOSSDEF[k].tier===tier) n+=bossKilledCount(k);
+  return n;
+}
 function bossTierUnlocked(tier){
-  if(tier<=1) return true;
-  if(tier===2) return bossKilledCount('wolfking')>0 || bossKilledCount('giant')>0;
-  if(tier===3) return bossKilledCount('jiao')>0 || bossKilledCount('mandrill')>0;
-  return false;
+  return tier<=1 || bossTierKills(tier-1)>0;
 }
 function bossUnlockMsg(bk){
   var d=BOSSDEF[bk]; if(!d || bossTierUnlocked(d.tier)) return null;
-  if(d.tier===2) return '山中煞气未消，尚未开启中阶封印（需先击败 狼王 或 巨灵）';
-  if(d.tier===3) return '极境与神话封印未破，强唤恐反噬（需先击败 泽蛟 或 山魈）';
+  if(d.tier===2) return '先击败任一一阶首领，方可开启中阶封印';
+  if(d.tier===3) return '先击败任一二阶首领，方可开启极境封印';
   return '封印未开';
 }
 var BIOME_BOSS = {plain:'wolfking', pine:'wolfking', waste:'mandrill', marsh:'jiao', shoal:'giant',
@@ -192,6 +207,8 @@ var TIER_MSG = {
   3:['山愈深','剩下的巢主更凶，妖物也是']
 };
 var BEASTCOL = {
+  bat:'#4a2944', geode:'#41697a', crane:'#dccca2', kite:'#456364', wick:'#5d2522',
+  salamander:'#8d3b26', ray:'#2b505f', jelly:'#387388', moth:'#6970a5', thorn:'#3d5843',
   dog:'#6f5c45', fox:'#b2622f', wolf:'#5b5f62', boar:'#3e3128',
   deepone:'#244b48', color:'#7e468a', tentacle:'#271f2e',
   rakshasa:'#5e2124', garuda:'#8c6326', asura:'#702920',
@@ -228,77 +245,14 @@ var NPCS = [
   {id:'guide', name:'引路仙翁', ch:'仙', role:'山中先知', ox:0, oy:-165, x:0, y:0, col:'#5e5642',
    greet:'「少侠入山持刃，切记【昼采夜战】：白昼 90 秒适合挖矿、采集灵芝与打造营地；黑夜 60 秒山中妖邪与域外神话怪物齐出。多备护甲与法宝方能走得更远！」',
    trades:[
+     {id:'g_yuzu',ch:'星',name:'林间的光球',tip:'南边屋檐下有时会亮起一颗星。去找柚子吧，他一跃而起，就能分你三道星光。若是门灯暗了，等他回来便是。',cost:{},desc:'打听营地南边的孩子'},
+     {id:'g_guide',ch:'魄',name:'集魄之法',tip:'翻开图鉴，查看每种妖物的栖息地。斩够数量，再收一件专属掉落，就可装备它的魄。',cost:{},desc:'了解如何借用妖物的招式'},
      {id:'g_tip1', ch:'卷', name:'山海密卷·白昼与黑夜', tip:'白昼采矿安全，黑夜妖邪现形；随时可在行囊切换快捷键，或去行脚商人处购置便携营火与传送符！', cost:{}, desc:'免费阅览山中生存法则'},
      {id:'g_tip2', ch:'诀', name:'神兵密卷·防具与法宝', tip:'行囊左侧新增「护甲」与「法宝」双槽位！神玉战衣配旧日符咒或阿修罗金刚腕，可轻松抗衡三阶与神话 Boss。', cost:{}, desc:'免费阅览装备搭配秘诀'},
      {id:'g_gift', ch:'囊', name:'仙翁赠礼·行囊乾坤袋', tip:'老夫看你骨骼清奇，送你一贴缠布条与几枚铜矿防身。', out:'band', n:2, once:'guide_gift', cost:{}, desc:'初入刃山的见面礼（限领一次）'}
    ]}
 ];
 var curNpc = null, npcOpen = false;
-
-// ================= 声音 =================
-var SFX = (function(){
-  var ac=null, master=null, noiseBuf=null, muted=false;
-  function init(){
-    if(ac) return;
-    var AC = window.AudioContext || window.webkitAudioContext;
-    if(!AC) return;
-    try{
-      ac = new AC();
-      master = ac.createGain();
-      master.gain.value = 0.3;
-      master.connect(ac.destination);
-      var len = Math.floor(ac.sampleRate*0.6);
-      noiseBuf = ac.createBuffer(1,len,ac.sampleRate);
-      var d = noiseBuf.getChannelData(0);
-      for(var i=0;i<len;i++) d[i]=Math.random()*2-1;
-    }catch(e){ ac=null; }
-  }
-  function tune(f0,f1,dur,type,vol){
-    if(!ac||muted) return;
-    var t=ac.currentTime;
-    var o=ac.createOscillator(), g=ac.createGain();
-    o.type=type||'sine';
-    o.frequency.setValueAtTime(Math.max(20,f0),t);
-    o.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t+dur);
-    g.gain.setValueAtTime(0.0001,t);
-    g.gain.linearRampToValueAtTime(vol,t+0.008);
-    g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
-    o.connect(g); g.connect(master);
-    o.start(t); o.stop(t+dur+0.03);
-  }
-  function burst(dur,vol,freq,q){
-    if(!ac||muted||!noiseBuf) return;
-    var t=ac.currentTime;
-    var s=ac.createBufferSource(); s.buffer=noiseBuf;
-    var f=ac.createBiquadFilter(); f.type='bandpass'; f.frequency.value=freq; f.Q.value=q||1;
-    var g=ac.createGain();
-    g.gain.setValueAtTime(vol,t);
-    g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
-    s.connect(f); f.connect(g); g.connect(master);
-    s.start(t); s.stop(t+dur);
-  }
-  return {
-    unlock:function(){
-      init();
-      if(ac && ac.state==='suspended') ac.resume();
-    },
-    toggle:function(){
-      muted=!muted;
-      if(master) master.gain.value = muted?0:0.3;
-      return muted;
-    },
-    isMuted:function(){ return muted; },
-    swing:function(){ burst(0.13,0.15,1900,1.1); tune(320,150,0.1,'triangle',0.04); },
-    hit:function(){ tune(120,58,0.09,'square',0.05); burst(0.07,0.1,700,1.6); },
-    kill:function(){ burst(0.16,0.12,420,0.8); tune(160,70,0.16,'sine',0.05); },
-    hurt:function(){ tune(200,55,0.26,'sine',0.13); burst(0.18,0.1,300,0.6); },
-    wave:function(){ tune(392,392,0.42,'sine',0.05); tune(523,523,0.5,'sine',0.035); },
-    level:function(){ tune(523,523,0.18,'sine',0.05); setTimeout(function(){tune(659,659,0.2,'sine',0.05);},90); setTimeout(function(){tune(784,784,0.35,'sine',0.05);},190); },
-    ult:function(){ tune(90,42,0.6,'sawtooth',0.1); burst(0.5,0.16,900,0.7); },
-    dash:function(){ burst(0.12,0.09,1200,1.4); },
-    pick:function(){ tune(660,880,0.16,'sine',0.05); }
-  };
-})();
 
 // ================= 状态 =================
 var G = {
@@ -461,6 +415,16 @@ var nodes = [], drops = [], metaDirty = false;
 
 // ================= 敌 =================
 var ETYPES = {
+  bat:       {hp:12, speed:119,r:12, dmg:7,  xp:2, tier:0, beast:true},
+  geode:     {hp:32, speed:46, r:18, dmg:12, xp:4, tier:0, beast:true},
+  crane:     {hp:13, speed:76, r:13, dmg:9,  xp:3, tier:0, beast:true},
+  kite:      {hp:22, speed:97, r:16, dmg:11, xp:3, tier:0, beast:true},
+  wick:      {hp:17, speed:55, r:14, dmg:10, xp:3, tier:0, beast:true},
+  salamander:{hp:28, speed:71, r:17, dmg:13, xp:4, tier:0, beast:true},
+  ray:       {hp:21, speed:85, r:16, dmg:10, xp:3, tier:0, beast:true},
+  jelly:     {hp:18, speed:51, r:14, dmg:9,  xp:3, tier:0, beast:true},
+  moth:      {hp:11, speed:84, r:12, dmg:7,  xp:2, tier:0, beast:true},
+  thorn:     {hp:23, speed:38, r:15, dmg:12, xp:3, tier:0, beast:true},
   dog:      {hp:7,  speed:90, r:12, dmg:6,  xp:1, tier:0, beast:true},
   fox:      {hp:6,  speed:104,r:11, dmg:5,  xp:1, tier:0, beast:true},
   wolf:     {hp:14, speed:82, r:15, dmg:10, xp:2, tier:0, beast:true},

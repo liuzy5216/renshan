@@ -18,6 +18,8 @@ const MIME = {
 
 const app = new Hono()
 
+app.get('/assets/mountain.png', () => new Response(readFileSync(join(__dirname, 'assets/mountain.png')), { headers: { 'Content-Type': MIME['.png'] } }))
+
 app.get('/health', (c) => c.text('OK'))
 
 app.get('/css/:file', (c) => {
