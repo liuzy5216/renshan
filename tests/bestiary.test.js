@@ -175,28 +175,28 @@ test('未拾取的首领掉落可重载后从图鉴领取，旧档藏品可取�
   assert.equal(reload.claimTrophy('trace_dog'),false);
 });
 
-test('全部魄技可施放、冷却期间不可连发或更换魄绕过冷却', () => {
-  const {game, ids, souls} = start();
+test('全部怪物绝技可作为怒斩绝学施放，无需独立冷却也不会与原魄技冲突', () => {
+  const {game, ids} = start();
   const book = game.codex();
+  game.SFX.ult = () => {};
   game.soulHunt('dog').earned = true;
   for (const id of ids) {
     book.equipped = id;
     game.soulHunt(id).earned = true;
     const foe = game.spawnEnemy('dog',game.P.x+40,game.P.y);
     foe.hp = foe.maxHp = 100000;
-    game.castSoul();
-    assert.equal(book.cd, souls[id].cd, id);
+    game.G.rage = 100;
+    game.tryUltimate();
+    assert.ok(game.G.rage < 100, id);
     const tally = () => game.rings.length + game.bolts.length + game.bullets.length;
-    const produced = tally();
-    game.castSoul();
-    book.equipped = 'dog';
-    game.castSoul();
-    assert.equal(produced, tally(), id);
+    assert.ok(tally() > 0 || id === 'fox' || id === 'berserker', id);
+    // 怒气未满不能重复施放
+    const before = tally();
+    game.tryUltimate();
+    assert.equal(tally(), before, id);
     for (let n=0; n<112; n++) game.updateBullets(1/48);
     assert.ok(Number.isFinite(game.P.hp + game.P.x + game.P.y + foe.hp + game.G.rage), id);
-    game.updateSoulSkill(20);
-    assert.equal(book.cd, 0);
-    game.enemies.length = game.bullets.length = 0;
+    game.enemies.length = game.bullets.length = game.rings.length = game.bolts.length = 0;
   }
   game.openBestiary();
   assert.equal(game.G.state, 'bestiary');
@@ -204,9 +204,10 @@ test('全部魄技可施放、冷却期间不可连发或更换魄绕过冷却',
   assert.equal(game.G.state, 'playing');
 });
 
-test('通过图鉴选择、装备、施放与卸下魄，未完成的任务不能装备', () => {
+test('通过图鉴选择、设为主动怒斩与恢复基础怒斩，未完成的任务不能替换怒斩', () => {
   const {game} = start();
   const book = game.codex();
+  game.SFX.ult = () => {};
   const click = (id, dataset={}) => {
     game.$('bestiary').click({target:{closest:()=>({id,dataset})}});
   };
@@ -217,18 +218,20 @@ test('通过图鉴选择、装备、施放与卸下魄，未完成的任务不�
   for (let i=0; i<3; i++) game.recordHunt({type:'dog',x:0,y:0});
   game.collectTrace('dog',1);
   game.$('btnCodex').click();
-  click('',{filter:'已得魄'});
+  click('',{filter:'已解锁'});
   click('',{beast:'dog'});
   click('equipSoul');
   assert.equal(book.equipped,'dog');
-  assert.equal(game.$('btnSoul').hidden,false);
+  assert.equal(game.$('ultName').textContent,'群吠');
   game.$('codexExit').click();
-  game.$('btnSoul').click();
+  // 怒气攒满直接打出野狗的怒斩「群吠」（震退周围并获得 12 点怒气）
+  game.G.rage = 100;
+  game.tryUltimate();
   assert.equal(game.G.rage,12);
   game.$('btnCodex').click();
   click('equipSoul');
   assert.ok(!book.equipped);
-  assert.equal(game.$('btnSoul').hidden,true);
+  assert.equal(game.$('ultName').textContent,'怒斩');
 });
 
 test('妖材可在工作台与锻器台秘炼为高阶装备并可正常装备生效', () => {
@@ -258,15 +261,18 @@ test('装备不同妖魄可深度强化怒斩、闪身与飞刃剑气机制', ()
   game.SFX.ult = game.SFX.dash = () => {};
   const book = game.codex();
 
-  // 1. 火焰系（赤炎兽之魄）：怒斩灼烧震波 + 闪身延无敌 + 飞刃分裂灼烧
+  // 1. 火焰系（赤炎兽怒斩）：怒斩替换火轮+灼烧震波 + 闪身延无敌 + 飞刃分裂灼烧
+  game.bullets.length = 0;
   book.equipped = 'flame';
   game.soulHunt('flame').earned = true;
   game.G.rage = 100;
   game.tryUltimate();
   assert.equal(game.P.ultSoulKind, 'burn_nova');
   assert.equal(game.rings[game.rings.length - 1].soulEffect, 'burn');
+  assert.ok(game.bullets.filter(b => b.soulEffect === 'burn').length >= 16);
   game.P.ultT = 0;
 
+  game.bullets.length = 0;
   game.spawnBlade(0, 20);
   const fireShots = game.bullets.filter(b => b.soulEffect === 'burn');
   assert.equal(fireShots.length, 2);
