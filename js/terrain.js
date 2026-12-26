@@ -1,61 +1,29 @@
-// 世界坐标上每 60 步一处测高点。每格两块三角面，行走、落点和地面着色共用这些面。
-const RIDGE_STEP=60, RIDGE_MAX=144;
-const heightRows=new Map();
-let heightSeed, heightRealm, ridgePhase;
-
-function rawSummit(i,j){
-  // 山门所在的高台。南面中间缓降成石阶，两翼是更陡的石岸。
-  if(realmId==='surface'&&Math.abs(i-6)<=5&&j>=-1&&j<=11){
-    const u=Math.abs(i-6);
-    const side=[112,112,112,104,36,12][u];
-    const front=u<=1?[112,112,64,16,16,12]:[112,112,104,22,14,12];
-    return Math.min(side,j>=6?front[j-6]:Math.min(112,64+j*22));
-  }
-  // 岛屿、岩洞在栈桥和通道边缘收回到零，保证桥面与陆地相接。
-  const shore=realmId==='sky'||realmId==='cave';
-  const inland=shore?Math.min(Math.abs(i-Math.round(i/12)*12),Math.abs(j-Math.round(j/12)*12)):12;
-  const p=ridgePhase;
-  const ridge=67+40*Math.sin(.52*i+.29*j+p)+36*Math.cos(.41*j-.34*i+p*.81)
-             +22*Math.sin(.85*i-.63*j+p*.5)+16*crand(i,j,1063);
-  const terraced=24*Math.round(ridge/24);
-  return clamp(terraced,0,Math.min(RIDGE_MAX,Math.max(0,inland-1)*32));
+// 行走、建造和射弹共用平面。山脊借用已有山石的碰撞范围和存档下标，不额外占路。
+const PITCH=.62, ATTACK_HEIGHT=18;
+const ridgeKinds=new Set(['mound','cliff','shards','boulder','basalt','mudrock','reef']);
+function markRidge(chunk){
+  const {cx,cy}=chunk;
+  if((cx===0&&cy===0)||crand(cx,cy,1062)>=.4)return;
+  const rocks=chunk.walls.filter(w=>ridgeKinds.has(w.k));
+  if(rocks.length)rocks[Math.floor(crand(cx,cy,1063)*rocks.length)].ridge=true;
 }
 
-function summit(i,j){
-  if(heightSeed!==SEED||heightRealm!==realmId){
-    heightRows.clear();
-    heightSeed=SEED; heightRealm=realmId;
-    ridgePhase=crand(0,0,1062)*TAU;
+// 矮岭的石脚沿原有碰撞轮廓铺开，上沿的折线和两侧明暗提示障碍范围。
+function drawRidge(w){
+  const b=obBox(w), n=Math.max(3,Math.round(b.w/25));
+  const warm=realmId==='ash', edge=warm?'#dc9670':'#b5cbca';
+  ctx.translate(b.x,b.y);
+  const height=32+sj(w,13)*16;
+  function crest(t){
+    return -height*(.32+.68*Math.sin(t*Math.PI))+(sj(w,20+Math.round(t*n))-.5)*13;
   }
-  let row=heightRows.get(j);
-  if(!row){
-    if(heightRows.size>=128) heightRows.delete(heightRows.keys().next().value);
-    heightRows.set(j,row=new Map());
+  for(let j=0;j<n;j++){
+    const x=j*b.w/n,r=(j+1)*b.w/n,u=crest(j/n),v=crest((j+1)/n);
+    const y=b.h-4-sj(w,30+j)*5;
+    inkShape(warm?'#471f26':'#152e38',x,u,r,v,r,b.h,x,b.h);
+    inkShape(j%2?'#3a535a':'#2c454f',x,u,r,v,r-3,y-8,x+3,y);
+    inkShape(warm?'#9e5040':'#678485',x,u,r,v,r-4,v+b.h*.52,x+4,u+b.h*.62);
+    inkShape(edge,x,u,r,v,r-4,v+4,x+3,u+3);
+    inkShape('#192931aa',x+5,u+b.h*.64,r-6,v+b.h*.52,x+7,y);
   }
-  let h=row.get(i);
-  if(h!==undefined)return h;
-  h=rawSummit(i,j);
-  // 远侧山坡至多每 60 步升高 24。视线与地面相交一次，鼠标选点不会穿山。
-  for(let n=1;n*24<h;n++)h=Math.min(h,rawSummit(i,j-n)+24*n);
-  if(row.size>=192)row.delete(row.keys().next().value);
-  row.set(i,h);
-  return h;
 }
-
-function terrainZ(x,y){
-  const sx=x/RIDGE_STEP, sy=y/RIDGE_STEP;
-  const i=Math.floor(sx),j=Math.floor(sy),u=sx-i,v=sy-j;
-  if(u+v<=1)return (1-u-v)*summit(i,j)+u*summit(i+1,j)+v*summit(i,j+1);
-  return (u+v-1)*summit(i+1,j+1)+(1-u)*summit(i,j+1)+(1-v)*summit(i+1,j);
-}
-function gradeSpeed(x,y,dx,dy){
-  if(!dx&&!dy)return 1;
-  const rise=(terrainZ(x+dx*14,y+dy*14)-terrainZ(x,y))/14;
-  return clamp(1-rise*(rise>0?.78:.36),.55,1.24);
-}
-function steepSite(x,y,r){
-  const corners=[terrainZ(x-r,y-r),terrainZ(x+r,y-r),terrainZ(x+r,y+r),terrainZ(x-r,y+r),terrainZ(x,y)];
-  return Math.max(...corners)-Math.min(...corners)>Math.max(14,r*.85);
-}
-function groundY(x,y){return y-terrainZ(x,y)/PITCH}
-function groundShift(x,y){ctx.translate(0,-terrainZ(x,y)/PITCH)}

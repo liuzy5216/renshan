@@ -6,11 +6,11 @@
 <title>刃山 · 五境行</title>
 <meta name="description" content="水墨斜视角动作冒险。踏遍五境，狩猎百怪，以妖技替换怒斩绝学。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23E9E1CE'/%3E%3Cpath d='M7 27 L21 5 L25 8 L11 30 Z' fill='%23191713'/%3E%3Cpath d='M7 27 L11 30 L6 31 Z' fill='%23A8332A'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/style.css">
-<link rel="stylesheet" href="css/scene.css">
-<link rel="stylesheet" href="css/heroes.css">
-<link rel="stylesheet" href="css/bestiary.css">
-<link rel="stylesheet" href="css/chest.css">
+<link rel="stylesheet" href="css/style.css?v=boss3">
+<link rel="stylesheet" href="css/scene.css?v=boss3">
+<link rel="stylesheet" href="css/heroes.css?v=boss3">
+<link rel="stylesheet" href="css/bestiary.css?v=boss3">
+<link rel="stylesheet" href="css/chest.css?v=boss3">
 </head>
 <body>
 <div id="stage">
@@ -24,7 +24,7 @@
         <span id="killNum" class="big-num">0</span>
         <span class="wave-label">斩</span>
       </div>
-      <div class="meta"><span id="timeNum">00:00</span><span class="dot">·</span><span id="biomeTag">原野</span> <span id="altitude"></span><span class="dot">·</span>山中 <span id="threatNum">一</span> 分凶</div>
+      <div class="meta"><span id="timeNum">00:00</span><span class="dot">·</span><span id="biomeTag">原野</span><span class="dot">·</span>山中 <span id="threatNum">一</span> 分凶</div>
       <div class="meters">
         <div class="meter">
           <span>命</span>
@@ -42,6 +42,7 @@
           <span class="val tiny" id="lvText">一</span>
         </div>
       </div>
+      <button id="huntTracker" type="button" title="查看主线与召唤方式（J）">主线 ›</button>
       <div class="mats" id="mats"></div>
     </div>
 
@@ -50,6 +51,12 @@
       <span id="dayPhase">白昼</span>
       <div class="day-bar"><i id="dayFill"></i></div>
       <span id="dayNum" class="day-num">第1天</span>
+    </div>
+
+    <div id="bossHud" hidden>
+      <div class="boss-label"><span id="bossRank"></span><strong id="bossName"></strong><span id="bossPhase"></span><span id="bossHealth"></span></div>
+      <div class="boss-track"><i id="bossFill"></i><b id="bossTicks" aria-hidden="true"></b></div>
+      <div id="bossCast" hidden><strong id="castName"></strong><span id="castHint"></span><i id="castFill"></i></div>
     </div>
 
     <div class="hud-tr">
@@ -69,7 +76,7 @@
 
     <div id="quickbar" class="quickbar"></div>
 
-    <div class="hud-keys">WASD 走位 · 左键挥斩 · 空格闪身 · 右键/Q 怒斩绝技 · 1-5 快捷物 · I 行囊 · E 交互 · M 地图 · B 图鉴</div>
+    <div class="hud-keys">WASD 走位 · 左键挥斩 · 空格闪身 · 右键/Q 怒斩 · 1-5 快捷物 · I 行囊 · E 交互 · M 地图 · J 主线 · B 图鉴</div>
   </div>
 
   <button id="benchTip" class="bench-tip is-hidden" type="button">按 E · 工作台</button>
@@ -120,11 +127,17 @@
     <h3>人物与山图</h3>
     <p>先选人物，再选一座山。同一人物可以带着装备、修行和已解锁的绝技走进不同山图。在暂停菜单存档并退出，就能换人或换山。</p>
     <h3>踏遍五境</h3>
-    <p>按 M 查看山图。找地裂或洞口下探洞天，沿火山裂隙进入焚界，从深泉潜入溟渊。看到「风」时，赶在风停前走进气流，按 E 或点提示乘风上岛。气流每次都会换地方，回程沿垂云藤滑下。</p>
+    <p>按 M 查看山图。找地裂或洞口下探洞天，沿火山裂隙进入焚界，从深泉潜入溟渊。看到「风」时，赶在风停前走进气流，按 E 或点提示乘风上岛。气流每次都会换地方，空岛上朝云隙移动即可自动御风飞过，回程沿垂云藤滑下。</p>
     <h3>山势与筑造</h3>
-    <p>上坡慢，下坡快。站得比目标高出三丈时，近战挥斩伤害增加 20%。选平地建造，靠近自建木栅栏或石垒按 E 收回。挥斩断墙和洞天岩壁能凿开道路。</p>
+    <p>山路走起来一样快。遇到矮岭可以绕行或挥斩凿开。飞刃、弩箭和敌方弹幕能越过岩壁，木栅栏和石垒能拦截双方射弹。</p>
+    <p>选平地建造，靠近自建木栅栏或石垒按 E 收回。挥斩断墙和洞天岩壁能凿开道路。</p>
+    <h3>主线与首领</h3>
+    <p>按 J 或点左上「主线」。每章都列出目标、去向和配方。前两章各击败一位首领，第三章要集齐两枚不同的印记。神话三战依次挑战六臂阿修罗、尘世巨蟒和克苏鲁之影。</p>
+    <p>召唤令在对应维度使用，祭坛靠近后按 E 献祭。雷鹏只在白天空岛偶遇，赤翼夜侯只在夜间洞天偶遇。奇遇可以跳过。</p>
+    <p>看首领血条上的刻度。普通首领在 50% 生命时狂暴，神话首领在 65% 时狂暴，30% 时使出终式。地面亮纹扩到边缘时命中，多段招式要看下一处预警。等「收招」出现再反击。按 B 可查看每一招的躲法和掉落。</p>
+    <p>行囊有四个饰品位，铭和法宝可以混搭，同名限戴一件。在行囊随身制作飞羽扣和震山铃，更多技能饰品可在工作台和锻器台打造。</p>
     <h3>宝箱与战利品</h3>
-    <p>靠近箱子按 E，点选物品后可指定数量或取整组，剩下的留在箱里。妖材可在行囊中炼制，每位首领还会掉落专属武器。行囊满时，去图鉴的「待领」取回专属掉落。</p>
+    <p>靠近箱子按 E，点选物品后可指定数量或取整组，剩下的留在箱里。妖材可在行囊中炼制，每位首领还会掉落专属武器和固定材料。每个人物首次击败三位神话首领时，各得一件技能饰品，之后可在锻器台重铸。行囊满时，去图鉴的「待领」取回专属掉落。</p>
     <h3>妖物绝技 · 怒斩替换</h3>
     <p>按 B 打开图鉴，查看每种妖物的击杀与掉落任务。完成后即可在图鉴中将其绝技设为主动「怒斩」，怒气攒满后按右键或 Q 直接打出该怪物的专属大招。</p>
     <h3>操作</h3>
@@ -168,7 +181,7 @@
       <div class="bag-pane" data-pane="inv">
         <div class="inv-layout">
           <div class="equip-col">
-            <p class="col-kick">身上</p>
+            <p class="col-kick">装备 · 四件饰品可同时生效</p>
             <div class="eq-grid" id="eqGrid"></div>
             <div class="eq-stats" id="eqStats"></div>
           </div>
@@ -180,7 +193,7 @@
         </div>
         <div class="bag-sub">随身制作</div>
         <div id="bagRecipes" class="forge-list"></div>
-        <p class="bag-hint">把兵器、护手拖到左边对应格子即可换上；拖回右边就卸下。重东西要有台子——在工作台 / 锻器台旁按 E</p>
+        <p class="bag-hint">铭和法宝共用四格，同名限戴一件。点选物品装上，或拖到指定格子替换。双击装备可卸下。</p>
       </div>
       <div class="bag-pane is-hidden" data-pane="skill" id="skillPane"></div>
       <div class="bag-pane is-hidden" data-pane="pets" id="petPane"></div>
@@ -309,12 +322,12 @@
       const tag=document.createElement('script');
       tag.onload=resolve;
       tag.onerror=()=>{tag.remove();reject(new Error(name))};
-      tag.src='js/'+name+'.js';
+      tag.src='js/'+name+'.js?v=boss3';
       document.body.appendChild(tag);
     });
   }
   try{
-    for(const name of ['config','terrain','audio','items','world','entities','ui','scene','realms','bestiary','heroes','yuzu','game']){
+    for(const name of ['config','hunts','bossMoves','terrain','audio','items','world','entities','ui','scene','realms','bestiary','heroes','yuzu','game']){
       try{await load(name)}catch{await load(name)}
     }
     stage.inert=false;

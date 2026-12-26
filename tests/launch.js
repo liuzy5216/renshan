@@ -24,7 +24,7 @@ export function launch(store = {}) {
     localStorage: { getItem: key => store[key] ?? null, setItem: (key, value) => { store[key] = value } },
     input: {}, stickL: {}, stickR: {}, makePart: noop, setTimeout: noop, clearTimeout: noop
   });
-  for (const name of ['config', 'terrain', 'items', 'world', 'entities', 'ui', 'realms', 'bestiary', 'heroes', 'yuzu']) {
+  for (const name of ['config','hunts','bossMoves', 'terrain', 'items', 'world', 'entities', 'ui', 'realms', 'bestiary', 'heroes', 'yuzu']) {
     const file = new URL('../js/' + name + '.js', import.meta.url);
     runInContext(readFileSync(file, 'utf8'), game, {filename: file.pathname});
   }
@@ -36,5 +36,20 @@ export function launch(store = {}) {
     const form = { id: 'heroForm', querySelector: () => ({dataset: {trait}}) };
     element('saveList').submit({target: form, preventDefault: noop});
   };
+  return game;
+}
+
+export function launchScene(store={}){
+  const game=launch(store),noop=()=>{};
+  Object.assign(game,{Image:class{},performance:{now:()=>0},requestAnimationFrame:noop});
+  Object.assign(game.document,{addEventListener:noop,querySelectorAll:()=>[]});
+  game.cv.getBoundingClientRect=()=>({width:1080,height:720});
+  game.ctx.createImageData=()=>({data:new Uint8Array(4)});
+  game.ctx.createLinearGradient=game.ctx.createRadialGradient;
+  game.ctx.measureText=()=>({width:40});
+  game.SFX=new Proxy(game.SFX,{get:(obj,k)=>obj[k]??noop});
+  for(const name of ['scene','game']){
+    runInContext(readFileSync(new URL('../js/'+name+'.js',import.meta.url),'utf8'),game,{filename:name});
+  }
   return game;
 }

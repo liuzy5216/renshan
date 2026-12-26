@@ -165,47 +165,45 @@ var bossDone={};                  // 已平的巢/守卫：key → 1
 var BOSSDEF = {
   stonebell:  {name:'石钟鬼母', tier:1, hp:370, speed:40, r:34, dmg:17, xp:46, look:'stonebell', col:'#3b4550'},
   stormbird:  {name:'雷鹏',     tier:1, hp:320, speed:72, r:30, dmg:16, xp:44, look:'stormbird', col:'#25384c'},
-  bloodbat:   {name:'赤翼夜侯', tier:2, hp:440, speed:88, r:29, dmg:18, xp:64, look:'bloodbat', col:'#522538'},
-  sunhart:    {name:'玄日鹿',   tier:2, hp:465, speed:68, r:30, dmg:19, xp:68, look:'sunhart', col:'#733c2a'},
-  kiln:       {name:'熔炉君',   tier:3, hp:610, speed:48, r:40, dmg:24, xp:94, look:'kiln', col:'#371f20'},
-  whale:      {name:'吞潮鲸',   tier:3, hp:670, speed:45, r:41, dmg:22, xp:98, look:'whale', col:'#164058'},
+  bloodbat:   {name:'赤翼夜侯', tier:2, hp:545, speed:88, r:29, dmg:18, xp:64, look:'bloodbat', col:'#522538'},
+  sunhart:    {name:'玄日鹿',   tier:2, hp:575, speed:68, r:30, dmg:19, xp:68, look:'sunhart', col:'#733c2a'},
+  kiln:       {name:'熔炉君',   tier:3, hp:780, speed:48, r:40, dmg:24, xp:94, look:'kiln', col:'#371f20'},
+  whale:      {name:'吞潮鲸',   tier:3, hp:860, speed:45, r:41, dmg:22, xp:98, look:'whale', col:'#164058'},
   wolfking:{name:'狼王',   tier:1, hp:300, speed:80, r:28, dmg:16, xp:40, look:'wolfking', col:'#4d5154'},
   giant:   {name:'巨灵',   tier:1, hp:380, speed:36, r:46, dmg:22, xp:50, look:'giant',    col:'#1a1814'},
-  jiao:    {name:'泽蛟',   tier:2, hp:390, speed:48, r:28, dmg:16, xp:55, look:'serpent',  col:'#2f5658'},
-  mandrill:{name:'山魈',   tier:2, hp:420, speed:60, r:30, dmg:22, xp:55, look:'mandrill', col:'#3b2b22'},
-  flame:   {name:'赤炎兽', tier:3, hp:520, speed:58, r:32, dmg:22, xp:75, look:'flame',    col:'#2a1610'},
-  frost:   {name:'雪魄',   tier:3, hp:490, speed:52, r:30, dmg:18, xp:75, look:'frost',    col:'#c4d6e2'},
-  cthulhu:    {name:'克苏鲁之影',   tier:3, hp:660, speed:46, r:44, dmg:24, xp:110, look:'cthulhu',    col:'#1e3d35'},
-  asura_king: {name:'六臂阿修罗',   tier:3, hp:620, speed:66, r:38, dmg:25, xp:110, look:'asura_king', col:'#4a1e1a'},
-  jormungandr:{name:'尘世巨蟒·耶梦加得', tier:3, hp:700, speed:50, r:42, dmg:26, xp:120, look:'jormungandr',col:'#233b2e'}
+  jiao:    {name:'泽蛟',   tier:2, hp:485, speed:48, r:28, dmg:16, xp:55, look:'serpent',  col:'#2f5658'},
+  mandrill:{name:'山魈',   tier:2, hp:520, speed:60, r:30, dmg:22, xp:55, look:'mandrill', col:'#3b2b22'},
+  flame:   {name:'赤炎兽', tier:3, hp:665, speed:58, r:32, dmg:22, xp:75, look:'flame',    col:'#2a1610'},
+  frost:   {name:'雪魄',   tier:3, hp:625, speed:52, r:30, dmg:18, xp:75, look:'frost',    col:'#c4d6e2'},
+  cthulhu:    {name:'克苏鲁之影',   tier:4, hp:2680, speed:49, r:54, dmg:32, xp:185, look:'cthulhu',    col:'#1e3d35'},
+  asura_king: {name:'六臂阿修罗',   tier:4, hp:1800, speed:69, r:43, dmg:28, xp:140, look:'asura_king', col:'#4a1e1a'},
+  jormungandr:{name:'尘世巨蟒·耶梦加得', tier:4, hp:2220, speed:54, r:53, dmg:30, xp:160, look:'jormungandr',col:'#233b2e'}
 };
-var BOSS_TIER_NAME = {1:'一阶 · 初境', 2:'二阶 · 凶煞', 3:'三阶 · 极境 / 神话'};
+var BOSS_TIER_NAME = {1:'一阶 · 初境', 2:'二阶 · 凶煞', 3:'三阶 · 极境', 4:'四阶 · 神话'};
+// 每位首领的弹形、色彩、转向和速度曲线。转角按发射方向计算，不随帧数累积。
+const BOSS_SHOTS={
+  stonebell:   {name:'钟波', color:'#82e4d1', speed:t=>1+.22*Math.sin(9*t)},
+  stormbird:   {name:'雷羽', color:'#f8ed83', speed:t=>t<.22?.48:1.28},
+  bloodbat:    {name:'血翼', color:'#ff5579', turn:t=>.22*Math.sin(t*11)},
+  sunhart:     {name:'日芒', color:'#ffb339', speed:t=>.6+Math.min(.8,t*1.6)},
+  kiln:        {name:'熔星', color:'#ff6235', speed:t=>1.25-.6*Math.min(1,t)},
+  whale:       {name:'潮环', color:'#65bfff', turn:t=>.19*Math.sin(t*3.5)},
+  wolfking:    {name:'月牙', color:'#ffe7b3', turn:t=>.28*Math.min(t,.8)},
+  giant:       {name:'滚岩', color:'#dfa87e', speed:t=>.7+.5*Math.min(t,1)},
+  jiao:        {name:'蛟泪', color:'#41e0dc', turn:t=>.28*Math.sin(t*6)},
+  mandrill:    {name:'裂骨', color:'#f7b67a', speed:t=>1+.16*Math.sin(14*t)},
+  flame:       {name:'焰尾', color:'#ff823b', turn:t=>t*.46},
+  frost:       {name:'霜晶', color:'#b6efff', speed:t=>t<.45?.75:1.15},
+  cthulhu:     {name:'邪眼', color:'#cd89ff', turn:t=>.13*Math.sin(t*4)},
+  asura_king:  {name:'轮刃', color:'#ff605c', turn:t=>-.32*t},
+  jormungandr: {name:'蛇信', color:'#b1ed63', turn:t=>.36*Math.sin(t*9)}
+};
 function bossKilledCount(bk){ return (G.killedBosses && G.killedBosses[bk])|0; }
-function bossTierKills(tier){
-  var n=0;
-  for(var k in BOSSDEF) if(BOSSDEF[k].tier===tier) n+=bossKilledCount(k);
-  return n;
-}
-function bossTierUnlocked(tier){
-  return tier<=1 || bossTierKills(tier-1)>0;
-}
-function bossUnlockMsg(bk){
-  var d=BOSSDEF[bk]; if(!d || bossTierUnlocked(d.tier)) return null;
-  if(d.tier===2) return '先击败任一一阶首领，方可开启中阶封印';
-  if(d.tier===3) return '先击败任一二阶首领，方可开启极境封印';
-  return '封印未开';
-}
-var BIOME_BOSS = {plain:'wolfking', pine:'wolfking', waste:'mandrill', marsh:'jiao', shoal:'giant',
-                  bamboo:'mandrill', ember:'flame', snow:'frost'};
-var ALTAR_MAT = {plain:'yu', pine:'song', waste:'gu', marsh:'shui', shoal:'han', bamboo:'teng', ember:'tie', snow:'shui'};
+// 只记录本群系祭坛对应的首领。异界在 defineLand 中补充。
+var BIOME_BOSS=Object.fromEntries(BIOME_KEYS.map(key=>[key,'giant']));
 var BIOME_INTRO = {
   plain:'野狗、野狐出没', pine:'林子里有狼群', waste:'枯谷里野猪横冲直撞', marsh:'泽里藏着狐与蛟',
   shoal:'石滩上狼与野猪抢食', bamboo:'竹影里狐狼成群', ember:'地火烫脚，野猪更凶', snow:'雪原上狼嚎不断'
-};
-var TIER_MSG = {
-  1:['墨妖出没','第一头巢主倒了，山里的墨气散开——墨团、冲撞怪混进了兽群'],
-  2:['妖气更重','吐墨怪、裂墨怪也出来了'],
-  3:['山愈深','剩下的巢主更凶，妖物也是']
 };
 var BEASTCOL = {
   bat:'#4a2944', geode:'#41697a', crane:'#dccca2', kite:'#456364', wick:'#5d2522',
@@ -244,13 +242,13 @@ var NPCS = [
      {id:'s_quench',  ch:'淬', name:'词条强化·千锤百炼', lv:'quench', max:5, cost:{tie:4, mo:2, jin:1},      desc:'本命刀刃锋锐词条提升（+9% 伤害）'}
    ]},
   {id:'guide', name:'引路仙翁', ch:'仙', role:'山中先知', ox:0, oy:-165, x:0, y:0, col:'#5e5642',
-   greet:'「少侠入山持刃，切记【昼采夜战】：白昼 90 秒适合挖矿、采集灵芝与打造营地；黑夜 60 秒山中妖邪与域外神话怪物齐出。多备护甲与法宝方能走得更远！」',
+   greet:'「少侠入山持刃，切记【昼采夜战】：白昼 90 秒适合挖矿、采集灵芝与打造营地；黑夜 60 秒妖兽成群。点开左上「主线」，就能查到首领的去向和召唤方法。」',
    trades:[
      {id:'g_yuzu',ch:'星',name:'林间的光球',tip:'南边屋檐下有时会亮起一颗星。去找柚子吧，他一跃而起，就能分你三道星光。若是门灯暗了，等他回来便是。',cost:{},desc:'打听营地南边的孩子'},
-     {id:'g_wind',ch:'风',name:'问路空岛',tip:'叶子打着旋儿往天上飞时，便是起风了。去山图上找「风」字，赶在风停前走进去乘风。回来时顺着原来的垂云藤滑下，哪怕风散了也能到家。',cost:{},desc:'打听起风的地方与回山的路'},
+     {id:'g_wind',ch:'风',name:'问路空岛',tip:'叶子打着旋儿往天上飞时，便是起风了。去山图上找「风」字，赶在风停前走进去乘风。岛间的云隙可以直接飞过。回来时顺着原来的垂云藤滑下，哪怕风散了也能到家。',cost:{},desc:'打听起风的地方与回山的路'},
      {id:'g_guide',ch:'魄',name:'集魄之法',tip:'翻开图鉴，查看每种妖物的栖息地。斩够数量，再收一件专属掉落，就可装备它的魄。',cost:{},desc:'了解如何借用妖物的招式'},
      {id:'g_tip1', ch:'卷', name:'山海密卷·白昼与黑夜', tip:'白昼采矿安全，黑夜妖邪现形；随时可在行囊切换快捷键，或去行脚商人处购置便携营火与传送符！', cost:{}, desc:'免费阅览山中生存法则'},
-     {id:'g_tip2', ch:'诀', name:'神兵密卷·防具与法宝', tip:'行囊左侧新增「护甲」与「法宝」双槽位！神玉战衣配旧日符咒或阿修罗金刚腕，可轻松抗衡三阶与神话 Boss。', cost:{}, desc:'免费阅览装备搭配秘诀'},
+     {id:'g_tip2', ch:'诀', name:'神兵密卷·防具与法宝', tip:'铭和法宝能混搭四件。先在行囊做飞羽扣、震山铃，等有了工作台，再打个踏雪珮，闪身也能放冰晶。', cost:{}, desc:'免费阅览装备搭配秘诀'},
      {id:'g_gift', ch:'囊', name:'仙翁赠礼·行囊乾坤袋', tip:'老夫看你骨骼清奇，送你一贴缠布条与几枚铜矿防身。', out:'band', n:2, once:'guide_gift', cost:{}, desc:'初入刃山的见面礼（限领一次）'}
    ]}
 ];
@@ -261,7 +259,7 @@ var G = {
   state:'title',
   t:0, elapsed:0,
   dayTime:0, dayCount:1,
-  threat:1, spawnTimer:2.4, bossTimer:150, nodeTimer:9,
+  threat:1, spawnTimer:4, nextHunt:20, nodeTimer:9,
   reviveCap:2, revived:0,
   kills:0, matsGained:0, killedBosses:{},
   best:(function(){ try{ return Number(localStorage.getItem('renshan.best.time')||0); }catch(e){ return 0; } })(),
@@ -373,7 +371,7 @@ var PERKS = [
   {id:'swift',      br:1, x:0.25, row:1, parent:'drink',      ch:'疾', name:'疾身',       max:3, req:2, desc:function(n){ return '闪身冷却 −'+(10*n)+'%'; }},
   {id:'guardP',     br:1, x:0.75, row:1, parent:'drink',      ch:'铁', name:'铁壁',       max:3, req:3, desc:function(n){ return '受到的伤害 −'+(6*n)+'%'; }},
   {id:'freeze',     br:1, x:0.25, row:2, parent:'swift',      ch:'凝', name:'凝霜',       max:2, req:5, desc:function(n){ return '挨刀的妖慢 '+(30+15*n)+'%，持续 '+(1.5+0.5*n)+' 秒'; }},
-  {id:'wrath',      br:1, x:0.75, row:2, parent:'guardP',     ch:'怒', name:'积怒',       max:3, req:5, desc:function(n){ return '击杀攒怒 +'+(40*n)+'%，怒气上限 +'+(15*n); }},
+  {id:'wrath',      br:1, x:0.75, row:2, parent:'guardP',     ch:'怒', name:'积怒',       max:3, req:5, desc:function(n){ return '击杀攒怒 +'+(45*n)+'%'; }},
   {id:'windwalk',   br:1, x:0.25, row:3, parent:'freeze',     ch:'幻', name:'踏影身法',   max:2, req:7, desc:function(n){ return '闪身后遗留一具残影，迷惑妖物并加 '+(15*n)+'% 移速'; }},
   {id:'iron_skin',  br:1, x:0.75, row:3, parent:'wrath',      ch:'罡', name:'天罡护体',   max:2, req:8, desc:function(n){ return '生命低于 35% 时触发罡气护体，减伤 '+(20*n)+'%，回血速度翻倍'; }},
 

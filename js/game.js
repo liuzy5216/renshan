@@ -102,8 +102,6 @@ cv.addEventListener('pointerdown', function(ev){
     if(placeBuild(buildItem, spot.x, spot.y)){
       if(bagCount(buildItem)<=0) endBuild();
       else { updateBuildBar(); }
-    }else if(steepSite(spot.x,spot.y,(BUILDS[buildItem].size||40)*.45)){
-      toast('这段坡太陡，换一处平地');
     }
     return;
   }
@@ -233,7 +231,8 @@ function updateRings(dt){
         var d=hyp(e.x-r.x, e.y-r.y);
         if(d < r.r+e.r && d > r.r-80){
           r.hit.add(e.id);
-          hitEnemy(e, r.dmg, {angle:Math.atan2(e.y-r.y, e.x-r.x), forceCrit:!!r.isCrit});
+          hitEnemy(e, r.dmg, {angle:Math.atan2(e.y-r.y, e.x-r.x), rend:r.rend});
+          if(r.rend)applySoulEffect(e,'push');
           if(r.soulEffect && typeof applySoulEffect === 'function') applySoulEffect(e, r.soulEffect);
         }
       }
@@ -332,7 +331,7 @@ function drawWalls(i){
   // 挨过刀的才露血条
   if(w.hp<w.maxHp && w.hp>0){
     var bw=Math.min(70, Math.max(30, bb.w*0.6)), bx=bb.x+bb.w/2-bw/2;
-    var by=bb.y-({cavewall:91,ruinwall:76,cliff:98}[w.k]||10);
+    var by=bb.y-(w.ridge?56:({cavewall:91,ruinwall:76,cliff:98}[w.k]||10));
     ctx.fillStyle='#0b222bea';ctx.fillRect(bx-2,by-2,bw+4,8);
     ctx.fillStyle='#ffcf82';ctx.fillRect(bx,by,bw*clamp(w.hp/w.maxHp,0,1),4);
     if(w.shape==='r'){
@@ -895,11 +894,17 @@ function drawDrops(){
     var a=d.life<4?clamp(d.life/4,0,1):1;
     ctx.save();
     ctx.globalAlpha=a;
-    groundShift(d.x,d.y);
     uprightAt(d.x,d.y,bob+9);
     if(ITEMS[d.type]?.bossId){
       var relic=ITEMS[d.type];
       bloom(0,0,38,relic.tint);
+      if(relic.slot==='relic'){
+        ctx.strokeStyle=relic.tint;ctx.lineWidth=2;
+        ctx.beginPath();ctx.arc(0,0,13,0,TAU);
+        ctx.fillStyle='#192133';ctx.fill();ctx.stroke();
+        ctx.font='bold 15px serif';ctx.textAlign='center';ctx.fillStyle='#ffefbe';ctx.fillText(relic.ch,0,5);
+        ctx.restore();continue;
+      }
       ctx.rotate(-Math.PI*.26);
       ctx.scale(.6,.6);
       drawWeaponShape(relic.wtype,47,d.type);
@@ -986,7 +991,7 @@ function drawBuildLights(){
   // 地面层：火光与桩盘
   for(i=0;i<builds.length;i++){
     b=builds[i];
-    ctx.save();groundShift(b.x,b.y);
+    ctx.save();
     if(b.type==='campfire'){
       var fl=0.82+Math.sin(b.t*7.3)*0.1+Math.sin(b.t*3.1)*0.05;
       var g=ctx.createRadialGradient(b.x, b.y, 6, b.x, b.y, 132*fl);
@@ -1410,28 +1415,134 @@ function drawEnemies(i){
   var r=e.r;
 
   drawCreature(e);
-  if(e.type==='boss' || e.hp<e.maxHp){
+  if(e.type==='boss' || e.lair || e.hp<e.maxHp){
     var bw=e.type==='boss'?118:Math.max(20,r*1.7);
     var bh=e.type==='boss'?5:2;
-    var by=e.y-r-11;
+    var by=e.y-r*(e.bk&&BOSSDEF[e.bk].tier===4?1.65:1)-11-(e.hop||0)*34;
     ctx.fillStyle='rgba(25,23,19,0.14)';
     ctx.fillRect(e.x-bw/2, by, bw, bh);
     ctx.fillStyle=e.type==='boss'?'#A8332A':'rgba(25,23,19,0.5)';
     ctx.fillRect(e.x-bw/2, by, bw*clamp(e.hp/e.maxHp,0,1), bh);
-    if(e.type==='boss'){
-      ctx.font='12px "Songti SC","STSong",serif'; ctx.textAlign='center';
-      ctx.fillStyle='rgba(25,23,19,0.82)';
-      ctx.fillText(e.name||'巨灵', e.x, by-5);
-      ctx.textAlign='left';
+    if(e.type==='boss'||e.lair){
+      const name=e.lair?'遗迹守卫':e.name;
+      ctx.save();
+      ctx.font='bold 14px "Songti SC","STSong",serif'; ctx.textAlign='center';
+      ctx.lineJoin='round';ctx.lineWidth=3;
+      ctx.strokeStyle='#241e19';ctx.strokeText(name,e.x,by-5);
+      ctx.fillStyle='#fff0c9';ctx.fillText(name,e.x,by-5);
+      ctx.restore();
     }
+  }
+}
+
+// 弹心对应碰撞点，拖尾、外轮廓和旋转方向用于辨认招式。
+function drawBossShot(b){
+  const c=BOSS_SHOTS[b.bossId].color, light='#fff8d8', dark='#281e31', t=b.age;
+  ctx.translate(b.x,b.y);
+  ctx.scale(1,1/PITCH);
+  ctx.rotate(Math.atan2(b.vy*PITCH,b.vx));
+  ctx.scale(b.r,b.r*.86);
+  inkShape(c+'88',-3.4,0,-.1,-.67,.7,0,-.1,.67);
+  inkOval(0,0,1.25,1.25,'#170e2580');
+  ctx.lineWidth=.2;
+  ctx.strokeStyle=light;
+  function ring(r,col){
+    ctx.beginPath();ctx.arc(0,0,r,0,TAU);ctx.strokeStyle=col;ctx.stroke();
+  }
+  switch(b.bossId){
+    case 'wolfking':
+      inkShape(c,-.88,-1.75,.45,-1.04,1,0,.45,1.04,-.88,1.75,-.14,.7,.13,0,-.14,-.7);
+      inkShape(light,.08,-.82,.74,0,.08,.82,.38,0);break;
+    case 'giant':
+      ctx.rotate(t*5);
+      inkShape(c,-1,-.55,-.13,-1.12,.87,-.7,1.09,.36,.28,1,-.8,.8);
+      inkShape('#805044',-.72,.02,.13,-.34,.81,.33,.2,.8,-.6,.59);
+      inkShape(light,-.87,-.44,-.2,-.95,.48,-.73,-.42,-.42);break;
+    case 'stonebell':
+      ring(1.15+.13*Math.sin(t*9),c);ring(.7,light);inkOval(0,0,.4,.4,c);break;
+    case 'stormbird':
+      inkShape(c,-2,.7,-.15,-.9,.02,-.23,1.88,-.52,-.23,1,-.18,.26);
+      inkShape(light,-.72,.22,.24,-.41,.11,.04,1.33,-.36,-.01,.52);break;
+    case 'bloodbat':
+      for(const side of [-1,1]){
+        ctx.save();ctx.scale(1,side*(1+.23*Math.sin(t*15)));
+        inkShape(c,.7,0,.02,-1.07,-1.59,-1.72,-.88,-.72,-1.29,-.42,.18,0);ctx.restore();
+      }
+      inkOval(.25,0,.65,.34,light);break;
+    case 'sunhart':
+      inkShape(c,-1.8,0,-.4,-.4,0,-1.45,.32,-.4,2.2,0,.32,.4,0,1.45,-.4,.4);
+      inkOval(0,0,.68,.66,light);break;
+    case 'kiln':
+      inkOval(0,0,1,1,c);inkOval(.1,0,.65,.67,light);
+      ctx.rotate(t*4);
+      for(let i=0;i<3;i++){ctx.rotate(TAU/3);inkOval(1.25,0,.21,.29,c)}break;
+    case 'whale':
+      inkOval(0,0,1.08,1.08,c+'99');ring(1.06,light);
+      inkShape(c,-1.4,.29,-.67,-.58,.13,.07,.68,-.6,1.41,-.2,.15,.72,-.7,.13);
+      inkOval(.5,-.48,.27,.16,light);break;
+    case 'jiao':
+      inkShape(c,-2.15,0,-.24,-.92,.76,-.58,1.17,0,.76,.58,-.24,.92);
+      inkOval(.31,0,.52,.62,light);inkOval(.31,0,.22,.4,'#16616f');break;
+    case 'mandrill':
+      ctx.rotate(t*8);inkShape(c,-1,-.33,1,-.33,1,.33,-1,.33);
+      for(const x of [-.88,.88])for(const y of [-.26,.26])inkOval(x,y,.36,.35,light);break;
+    case 'flame':
+      inkShape(c,-2.35,-.51,-.89,-.41,-.51,-1.02,.74,-.66,1,0,.52,.83,-.42,1,-1.86,.28,-.67,.25);
+      inkShape(light,-1.1,0,.03,-.5,.7,0,0,.58);break;
+    case 'frost':
+      ctx.rotate(t*2);
+      for(let i=0;i<6;i++){ctx.rotate(TAU/6);inkShape(c,0,0,.68,-.23,1.45,0,.68,.23)}
+      inkOval(0,0,.46,.46,light);break;
+    case 'cthulhu':
+      inkShape(c,-1.58,0,-.48,-.96,.53,-.91,1.46,0,.53,.91,-.48,.96);
+      inkOval(0,0,.79,.72,light);inkOval(0,0,.29,.64,dark);inkOval(.13,-.24,.16,.14,c);break;
+    case 'asura_king':
+      ctx.rotate(-t*8);
+      for(let i=0;i<4;i++){ctx.rotate(TAU/4);inkShape(c,0,0,.67,-.54,1.48,-.22,.82,.38)}
+      ring(.58,light);break;
+    case 'jormungandr':
+      inkShape(c,-2,-.96,-.43,-.37,.28,-.88,1.21,0,.28,.88,-.43,.37,-2,.96,-.95,0);
+      inkShape(light,-.51,0,.02,-.4,.76,0,.02,.4);break;
+  }
+}
+
+// 饰品射弹留金色尾迹，便于玩家在同色的首领弹幕中辨认。
+function drawRelicShot(b){
+  const gold='#fff0b0',color=b.soulTint;
+  ctx.translate(b.x,b.y);
+  ctx.scale(1,1/PITCH);
+  ctx.rotate(Math.atan2(b.vy*PITCH,b.vx));
+  ctx.scale(b.r,b.r);
+  inkShape('#ffdf8899',-3.5,0,-.2,-.38,.6,0,-.2,.38);
+  if(b.relicShape==='firewheel'){
+    ctx.rotate(-G.t*12);
+    for(let i=0;i<6;i++){
+      ctx.rotate(TAU/6);
+      inkShape(color,0,0,.66,-.68,1.45,-.18,.77,.16);
+    }
+    inkOval(0,0,.69,.69,gold);
+    inkOval(0,0,.42,.42,'#aa3921');
+  }else if(b.relicShape==='fangs'){
+    inkShape('#184035',-1.48,-.65,.15,-.56,1.59,.47,-.43,.28);
+    inkShape(color,-1.25,-.55,.12,-.48,1.4,.4,-.38,.17);
+    inkShape(gold,-.8,-.48,.09,-.42,1.4,.4);
+  }else{
+    inkShape(gold,-1.51,0,-.5,-.8,.44,-.8,1.49,0,.44,.8,-.5,.8);
+    inkOval(0,0,.74,.74,color);
+    inkOval(.12,0,.33,.6,'#452038');
+    inkOval(.26,-.27,.18,.18,'#fff');
   }
 }
 
 function drawBullets(){
   for(var i=0;i<bullets.length;i++){
     var b=bullets[i];
-    ctx.save();groundShift(b.x,b.y);
-    if(b.foe){
+    ctx.save();
+    if(b.bossId){
+      drawBossShot(b);
+    }else if(b.relicShape){
+      drawRelicShot(b);
+    }else if(b.foe){
       var bc={ember:'214,96,40', water:'48,112,120', frost:'110,160,196', eldritch:'124,72,170', poison:'58,150,86', gold:'216,164,52', charm:'235,112,186'}[b.col]||'168,51,42';
       ctx.beginPath();
       ctx.arc(b.x,b.y,b.r,0,TAU);
@@ -1474,7 +1585,6 @@ function drawBolts(){
       var x=lerp(b.x1,b.x2,t), y=lerp(b.y1,b.y2,t);
       var j=(s===0||s===steps)?0:Math.sin(s*7.1+b.life*60)*11*k;
       x+=nx/nl*j; y+=ny/nl*j;
-      y=groundY(x,y);
       if(s===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
     }
     ctx.strokeStyle='rgba(44,70,82,'+(0.85*k).toFixed(3)+')';
@@ -1497,7 +1607,7 @@ function drawSlashes(){
     var p0=(a1-s.a0)/span, j, t, u, w, ang;
 
     ctx.save();
-    ctx.translate(P.x,groundY(P.x,P.y));
+    ctx.translate(P.x,P.y);
 
     // 一笔：外缘前进、内缘回退，合成锥形墨带
     ctx.beginPath();
@@ -1635,7 +1745,7 @@ function drawParticles(){
     var p=parts[i];
     var k=Math.max(0,p.life/p.max);
     ctx.beginPath();
-    ctx.arc(p.x,groundY(p.x,p.y),Math.max(0.5,p.r*k),0,TAU);
+    ctx.arc(p.x,p.y,Math.max(0.5,p.r*k),0,TAU);
     if(p.type==='ember') ctx.fillStyle='rgba(168,51,42,'+(0.75*k).toFixed(3)+')';
     else ctx.fillStyle='rgba(25,23,19,'+(0.55*k).toFixed(3)+')';
     ctx.fill();
@@ -1650,7 +1760,7 @@ function drawTexts(){
     var k=clamp(t.life/t.max,0,1);
     var a=k>0.7?1:(k/0.7);
     ctx.save();
-    uprightAt(t.x,groundY(t.x,t.y),26);
+    uprightAt(t.x,t.y,26);
     ctx.globalAlpha=a;
     ctx.font='700 '+t.size+'px "Songti SC","STSong",serif';
     ctx.strokeStyle='#101f29';ctx.lineJoin='round';ctx.lineWidth=3;
@@ -1724,7 +1834,7 @@ function drawHazards(){
     var h=hazards[i], a=clamp(h.life/Math.min(1.5,h.max), 0, 1);
     ctx.save();
     ctx.globalAlpha=a*0.78;
-    var gr=ctx.createRadialGradient(h.x, groundY(h.x,h.y), 4, h.x, groundY(h.x,h.y), h.r);
+    var gr=ctx.createRadialGradient(h.x, h.y, 4, h.x, h.y, h.r);
     if(h.type==='fire'){
       gr.addColorStop(0,'rgba(240,120,38,0.65)');
       gr.addColorStop(0.6,'rgba(196,64,28,0.38)');
@@ -1885,7 +1995,7 @@ $('bagDetail').addEventListener('click', function(e){
   var s=META.bag[bagSel];
   if(!act || !s) return;
   if(act==='use') useItem(s.id);
-  else if(act==='equip') equipItem(s.id);
+  else if(act==='equip') equipItem(s.id,t.getAttribute('data-replace'));
   else if(act==='place') placeBench(s.id);
   else if(act==='build') startBuild(s.id);
   else if(act==='drop') dropOne();

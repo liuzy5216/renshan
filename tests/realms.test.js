@@ -11,7 +11,7 @@ function mountain(seed=7261) {
     window:{matchMedia:()=>({matches:false})},
     input:{}, SFX:{wave:noop}
   });
-  for(const name of ['config','terrain','items','world','entities','ui','realms','yuzu']){
+  for(const name of ['config','hunts','terrain','items','world','entities','ui','realms','yuzu']){
     const file=new URL('../js/'+name+'.js', import.meta.url);
     runInContext(readFileSync(file,'utf8'),game,{filename:file.pathname});
   }
@@ -55,7 +55,7 @@ function travel(game,target){
   return gate;
 }
 
-test('五境均可生成八类群系，各群系有怪物和巢主',()=>{
+test('五境均可生成八类群系，各群系有怪物和有效祭坛目标',()=>{
   const game=mountain();
   assert.equal(Object.keys(game.REALMS).length,5);
   for(const id of Object.keys(game.REALMS)){
@@ -66,17 +66,20 @@ test('五境均可生成八类群系，各群系有怪物和巢主',()=>{
     for(const key of biomes){
       const biome=game.BIOMES[key];
       assert.equal(biome.realm||'surface',id);
-      assert.ok(game.BOSSDEF[game.BIOME_BOSS[key]]);
+      const boss=game.BIOME_BOSS[key];
+      assert.ok(game.BOSSDEF[boss]);
+      assert.match(game.routeText(boss),/坛献上/);
+      assert.ok(game.routeText(boss).startsWith(game.REALMS[id].name));
       assert.ok(biome.foes.length && biome.foes.every(type=>game.ETYPES[type]));
     }
   }
 });
 
-test('野外往返各境，独立保存木箱、遗迹和巢主进度，层间不互相嵌套',()=>{
+test('野外往返各境，独立保存木箱、遗迹和祭坛进度，层间不互相嵌套',()=>{
   const game=mountain();
   for(const id of ['cave','sky','ash','tide']){
     travel(game,id);
-    assert.ok(game.lairs.length>=2);
+    assert.ok(game.altars.length>=2);
     const seed=game.SEED;
     game.builds.push({type:'chest',x:200,y:210,items:[{id:'mu',n:33}]});
     game.bossDone['1,0:l']=1;
@@ -91,7 +94,7 @@ test('野外往返各境，独立保存木箱、遗迹和巢主进度，层间�
     travel(game,id);
     assert.equal(game.SEED,seed);
     assert.equal(game.builds[0].items[0].n,33);
-    assert.equal(game.lairs.find(l=>l.key==='1,0:l').state,'done');
+    assert.equal(game.altars.find(a=>a.key==='1,0:l').cleared,true);
     assert.equal(game.openedKeys['3,2'],1);
     travel(game,'surface');
   }
@@ -99,12 +102,17 @@ test('野外往返各境，独立保存木箱、遗迹和巢主进度，层间�
   for(const layer of Object.values(game.saved.layers)) assert.ok(!layer.layers);
 });
 
-test('野外洞口和气流可原路返回，云海挡路，中央保留通道',()=>{
+test('野外洞口和气流可原路返回，空岛云隙和栈桥均可通行',()=>{
   const game=mountain(888);
   for(const id of ['cave','sky']){
     const {x,y}=travel(game,id);
     game.navUpdate(.05);
-    if(id==='sky') assert.ok(game.hitWall(0,0,game.P.r));
+    if(id==='sky') {
+      assert.ok(game.overCloud(0,0));
+      assert.ok(!game.overCloud(360,0));
+      assert.ok(!game.hitWall(0,0,game.P.r));
+      assert.equal(game.NAV.block[game.navCell(0,0)],0);
+    }
     assert.ok(!game.hitWall(360,0,game.P.r));
     assert.notEqual(game.NAV.dist[game.navCell(360,360)],game.NAV_INF);
     travel(game,'surface');

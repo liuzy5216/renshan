@@ -82,3 +82,46 @@
   #codexDetail .codex-reward,.codex-act{margin-top:12px}
   #bestiary #equipSoul{padding:8px 15px}
 }
+
+#huntTracker{pointer-events:auto;cursor:pointer;margin-top:10px;padding:5px 10px;background:#0c242be6;border:1px solid #d5af747a;border-left:3px solid #efac63;color:#ffdda0;font:600 13px var(--serif);letter-spacing:.06em}
+#huntTracker:hover{background:#843922}
+.quests #codexList b{font-size:18px;color:#ebc689;border:1px solid #b8936059;border-radius:50%;width:36px;line-height:34px;text-align:center}
+.quests #codexList button{min-height:74px}
+.quests #codexList button[aria-pressed=true] small,.hunt-heading small{color:var(--bronze)}
+.quests #codexDetail{padding:22px 28px}
+.hunt-heading{padding-bottom:14px}
+.hunt-entry{border-top:var(--rule);padding:14px 0}
+#bestiary .hunt-entry button{width:100%;display:flex;align-items:center;text-align:left;gap:16px;font-size:20px;color:var(--bronze);padding:0}
+#bestiary .hunt-entry button:hover strong{color:#ffbd72}
+.hunt-entry canvas{width:52px;flex-shrink:0}
+.hunt-entry span{flex:1}
+.hunt-entry strong{display:block;font-size:18px;color:#fff0cc}
+.hunt-entry small{font:13px/1.45 var(--sans);display:block;margin-top:3px}
+#codexDetail .hunt-entry p{margin:4px 0 0 68px;font-size:13px}
+#codexDetail .hunt-way{color:#96d8c7}
+#bestiary .hunt-back{color:#ffcc90;padding:8px 0;font-size:14px}
+@media(max-width:850px),(max-height:550px){
+  #huntTracker{margin-top:5px;font-size:11px;letter-spacing:0;padding:4px 6px}
+  #hud:has(#bossHud:not([hidden])) #huntTracker{display:none}
+}
+@media(max-width:760px){
+  .quests #codexList b{display:none}
+  .quests #codexList button{grid-template-rows:auto auto;min-height:56px}
+  .quests #codexDetail{padding:14px}
+  #codexFilter{overflow-x:auto;white-space:nowrap;gap:0}
+  #codexFilter button{flex:1;padding:8px 5px;font-size:13px}
+  #codexDetail .hunt-entry p{margin-left:0;font-size:12px}
+  .hunt-entry strong{font-size:16px}
+  #bestiary .hunt-entry button{gap:10px}
+}
+.boss-move{display:grid;grid-template-columns:44px 6em 1fr;gap:4px 10px;margin:9px 0;align-items:baseline}
+.boss-move b{font:600 13px var(--sans);color:#ffb37b}
+.boss-move strong{letter-spacing:.06em;color:#ffdfae}
+.boss-move span{font:13px/1.6 var(--sans);color:#c4d7d4}
+@media(max-width:650px){
+  .boss-move{grid-template-columns:40px 1fr}
+  .boss-move span{grid-column:2}
+}
+.myth-loot{border-left:2px solid #e9ae6f;padding:8px 12px;background:linear-gradient(90deg,#c7894521,transparent);color:#e5c993;font-size:13px;margin-top:12px}
+.myth-loot strong{font-size:16px;color:#ffe4aa}
+#codexDetail .myth-loot p{margin:0}

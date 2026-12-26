@@ -15,8 +15,51 @@ function setText(node, v){
   if(node.textContent!==v) node.textContent=v;
 }
 
+// 同场遇见多位首领时显示最近的一位，击败、走远或换境后立即切换。
+function syncBossHUD(){
+  const panel=$('bossHud');
+  let boss=null, distance=1000;
+  for(const e of enemies){
+    if(e.type!=='boss'||e.dead||e.hp<=0)continue;
+    const d=hyp(e.x-P.x,e.y-P.y);
+    if(d<distance){distance=d;boss=e}
+  }
+  const hidden=!boss;
+  if(panel.hidden!==hidden)panel.hidden=hidden;
+  if(!boss)return;
+  const ratio=clamp(boss.hp/boss.maxHp,0,1);
+  const phase=bossStage(boss);
+  panel.classList.toggle('enraged',phase>=2);
+  panel.classList.toggle('final-phase',phase===3);
+  const ticks=$('bossTicks');
+  if(ticks.dataset.id!==boss.bk){
+    ticks.dataset.id=boss.bk;
+    ticks.innerHTML=bossThresholds(boss.bk).map(t=>'<i style="left:'+Math.round(100*t)+'%"></i>').join('');
+  }
+  const cast=boss.pattern;
+  $('bossCast').hidden=!cast;
+  if(cast){
+    const finished=cast.time>=cast.end;
+    setText($('castName'),cast.move.name);
+    setText($('castHint'),finished?'收招 · 可反击':cast.move.hint);
+    let last=0,next=cast.end;
+    for(const z of cast.move.zones){
+      if(z.at<=cast.time)last=Math.max(last,z.at);
+      else next=Math.min(next,z.at);
+    }
+    const progress=finished?0:(cast.time-last)/(next-last);
+    $('castFill').style.transform='scaleX('+progress+')';
+  }
+  setText($('bossRank'),BOSSDEF[boss.bk].tier===4?'神话':cnNum(BOSSDEF[boss.bk].tier)+'阶');
+  setText($('bossName'),boss.name);
+  setText($('bossPhase'),phase===3?'终式':phase===2?'狂暴':'');
+  setText($('bossHealth'),Math.ceil(boss.hp)+' / '+Math.ceil(boss.maxHp));
+  $('bossFill').style.transform='scaleX('+ratio.toFixed(4)+')';
+}
 function syncHUD(){
   if(!G.mods) return;
+  syncBossHUD();
+  syncHuntButton();
   el.hpFill.style.transform = 'scaleX(' + clamp(P.hp/P.maxHp,0,1).toFixed(3) + ')';
   setText(el.hpText, Math.ceil(Math.max(0,P.hp)));
   el.rageFill.style.transform = 'scaleX(' + clamp(G.rage/100,0,1).toFixed(3) + ')';
@@ -27,7 +70,6 @@ function syncHUD(){
   if(xf) xf.style.transform='scaleX('+clamp(PLh.xp/xpNeed(PLh.lv),0,1).toFixed(3)+')';
   setText($('lvText'), PLh.lv+((PLh.pts||PLh.pp)?' ·':''));
   setText(el.timeNum, fmtTime(G.elapsed));
-  setText($('altitude'), Math.round(terrainZ(P.x,P.y)/6)+'丈');
   setText(el.threatNum, cnNum(clamp(G.threat,1,20)));
   var dh=$('dayHud');
   if(dh){
@@ -252,10 +294,10 @@ function bagNote(msg){
 function renderEquip(){
   var box=$('eqGrid');
   if(!box) return;
-  var slots=['blade','guard','grip','charm','armor','relic'], html='';
+  var slots=EQUIP_SLOTS, html='';
   for(var i=0;i<slots.length;i++){
     var sl=slots[i], id=META.equip[sl], it=ITEMS[id];
-    html+='<div class="eqslot eq-'+sl+(eqSel===sl?' sel':'')+(it?'':' empty')+'" data-eq="'+sl+'">'
+    html+='<div class="eqslot eq-'+sl+(ACCESSORY_SLOTS.includes(sl)?' accessory':'')+(eqSel===sl?' sel':'')+(it?'':' empty')+'" data-eq="'+sl+'">'
         + '<span class="eql">'+SLOTFULL[sl]+'</span>';
     if(it) html+='<span class="eqc">'+it.ch+'</span><span class="eqn">'+it.name+'</span>';
     else html+='<span class="eqc ghost">'+(sl==='blade'?'刀':SLOTNAME[sl])+'</span><span class="eqn">'+(sl==='blade'?'本命刀':'空')+'</span>';
@@ -301,7 +343,12 @@ function dragTargets(on){
   if(!drag) return;
   if(drag.from==='bag'){
     var it=ITEMS[drag.id];
-    if(it && it.kind==='gear'){ var t=document.querySelector('#eqGrid [data-eq="'+it.slot+'"]'); if(t) t.classList.toggle('can', on); }
+    if(it && it.kind==='gear'){
+      for(const slot of gearSlots(it)){
+        const t=document.querySelector('#eqGrid [data-eq="'+slot+'"]');
+        if(t)t.classList.toggle('can',on);
+      }
+    }
   } else {
     var g=$('bagGrid'); if(g) g.classList.toggle('can', on);
   }
@@ -353,7 +400,7 @@ function dragUp(ev){
   if(d.from==='bag'){
     if(eqT){
       var it=ITEMS[d.id], want=eqT.getAttribute('data-eq');
-      if(it.kind==='gear' && it.slot===want){ equipItem(d.id); eqSel=want; renderBag(); }
+      if(it.kind==='gear' && gearSlots(it).includes(want)){ equipItem(d.id,want); }
       else bagNote(it.name+' 放不进「'+SLOTFULL[want]+'」');
     } else if(slT && inGrid){
       // 行囊里换位置
@@ -539,12 +586,21 @@ function useItem(id){
   var it=ITEMS[id];
   if(!it || it.kind!=='use') return;
   if(it.summon){
-    var lockMsg = bossUnlockMsg(it.summon);
+    const lockMsg=summonBlock(it.summon);
     if(lockMsg){
       toast(lockMsg);
-      banner('境界封印未破', lockMsg);
       return;
     }
+    const route=ENCOUNTERS[it.summon];
+    if(route.altar&&!route.cost){
+      const altar=altars.find(a=>a.bk===it.summon&&hyp(a.x-P.x,a.y-P.y)<92);
+      if(!altar){toast('请在'+route.altar+'附近献令');return}
+      useAltar(altar);
+      if(altar.ritT>0&&bagOpen)closeBag();
+      return;
+    }
+    var arrival=bossArrival(it.summon,225);
+    if(!arrival){toast('附近没有足够空地，召唤令已保留');return}
   }
   if(!bagTake(id, 1)) return;
   if(it.placeCamp){
@@ -566,8 +622,8 @@ function useItem(id){
     pushText(P.x, P.y-42, 0, '悟得古图 · 全伤 +8%', 15, false);
     banner('研习神兵古图', '全兵器伤害永久提升 +8%');
   } else if(it.summon){
-    var ang=P.aim+rand(-0.4,0.4), dist=180;
-    var bx=P.x+Math.cos(ang)*dist, by=P.y+Math.sin(ang)*dist;
+    var bx=arrival.x,by=arrival.y;
+    if(bagOpen)closeBag();
     spawnBoss(it.summon, bx, by);
     banner(it.name+' 生效！', (BOSSDEF[it.summon]?BOSSDEF[it.summon].name:'妖王')+'已踏入战场');
     pushText(P.x, P.y-34, 0, '召唤 · '+(BOSSDEF[it.summon]?BOSSDEF[it.summon].name:'妖'), 14, true);
@@ -582,13 +638,27 @@ function useItem(id){
   saveMeta(); renderBag(); renderMats(); syncHUD();
 }
 
-function equipItem(id){
+function gearSlots(it){
+  return ACCESSORY_SLOTS.includes(it.slot)?ACCESSORY_SLOTS:[it.slot];
+}
+function equipItem(id,slot){
   var it=ITEMS[id];
   if(!it || it.kind!=='gear') return false;
+  const slots=gearSlots(it);
+  if(slot&&!slots.includes(slot))return false;
+  if(slots.length>1){
+    if(slots.some(s=>META.equip[s]===id)){
+      toast('已佩戴'+it.name+'，同名饰品限戴一件');
+      return false;
+    }
+    if(!slot)slot=!META.equip[it.slot]?it.slot:slots.find(s=>!META.equip[s]);
+    if(!slot){toast('饰品位已满，请在行囊里选一件替换');return false}
+  }else slot=it.slot;
   if(!bagTake(id,1)) return false;
-  var old=META.equip[it.slot];
+  var old=META.equip[slot];
   if(old && !bagAdd(old,1)){ bagAdd(id,1); bagNote('行囊满了，换下来的没处放'); renderBag(); return false; }
-  META.equip[it.slot]=id;
+  META.equip[slot]=id;
+  eqSel=slot;
   afterEquip();
   bagNote('换上了 '+it.name);
   return true;
@@ -638,7 +708,11 @@ function renderBagDetail(){
   if(!box) return;
   if(eqSel){
     var eid=META.equip[eqSel], eit=ITEMS[eid];
-    if(!eit){ box.innerHTML='<span class="dn">'+SLOTFULL[eqSel]+'</span><span style="opacity:.6">空着。把行囊里的'+SLOTFULL[eqSel]+'拖过来。</span>'; return; }
+    if(!eit){
+      const what=ACCESSORY_SLOTS.includes(eqSel)?'铭或法宝':SLOTFULL[eqSel];
+      box.innerHTML='<span class="dn">'+SLOTFULL[eqSel]+'</span><span style="opacity:.6">空着。把行囊里的'+what+'拖过来。</span>';
+      return;
+    }
     var eb='<button class="mini-btn" type="button" data-act="unequip">卸下</button>';
     if(eqSel==='blade' && isTamed(eid)) eb+='<button class="mini-btn" type="button" data-act="respirit">化回器灵</button>';
     box.innerHTML='<span class="dn">'+eit.name+'</span>'+(eit.desc||'')+'<br>'+eb;
@@ -650,7 +724,11 @@ function renderBagDetail(){
   var inWorld=G.state!=='title';
   if(inWorld && it.kind==='use') btns+='<button class="mini-btn" type="button" data-act="use">用掉</button>';
   if(it.kind==='gear'){
-    btns+='<button class="mini-btn" type="button" data-act="equip">装上</button>';
+    if(ACCESSORY_SLOTS.includes(it.slot)&&ACCESSORY_SLOTS.every(slot=>META.equip[slot])){
+      for(const slot of ACCESSORY_SLOTS){
+        btns+='<button class="mini-btn" type="button" data-act="equip" data-replace="'+slot+'">换下'+ITEMS[META.equip[slot]].name+'</button>';
+      }
+    }else btns+='<button class="mini-btn" type="button" data-act="equip">装上</button>';
     if(it.slot==='blade' && isTamed(s.id)) btns+='<button class="mini-btn" type="button" data-act="respirit">化回器灵</button>';
   }
   if(inWorld && it.kind==='place') btns+='<button class="mini-btn" type="button" data-act="place">放下</button>';
@@ -719,13 +797,13 @@ function renderBench(){
   renderRecipeList(box, 'bench');
   var w=$('benchWear');
   if(w){
-    var parts=[], slots=['blade','guard','grip','charm','armor','relic'];
+    var parts=[], slots=EQUIP_SLOTS;
     for(var i=0;i<slots.length;i++){
       var id=META.equip[slots[i]];
-      parts.push(SLOTNAME[slots[i]]+' '+(id?ITEMS[id].name:'空'));
+      parts.push(SLOTFULL[slots[i]]+' '+(id?ITEMS[id].name:'空'));
     }
     var nc=chestPool().length;
-    w.textContent='刀上　'+parts.join('　·　')+(nc?'　·　已连通 '+nc+' 个木箱，箱里的料直接能用':'');
+    w.textContent=parts.join('　·　')+(nc?'　·　已连通 '+nc+' 个木箱，箱里的料直接能用':'');
   }
 }
 
@@ -978,7 +1056,7 @@ function snapshot(){
     g:{elapsed:Math.round(G.elapsed*10)/10, kills:G.kills, threat:G.threat,
        matsGained:G.matsGained, deaths:G.deaths||0,
        dt:Math.round((G.dayTime||0)*10)/10, dc:G.dayCount||1,
-       bk:G.bossKills|0, kb:G.killedBosses||{}, bd:Object.keys(bossDone), sb:Object.keys(G.seenB||{})}
+       nextHunt:G.nextHunt,bk:G.bossKills|0, kb:G.killedBosses||{}, bd:Object.keys(bossDone), sb:Object.keys(G.seenB||{})}
   };
 }
 function loadRealmTerrain(sv){
@@ -990,7 +1068,7 @@ function loadRealmTerrain(sv){
   actCX=1e9; actCY=1e9;
   bossDone={}; G.seenB={};
   var gsv=sv.g||{};
-  G.bossKills=gsv.bk|0;
+  G.bossKills=gsv.bk|0; G.nextHunt=gsv.nextHunt??G.elapsed+20;
   G.killedBosses=(gsv.kb && typeof gsv.kb==='object')?gsv.kb:{};
   G.dayTime=(typeof gsv.dt==='number')?gsv.dt:0;
   G.dayCount=(gsv.dc>=1)?(gsv.dc|0):1;
@@ -1031,7 +1109,7 @@ function loadRealmTerrain(sv){
 }
 function respawn(){
   hideOverlay('dead');
-  enemies.length=0; bullets.length=0; drops.length=0; reviveQ.length=0;
+  enemies.length=0; bullets.length=0; drops.length=0; reviveQ.length=0; hazards.length=0;
   // 每次都回同一处：这座山的出生点
   P.x=START.x; P.y=START.y;
   P.vx=0; P.vy=0;
@@ -1089,7 +1167,7 @@ function startRun(opts){
   var g=(opts.load && opts.load.g)||{};
   G.elapsed=g.elapsed||0; G.kills=g.kills||0; G.matsGained=g.matsGained||0;
   G.threat=g.threat||1; G.deaths=g.deaths||0;
-  G.spawnTimer=2.4; G.bossTimer=150; G.nodeTimer=9;
+  G.spawnTimer=4; G.nextHunt=20; G.nodeTimer=9;
   computeMods();
   if(opts.load){
     loadRealmTerrain(opts.load);
@@ -1320,7 +1398,7 @@ function drawBigMap(){
   ctx.fillText(realmId==='surface'?'洞 · 洞天　焚 · 焚界　溟 · 溟渊　'+windStatus():'归 · 返回刃山　　'+REALMS[realmId].hint,W/2,ly,W-22);
   ctx.fillStyle='#d8e5df';
   ctx.font='12px "Songti SC",serif';
-  ctx.fillText('靠近后按 E 或点提示　　红菱为巢，金三角为祭坛',W/2,ly+18,W-26);
+  ctx.fillText('靠近后按 E 或点提示　　红菱为守卫，金三角为祭坛',W/2,ly+18,W-26);
   var keys=REALMS[realmId].biomes, columns=W<534?4:8;
   var step=Math.min((W-20)/columns,75);
   ctx.textAlign='left';
@@ -1339,6 +1417,8 @@ function drawBigMap(){
 function drawMinimap(){
   var mm=clamp(W*0.17,82,152);
   var x=W-mm-18, y=W<=460?110:(W<=850?72:64);
+  // 窄屏下首领条占用第二行，地图紧跟在血条下方。
+  if(W<=700&&!$('bossHud').hidden)y=(H<=550&&W>460?110:190)+($('bossCast').hidden?0:34);
   var half=mm*10, sc=mm/(half*2);
   ctx.save();
   ctx.fillStyle='rgba(233,225,206,0.88)';

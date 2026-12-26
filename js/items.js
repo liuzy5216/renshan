@@ -36,11 +36,11 @@ var ITEMS = {
   token_giant:{name:'巨灵令', ch:'令', kind:'use', summon:'giant', desc:'【一阶】震山引巨灵：唤醒远古山石巨灵。'},
   token_jiao:{name:'唤蛟令', ch:'令', kind:'use', summon:'jiao', desc:'【二阶】泽精引玄蛟：需先击败一阶 Boss 方可激活。'},
   token_mandrill:{name:'惊魈令', ch:'令', kind:'use', summon:'mandrill', desc:'【二阶】摄骨惊凶魈：需先击败一阶 Boss 方可激活。'},
-  token_flame:{name:'赤炎令', ch:'令', kind:'use', summon:'flame', desc:'【三阶】炎髓召巨兽：需先击败二阶 Boss 方可激活。'},
-  token_frost:{name:'霜魄令', ch:'令', kind:'use', summon:'frost', desc:'【三阶】凝霜聚雪魄：需先击败二阶 Boss 方可激活。'},
-  token_cthulhu:{name:'旧日之令', ch:'克', kind:'use', summon:'cthulhu', desc:'【神话】深海不可名状之低语：召唤克苏鲁之影（需破二阶封印）。'},
-  token_asura:{name:'修罗战令', ch:'修', kind:'use', summon:'asura_king', desc:'【神话】阿修罗道战意沸腾：召唤六臂阿修罗（需破二阶封印）。'},
-  token_jormungandr:{name:'诸神黄昏令', ch:'蟒', kind:'use', summon:'jormungandr', desc:'【神话】尘世巨蟒苏醒：召唤耶梦加得（需破二阶封印）。'},
+  token_flame:{name:'赤炎令', ch:'令', kind:'use', summon:'flame', desc:'【三阶】击败凶煞首领后，在焚界使用。'},
+  token_frost:{name:'霜魄令', ch:'令', kind:'use', summon:'frost', desc:'【三阶】击败凶煞首领后，在刃山使用。'},
+  token_cthulhu:{name:'旧日之令', ch:'克', kind:'use', summon:'cthulhu', desc:'【神话】击败尘世巨蟒后，前往溟渊深渊坛献令。'},
+  token_asura:{name:'修罗战令', ch:'修', kind:'use', summon:'asura_king', desc:'【神话】击败两位不同的极境首领后，前往焚界修罗坛献令。'},
+  token_jormungandr:{name:'诸神黄昏令', ch:'蟒', kind:'use', summon:'jormungandr', desc:'【神话】击败六臂阿修罗后，在空岛使用，引来尘世巨蟒。'},
   sword_tong:{name:'铜剑', ch:'铜', kind:'gear', slot:'blade', stats:{dmgMul:1.12, lenAdd:6}, desc:'【一阶铜器】刃伤 +12%，刃长 +6'},
   sword_tie:{name:'铁剑', ch:'铁', kind:'gear', slot:'blade', stats:{dmgMul:1.25, lenAdd:12}, desc:'【二阶铁器】刃伤 +25%，刃长 +12'},
   sword_yin:{name:'银剑', ch:'银', kind:'gear', slot:'blade', stats:{dmgMul:1.42, lenAdd:18, swingMul:0.95}, desc:'【三阶银器】刃伤 +42%，刃长 +18，出手快 5%'},
@@ -98,7 +98,18 @@ var ITEMS = {
   secret_scroll:{name:'秘境传送符', ch:'券', kind:'use', secretTp:true, desc:'【秘境传送符】撕碎后破空瞬移至远方未知秘境/遗迹附近并附带短暂护体无敌。'},
   rare_blueprint:{name:'神兵古图', ch:'图', kind:'use', blueprint:true, desc:'【稀有图纸】研习后永久解锁并提升所有锻造威力（锋锐/淬火潜能+1）。'}
 };
-var SLOTNAME = {blade:'刃', guard:'护', grip:'柄', charm:'铭', armor:'甲', relic:'宝'};
+// 保留旧存档的 relic 和 charm 键。铭和法宝现在共用四个饰品格。
+const ACCESSORY_SLOTS=['relic','charm','relic2','relic3'];
+const EQUIP_SLOTS=['blade','guard','grip','armor',...ACCESSORY_SLOTS];
+const SKILL_RELICS=[
+  ['relic_feather','飞羽扣','羽','bag',{gu:3,teng:2,tong:2},{throwB:1,sword_qi:1},'挥斩多发一道飞刃，剑气破空提升一级。'],
+  ['relic_bell','震山铃','铃','bag',{shi:5,mu:3,gu:2},{shock:1},'挥斩震出环形冲击波，已有震波时增强伤害。'],
+  ['relic_snowstep','踏雪珮','雪','bench',{shui:3,han:3,teng:4},{snowstep:1},'闪身时向四周发射六枚减速冰晶。'],
+  ['relic_thorn','荆棘环','棘','bench',{gu:5,tie:4,mo:2},{thorns:1},'受到伤害时释放震波，击退附近妖物。'],
+  ['relic_firefan','流火扇','扇','anvil',{song:4,jin:3,mo:4},{firefan:1},'每五次挥斩，向前散射五道穿透并灼烧敌人的火羽。'],
+  ['relic_rain','引霆印','霆','anvil',{yu:4,gem:1,han:5},{stormseal:1},'使出怒斩或妖物绝技后，向附近妖物追加三道天雷。']
+];
+var SLOTNAME = {blade:'刃',guard:'护',grip:'柄',armor:'甲',charm:'饰',relic:'饰',relic2:'饰',relic3:'饰'};
 var BUILDS = {
   bench:    {name:'工作台', ch:'台', size:76, bench:true},
   anvil:    {name:'锻器台', ch:'砧', size:64, anvil:true},
@@ -180,7 +191,7 @@ var RECIPES = [
   {id:'quench',where:'bench', grp:'手艺', ch:'淬', name:'淬火',  cost:{tie:4,mo:2}, lv:'quench', max:5, desc:'刀力 +9%'},
   {id:'fine',  where:'bench', grp:'手艺', ch:'长', name:'延锋',  cost:{tie:3,gu:2}, lv:'extend', max:5, desc:'刃长 +5%'},
 
-  {id:'token_wolf',     where:'bench', grp:'召唤', ch:'令', name:'唤狼令【一阶】', cost:{gu:4,mo:3},        out:'token_wolf',     desc:'一阶入门 · 捏碎引荒野狼王现身'},
+  {id:'token_wolf',     where:'bag', grp:'召唤', ch:'令', name:'唤狼令【一阶】', cost:{gu:2,shi:3},       out:'token_wolf',     desc:'一阶入门 · 捏碎引荒野狼王现身'},
   {id:'token_giant',    where:'bench', grp:'召唤', ch:'令', name:'巨灵令【一阶】', cost:{shi:6,tong:4,mo:3},out:'token_giant',    desc:'一阶入门 · 震石唤远古山石巨灵'},
   {id:'token_jiao',     where:'bench', grp:'召唤', ch:'令', name:'唤蛟令【二阶】', cost:{shui:4,yin:4,mo:4},out:'token_jiao',     desc:'二阶进阶 · 需先击败一阶 Boss'},
   {id:'token_mandrill', where:'bench', grp:'召唤', ch:'令', name:'惊魈令【二阶】', cost:{gu:6,yin:4,mo:4},  out:'token_mandrill', desc:'二阶进阶 · 需先击败一阶 Boss'},
@@ -191,6 +202,16 @@ var RECIPES = [
   {id:'token_jormungandr',where:'bench', grp:'神话召唤', ch:'蟒', name:'诸神黄昏令【神话】', cost:{han:6,yin:6,gem:2}, out:'token_jormungandr', desc:'神话 Boss · 召唤尘世巨蟒·耶梦加得'}
 ];
 
+// 配方、物品提示和图鉴取同一份召唤规则。
+for(const recipe of RECIPES){
+  const item=ITEMS[recipe.out];
+  if(!item?.summon)continue;
+  const encounter=ENCOUNTERS[item.summon];
+  const where={surface:'刃山',ash:'焚界',sky:'空岛',tide:'溟渊'}[encounter.realm];
+  if(BOSSDEF[item.summon].tier<4)item.desc=where+'使用，召唤'+BOSSDEF[item.summon].name+'。按 J 查看前置任务。';
+  recipe.desc=item.desc;
+}
+
 // ================= 兵器种类 =================
 // 刀为本：斧宽而重、枪长而窄、锤慢而震
 var WTYPE = {
@@ -199,7 +220,11 @@ var WTYPE = {
   spear: {name:'枪', dmg:0.95, len:1.75, cd:0.82, arc:0.62},
   hammer:{name:'锤', dmg:1.9,  len:0.8,  cd:1.6,  arcAdd:-0.25, quake:1}
 };
-var SLOTFULL = {blade:'兵器', guard:'护手', grip:'刀柄', charm:'铭', armor:'护甲', relic:'法宝'};
+for(const [id,name,ch,where,cost,stats,desc] of SKILL_RELICS){
+  ITEMS[id]={name,ch,desc,stats,kind:'gear',slot:'relic'};
+  RECIPES.push({id,name,ch,where,cost,grp:'技能饰品',out:id});
+}
+var SLOTFULL = {blade:'兵器',guard:'护手',grip:'刀柄',armor:'护甲',relic:'饰一',charm:'饰二',relic2:'饰三',relic3:'饰四'};
 var bagTab='inv', eqSel=null, dragJust=false, dropHoming=false, anvilOpen=false;
 
 // 每份妖材可在行囊里加工一次，图鉴和合成界面共用同一份产物表。
@@ -217,6 +242,23 @@ const TROPHY_YIELDS={
   jiao:['shui',6], mandrill:['jin',5], bloodbat:['pill_high',2], sunhart:['gem',3],
   flame:['jin',8], frost:['han',8], cthulhu:['gem',4], asura_king:['pill_high',3],
   jormungandr:['han',10], kiln:['jin',10], whale:['pill_high',3]
+};
+
+// 除了图鉴专属物，首领的固定材料还可用于备战下一章。图鉴直接读取这张表。
+const BOSS_MATERIALS={
+  wolfking:{gu:6,mo:4,yin:2,gem:1}, giant:{shi:8,tie:5,mo:4,gem:1},
+  stonebell:{yu:5,han:3,mo:4,gem:1}, stormbird:{teng:5,yin:4,mo:4,gem:1},
+  jiao:{shui:5,han:3,mo:4,gem:1}, mandrill:{gu:7,jin:4,song:3,gem:1},
+  bloodbat:{mo:6,gu:5,yu:4,gem:1}, sunhart:{song:5,jin:4,teng:4,gem:1},
+  flame:{jin:6,gu:5,song:4,gem:1}, frost:{han:6,yin:4,shui:4,gem:1},
+  kiln:{tie:8,jin:5,gu:6,gem:1}, whale:{shui:7,han:5,yu:5,gem:1},
+  asura_king:{jin:7,han:5,yin:5,gem:2}, jormungandr:{shui:6,mo:6,han:6,gem:2},
+  cthulhu:{mo:10,yu:8,lingzhi:2,gem:3}
+};
+const MYTH_RELICS={
+  asura_king:{name:'六道火轮',ch:'轮',stats:{firewheel:1},desc:'闪身时向六方射出灼烧敌人的轮刃。'},
+  jormungandr:{name:'衔尾蛇戒',ch:'蛇',stats:{fangs:1},desc:'每四次挥斩，射出三枚能穿透敌人的毒牙。'},
+  cthulhu:{name:'沉眠之瞳',ch:'瞳',stats:{dreameye:1},desc:'施放怒斩或妖物绝技时，额外放出五枚追踪邪眼。'}
 };
 
 function bossWeapon(name,ch,wtype,tint,stats,effect){
@@ -237,7 +279,7 @@ const BOSS_WEAPONS={
   whale:bossWeapon('吞海锤','鲸','hammer','#48cfff',{dmgMul:2,lenAdd:25,drink:6,hp:30},'生命上限 +30，每斩一敌回复 6 点'),
   cthulhu:bossWeapon('沉眠之刃','渊','blade','#86e997',{dmgMul:2.12,lenAdd:30,throwB:2,mythRed:0.2},'挥击射出两道飞刃，神话伤害减免 20%'),
   asura_king:bossWeapon('修罗六道斧','修','axe','#ff556c',{dmgMul:2.1,lenAdd:22,echo:1},'挥击后追加一次残影斩'),
-  jormungandr:bossWeapon('环世蛇矛','蟒','spear','#d7ff74',{dmgMul:2.08,lenAdd:25,chain:2,lifesteal:0.04},'每三击引连锁雷，吸血 4%')
+  jormungandr:bossWeapon('环世蛇矛','蟒','spear','#d7ff74',{dmgMul:2.08,lenAdd:25,venom:1,lifesteal:0.04},'近战命中施毒 3 秒，吸血 4%')
 };
 
 function registerMonsterLoot(souls){
@@ -256,6 +298,13 @@ function registerMonsterLoot(souls){
     MATCH[key]=weapon.ch;
     ITEMS[key]={...weapon,bossId:id,
       desc:def.name+'专属 · 伤害 +'+Math.round(100*(weapon.stats.dmgMul-1))+'%，长度 +'+weapon.stats.lenAdd+'。'+weapon.effect+'。'};
+  }
+  for(const [id,relic] of Object.entries(MYTH_RELICS)){
+    const key='relicMyth_'+id,trace='trace_'+id;
+    MATCH[key]=relic.ch;
+    ITEMS[key]={...relic,bossId:id,kind:'gear',slot:'relic',tint:BOSS_SHOTS[id].color};
+    RECIPES.push({id:key,where:'anvil',grp:'神话饰品',ch:relic.ch,name:relic.name,
+      cost:{[trace]:2,gem:1},out:key,desc:relic.desc});
   }
   RECIPES.push(
     {id:'craft_wolf_fang',    where:'bench', grp:'妖材秘炼', ch:'月', name:'啸月牙坠',   cost:{trace_wolf:2,trace_dog:2,yin:2},       out:'charm_wolf_fang',    desc:'妖材锻造 · 暴击 +14%，怒斩 +28%'},

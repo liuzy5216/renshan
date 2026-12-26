@@ -110,3 +110,51 @@ dialog p{font-size:14px;line-height:1.85;margin:4px 0;color:#dbdfd6}
 }
 #stage[inert] #title{opacity:0}
 #stage[inert]::after{content:'入山中…';position:absolute;inset:0;display:grid;place-items:center;color:#f7e6c6;letter-spacing:.3em}
+
+/* 首领名牌与阶段血条。两端留给人物状态和操作按钮。 */
+#bossHud{
+  position:absolute;left:50%;top:52px;transform:translateX(-50%);
+  width:min(620px,100% - 548px);padding:7px 20px 13px;
+  background:linear-gradient(90deg,transparent,#091a25dc 12%,#091a25ef 50%,#091a25dc 88%,transparent);
+  color:#fff1cf;filter:drop-shadow(0 2px 3px #05131880);
+}
+.boss-label{display:flex;align-items:center;gap:9px;line-height:1.2;margin:0 3px 7px;white-space:nowrap}
+#bossRank,#bossPhase{font:600 11px var(--serif);color:#ffda91;letter-spacing:.12em}
+#bossName{font:600 20px var(--serif);letter-spacing:.14em;overflow:hidden;text-overflow:ellipsis}
+#bossPhase{color:#ff966e}
+#bossHealth{margin-left:auto;font:600 13px var(--sans);font-variant-numeric:tabular-nums;letter-spacing:.04em}
+.boss-track{position:relative;height:14px;padding:2px;background:#221c24;border:1px solid #e9be83;box-shadow:0 0 0 1px #342420}
+.boss-track::before,.boss-track::after{content:"";position:absolute;top:50%;width:9px;height:9px;transform:translate(-50%,-50%) rotate(45deg);background:#872319;border:2px solid #f1cc8e;z-index:1}
+.boss-track::before{left:0}.boss-track::after{left:100%}
+#bossFill{display:block;height:100%;background:linear-gradient(#ffb17a,#e9543c 32%,#aa271e);transform-origin:left;transition:transform .12s linear}
+.boss-track i::after{content:"";display:block;height:2px;background:#ffe1ae66}
+.boss-track b{position:absolute;inset:1px 2px}
+.boss-track b i{position:absolute;inset-block:-2px;width:2px;background:#ffe2a5;box-shadow:0 0 0 1px #421c12;transform:translateX(-50%)}
+.boss-track b i::before{content:"";position:absolute;top:-2px;left:-3px;border:4px solid transparent;border-top:5px solid #ffe2a5}
+#bossCast:not([hidden]){
+  position:relative;display:flex;align-items:center;justify-content:center;gap:12px;
+  width:fit-content;max-width:100%;margin:7px auto 0;padding:3px 12px 5px;background:#0b1824d9;
+  font:13px/1.45 var(--sans);color:#f5edda;box-shadow:inset 0 -2px #54443a
+}
+#castName{font:600 16px var(--serif);color:#ffd384;letter-spacing:.08em;white-space:nowrap}
+#castFill{position:absolute;left:0;bottom:0;width:100%;height:2px;background:#ffb771;transform-origin:left}
+#bossHud.enraged #bossFill{background:linear-gradient(#ffe284,#ff7134 38%,#cb2417);box-shadow:0 0 10px #ff5924aa}
+#bossHud.final-phase #bossFill{background:linear-gradient(#fff1cc,#ff6361 45%,#b21e4b)}
+#bossHud.final-phase #bossPhase{color:#ffd491}
+@media(max-width:850px),(max-height:550px){
+  #bossCast:not([hidden]){font-size:11px;padding:3px 6px 5px;gap:7px}
+  #castName{font-size:13px}
+  #bossHud{top:7px;width:min(510px,100% - 420px);padding:4px 12px 9px}
+  .boss-label{gap:6px;margin-bottom:4px}
+  #bossName{font-size:16px;letter-spacing:.06em}
+  #bossHealth{font-size:11px}
+  .boss-track{height:11px}
+}
+@media(max-width:700px){
+  #bossHud{top:130px;width:min(94%,440px)}
+}
+@media(min-width:461px) and (max-width:700px) and (max-height:550px){
+  #bossHud{left:auto;right:8px;top:50px;transform:none;width:52%}
+  #hud:has(#bossHud:not([hidden])) .day-hud{display:none}
+  #bossRank{display:none}
+}

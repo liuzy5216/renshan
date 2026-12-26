@@ -1,19 +1,11 @@
-// 正交相机：地平面压缩，立面沿屏幕竖轴向上。所有逻辑与存档仍使用地面坐标。
-const PITCH=.62;
+// 正交相机：地平面压缩，立面沿屏幕竖轴向上。
 function sceneZoom(){return clamp(Math.min(W/850,H/585),.87,1.36)}
 function worldPoint(x,y){
-  const z=sceneZoom(),wx=cam.x+W/2+(x-W/2)/z;
-  const sy=cam.y+H/2+((y-H/2)/z-(cam.z||0))/PITCH;
-  // 同一条视线上，压缩后的北坡仍单调。取脚下所在的地面，而非海平面。
-  let lo=sy,hi=sy+RIDGE_MAX/PITCH;
-  for(let n=0;n<32;n++){
-    const mid=(lo+hi)*.5;
-    if(groundY(wx,mid)<sy)lo=mid;else hi=mid;
-  }
-  return {x:wx,y:(lo+hi)*.5};
+  const z=sceneZoom();
+  return {x:cam.x+W/2+(x-W/2)/z,y:cam.y+H/2+(y-H/2)/(z*PITCH)};
 }
 function pointerAim(){
-  const q=worldPoint(input.mx,input.my+18*sceneZoom());
+  const q=worldPoint(input.mx,input.my+ATTACK_HEIGHT*sceneZoom());
   return Math.atan2(q.y-P.y,q.x-P.x);
 }
 function uprightAt(x,y,h=0){
@@ -119,13 +111,21 @@ function wanderer(color,face,stride,bob,role){
   ctx.restore();
 }
 function renderPlayer(){
-  const lift=passageLift();
+  const flying=cloudLift(P.x,P.y),lift=passageLift()+flying;
+  if(flying){
+    ctx.save();
+    ctx.globalAlpha=flying/16;
+    inkOval(P.x,P.y,27,10,'#e4fafbcc');
+    inkOval(P.x-10,P.y-5,14,9,'#f9fff9');
+    inkOval(P.x+9,P.y-6,11,7,'#d8f4fe');
+    ctx.restore();
+  }
   if(lift<0){
     ctx.beginPath();ctx.rect(P.x-220,P.y-400,440,404);ctx.clip();
   }
   ctx.translate(0,-lift/PITCH);
   const h=heroTrait(), color=h?.color||'#ffe0a6',face=Math.cos(P.aim)<0?-1:1;
-  const step=Math.min(1,hyp(P.vx,P.vy)/120);
+  const step=flying?0:Math.min(1,hyp(P.vx,P.vy)/120);
   if(P.dashT>0){
     for(let n=3;n>=1;n--){
       ctx.save();ctx.globalAlpha=.32/n;
@@ -134,7 +134,7 @@ function renderPlayer(){
     }
   }
   const behind=Math.sin(P.ultT>0?P.ultA:P.swing?P.swing.angle:P.aim)<-.2;
-  function blade(){ctx.save();ctx.translate(face*6,-18/PITCH);drawBlade();ctx.restore()}
+  function blade(){ctx.save();ctx.translate(face*6,-ATTACK_HEIGHT/PITCH);drawBlade();ctx.restore()}
   if(behind)blade();
   ctx.save();
   uprightAt(P.x,P.y);
@@ -212,6 +212,7 @@ function conifer(x,y,r,seed,snow){
   ctx.restore();
 }
 function drawRelief(w){
+  if(w.ridge){drawRidge(w);return}
   const k=w.k,p=obCenter(w), r=w.r;
   if(k==='pine'||k==='snowpine'){
     uprightAt(p.x,p.y);
@@ -299,33 +300,20 @@ function campPath(){
       const x=(i+(j&1)*.5)*50,y=j*20, u=crand(i,j,91);
       if((Math.abs(x)>200&&Math.abs(y)>75)||(Math.abs(x)>72&&u<.16))continue;
       ctx.globalAlpha=clamp(1-hyp(x,y*.6)/275,.12,.88);
-      function stone(c,...v){
-        for(let k=0;k<v.length;k+=2)v[k+1]-=terrainZ(START.x+v[k],START.y+v[k+1])/PITCH;
-        inkShape(c,...v);
-      }
-      stone('#384950',x-25,y,x,y-20,x+25,y,x,y+23);
-      stone(u<.45?'#708389':'#839598',x-24,y-1,x,y-20,x+24,y-1,x,y+18);
-      stone('#ccdad8',x-24,y-1,x,y-20,x+17,y-6,x,y-18);
-      if(u<.43)stone('#415765',x+16,y+5,x,y-5,x+6,y-9,x-4,y-4);
+      inkShape('#384950',x-25,y,x,y-20,x+25,y,x,y+23);
+      inkShape(u<.45?'#708389':'#839598',x-24,y-1,x,y-20,x+24,y-1,x,y+18);
+      inkShape('#ccdad8',x-24,y-1,x,y-20,x+17,y-6,x,y-18);
+      if(u<.43)inkShape('#415765',x+16,y+5,x,y-5,x+6,y-9,x-4,y-4);
     }
   }
-  // 石阶的每一级都有踏面、背光立面和两侧石沿。
-  ctx.globalAlpha=.96;
-  for(let j=0;j<12;j++){
-    const y=60+j*10,top=y-terrainZ(START.x,START.y+y)/PITCH;
-    const bottom=y+10-terrainZ(START.x,START.y+y+10)/PITCH;
-    const r=52-j*.8;
-    ctx.fillStyle='#2c4451';ctx.fillRect(-r,top,2*r,bottom-top+.5);
-    ctx.fillStyle=j%3?'#899da1':'#798f94';ctx.fillRect(-r,top,2*r,9);
-    ctx.fillStyle='#c0ceca';ctx.fillRect(-r,top+8,2*r,1.8);
-    ctx.fillStyle='#445763';ctx.fillRect(j%2?14:-20,top,1,9);
-    for(let side of [-1,1]){
-      const x=side*r-6;
-      ctx.fillStyle='#2a414a';ctx.fillRect(x,top-7,12,bottom-top+1);
-      ctx.fillStyle='#afc1bb';ctx.fillRect(x,top-7,12,bottom-top-6);
-    }
+  // 山门南侧的青石小径。
+  for(let j=0;j<10;j++){
+    const y=68+j*13,r=47-j*.9;
+    ctx.globalAlpha=.82-j*.065;
+    ctx.fillStyle=j%3?'#899da1':'#798f94';ctx.fillRect(-r,y,2*r,11);
+    ctx.fillStyle='#c0ceca';ctx.fillRect(-r,y,2*r,1.6);
+    ctx.fillStyle='#445763';ctx.fillRect(j%2?14:-20,y,1.5,11);
   }
-  groundShift(START.x,START.y);
   ctx.globalAlpha=.82;
   for(let r of [60,68,71]){
     ctx.strokeStyle=r===68?'#f6d49e':'#364957';
@@ -337,19 +325,28 @@ function campPath(){
   ctx.restore();
 }
 function danger(e){
+  if(e.pattern)drawBossPattern(e);
+  if(e.marks)for(const m of e.marks){
+    const color=m.kind==='poison'?'#beef65':m.kind==='eye'?'#e4a0ff':'#ff6137';
+    terrainCircle(m.x,m.y,m.r);
+    ctx.fillStyle='#7f20185e';ctx.fill();
+    ctx.strokeStyle=color;ctx.lineWidth=3;ctx.stroke();
+    terrainCircle(m.x,m.y,m.r*(1-m.left/m.delay));
+    ctx.fillStyle=color+'59';ctx.fill();
+  }
   const charge=e.mode==='wind'||e.mode==='crouch'||e.cast;
 
   if(!charge&&e.mode!=='leap')return;
   ctx.save();
   ctx.globalAlpha=.65+.2*Math.sin(G.t*21);
   if(e.cast||e.mode==='crouch'||e.mode==='leap'){
-    const a=e.cast||{x:e.tx,y:e.ty,r:120};
+    const a=e.cast||{x:e.tx,y:e.ty,r:e.landRadius||120};
     terrainCircle(a.x,a.y,a.r);
     ctx.fillStyle='#ce331d52';ctx.fill();
     ctx.strokeStyle='#f73f24';ctx.lineWidth=3;ctx.stroke();
   }else{
-    groundShift(e.x,e.y);ctx.translate(e.x,e.y);ctx.rotate(Math.atan2(P.y-e.y,P.x-e.x));
-    const r=e.r,d=e.type==='boss'?300:205;
+    ctx.translate(e.x,e.y);ctx.rotate(e.dashAngle??Math.atan2(P.y-e.y,P.x-e.x));
+    const r=e.r,d=e.type==='boss'?hyp(e.dvx,e.dvy)*e.dashT:205;
     inkShape('#ce291b61',0,-r,d,-r,d,r,0,r);
     inkShape('#fef2b2',0,-1,d,-1,d-18,-11,d+5,0,d-18,11,d,1,0,1);
   }
@@ -378,13 +375,11 @@ function drawMountain(){
   // 沿用地图函数的视口裁剪约定，仅在绘制地面期间换成可见的世界范围。
   try{
     W=sw/z;H=sh/(z*PITCH);
-    cam.x=cx+(sw-W)/2;cam.y=cy+(sh-H)/2-(cam.z||0)/PITCH;
-    H+=RIDGE_MAX/PITCH;
+    cam.x=cx+(sw-W)/2;cam.y=cy+(sh-H)/2;
     ctx.scale(z,z*PITCH);ctx.translate(-cam.x,-cam.y);
     drawGroundWorld();drawDecals();
     if(realmId==='cave'||realmId==='tide'){
-      const py=groundY(P.x,P.y);
-      const g=ctx.createRadialGradient(P.x,py,65,P.x,py,Math.max(W,H)*.66);
+      const g=ctx.createRadialGradient(P.x,P.y,65,P.x,P.y,Math.max(W,H)*.66);
       g.addColorStop(0,realmId==='cave'?'#9cf4df20':'#89edff20');
       g.addColorStop(1,realmId==='cave'?'#101632cb':'#06214c80');
       ctx.fillStyle=g;ctx.fillRect(cam.x,cam.y,W,H);
@@ -395,10 +390,9 @@ function drawMountain(){
     }
     function prop(x,y,r,paint,fade=0,depth=y){
       if(!visible(x,y,Math.max(90,r),Math.max(225,fade)))return;
-      const foot=groundY(x,y);
-      queue.push({x,y,foot,r,paint,fade,depth});
-      inkOval(x+r*.19,foot+2,r*1.13,r*.68,'#051d2b28');
-      inkOval(x,foot,r*.75,r*.42,'#08192236');
+      queue.push({x,y,r,paint,fade,depth});
+      inkOval(x+r*.19,y+2,r*1.13,r*.68,'#051d2b28');
+      inkOval(x,y,r*.75,r*.42,'#08192236');
     }
     if(realmId==='surface'&&visible(START.x,START.y,530,650)){
       campPath();
@@ -408,10 +402,10 @@ function drawMountain(){
       const x=START.x,y=START.y-240;
       // 明暗两面的光晕衬托营地，冷光照雪，暖光来自灯火。
       ctx.save();
-      ctx.globalAlpha=.34;bloom(x,groundY(x,START.y),230,'#dce5e3');
+      ctx.globalAlpha=.34;bloom(x,START.y,230,'#dce5e3');
       for(let s of [-1,1]){
-        ctx.globalAlpha=.56;bloom(x+s*78,groundY(x+s*78,START.y+93),108,'#ef9c52');
-        ctx.globalAlpha=.36;bloom(x+s*89,groundY(x+s*89,y),120,'#ff913d');
+        ctx.globalAlpha=.56;bloom(x+s*78,START.y+93,108,'#ef9c52');
+        ctx.globalAlpha=.36;bloom(x+s*89,y,120,'#ff913d');
       }
       ctx.restore();
       prop(x,y,100,()=>{uprightAt(x,y);shrine()},220);
@@ -449,13 +443,13 @@ function drawMountain(){
     for(const obj of queue){
       ctx.save();
       if(obj.fade&&Math.abs(P.x-obj.x)<obj.r*1.55+12&&P.y<obj.depth&&P.y>obj.y-obj.fade)ctx.globalAlpha=.32;
-      ctx.translate(0,obj.foot-obj.y);obj.paint();ctx.restore();
+      obj.paint();ctx.restore();
     }
     drawDrops();
-    ctx.save();ctx.translate(0,-18/PITCH);
+    ctx.save();ctx.translate(0,-ATTACK_HEIGHT/PITCH);
     drawBullets();drawSlashes();drawBolts();drawParticles();
     ctx.restore();drawTexts();
-    if(ghost){ctx.save();groundShift(ghost.x,ghost.y);drawBuildGhost(ghost);ctx.restore()}
+    if(ghost){ctx.save();drawBuildGhost(ghost);ctx.restore()}
   }finally{
     W=sw;H=sh;cam.x=cx;cam.y=cy;
     ctx.restore();
@@ -464,7 +458,6 @@ function drawMountain(){
 
 // 碎石、雪痕、落叶与发光矿屑按山块种子烘焙。只保留近处的纹理，避免远行时显存随地图增长。
 const groundTiles=new Map();
-const heightMargin=Math.ceil(RIDGE_MAX/PITCH);
 function drawTerrainInk(ch){
   const x=ch.cx*CHUNK, y=ch.cy*CHUNK;
   if(x>cam.x+W||x+CHUNK<cam.x||y>cam.y+H||y+CHUNK<cam.y)return;
@@ -473,19 +466,16 @@ function drawTerrainInk(ch){
   if(!tile){
     if(groundTiles.size>=18)groundTiles.delete(groundTiles.keys().next().value);
     tile=document.createElement('canvas');
-    tile.width=CHUNK; tile.height=CHUNK+heightMargin;
+    tile.width=CHUNK; tile.height=CHUNK;
     const g=tile.getContext('2d');
     const [ink,light,accent]={
       surface:['#203844','#effbf5','#ae321a'],sky:['#3b6894','#fffaec','#bc7725'],
       cave:['#10243a','#97c6d5','#8bf4ce'],ash:['#301820','#f0b175','#ff4916'],
       tide:['#113355','#b9ece7','#ff9774']
     }[realmId];
-    g.translate(0,heightMargin);
-    washSlopes(g,x,y,ink,light);
     let index=246;
     const roll=()=>crand(ch.cx,ch.cy,index++);
     function brush(u,v,w,h,color,alpha){
-      v-=terrainZ(x+u,y+v)/PITCH;
       g.fillStyle=color;g.globalAlpha=alpha;
       g.beginPath();
       for(let l=0;l<20;l++){
@@ -510,7 +500,7 @@ function drawTerrainInk(ch){
       }
       if(r>.76){
         for(let l=0;l<7;l++){
-          const xx=u+l*2, py=v-terrainZ(x+xx,y+v)/PITCH;
+          const xx=u+l*2, py=v;
           g.strokeStyle=l%2?ink:light;g.globalAlpha=.48;g.lineWidth=1.6;
           g.beginPath();g.moveTo(xx,py);g.lineTo(xx+(l-4)*2,py-8-roll()*17);g.stroke();
         }
@@ -518,62 +508,10 @@ function drawTerrainInk(ch){
     }
     groundTiles.set(key,tile);
   }
-  ctx.drawImage(tile,x,y-heightMargin);
+  ctx.drawImage(tile,x,y);
 }
 
-// 同一对角线两侧分别求坡向。光从左上来，近侧坡面叠加岩层纹与积雪的亮边。
-function washSlopes(g,x,y,ink,light){
-  const step=RIDGE_STEP;
-  function vertex(u,v){
-    const h=summit((x+u)/step,(y+v)/step);
-    return {u,v:v-h/PITCH,h};
-  }
-  function face(a,b,c,dir){
-    const east=(b.h-a.h)*dir/step, south=(c.h-a.h)*dir/step;
-    const h=(a.h+b.h+c.h)/3;
-    const shade=clamp((h-62)*.003+east*.29+south*.55-Math.abs(east)*.23,-.83,.31);
-    g.beginPath();g.moveTo(a.u,a.v);g.lineTo(b.u,b.v);g.lineTo(c.u,c.v);g.closePath();
-    g.fillStyle=shade<0?ink:light;g.globalAlpha=Math.abs(shade);g.fill();
-    if(south>-.34&&Math.abs(east)<.55)return;
-    const low=Math.min(a.h,b.h,c.h), high=Math.max(a.h,b.h,c.h);
-    const edges=[[a,b],[b,c],[c,a]];
-    // 切过三角面的水平线，沿真实高度勾出岩层。
-    for(let level=Math.floor((low+1)/24)*24+23;level<high;level+=24){
-      const ends=[];
-      for(const [p,q] of edges){
-        if((p.h<level)===(q.h<level))continue;
-        const t=(level-p.h)/(q.h-p.h);
-        ends.push([lerp(p.u,q.u,t),lerp(p.v,q.v,t)]);
-      }
-      if(ends.length!==2)continue;
-      const [[x1,y1],[x2,y2]]=ends;
-      const lip=level+24>=high;
-      g.globalAlpha=lip?.5:.22;
-      g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);
-      g.lineWidth=lip?6:3;g.strokeStyle=ink;g.stroke();
-      g.beginPath();g.moveTo(x1,y1-2);g.lineTo(x2,y2-2);
-      g.lineWidth=lip?3:1;g.strokeStyle=light;g.stroke();
-      if(south<-.58){
-        for(let n=0;n<4;n++){
-          const s=.15+n*.23, xx=lerp(x1,x2,s),yy=lerp(y1,y2,s);
-          const len=Math.sin(xx*31+y1)*9+18;
-          g.fillStyle=ink;g.globalAlpha=.38;
-          g.beginPath();g.moveTo(xx-3,yy+2);g.lineTo(xx+4,yy+1);g.lineTo(xx+2,yy+len);g.lineTo(xx-4,yy+len+8);g.fill();
-        }
-      }
-    }
-  }
-  for(let v=0;v<CHUNK;v+=step)for(let u=0;u<CHUNK;u+=step){
-    const a=vertex(u,v),b=vertex(u+step,v),c=vertex(u,v+step),d=vertex(u+step,v+step);
-    face(a,b,c,1);face(d,c,b,-1);
-  }
-  g.globalAlpha=1;
-}
 function terrainCircle(x,y,r){
   ctx.beginPath();
-  for(let i=0;i<40;i++){
-    const a=TAU*i/40, px=x+Math.cos(a)*r, py=y+Math.sin(a)*r;
-    ctx.lineTo(px,groundY(px,py));
-  }
-  ctx.closePath();
+  ctx.arc(x,y,r,0,TAU);
 }

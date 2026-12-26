@@ -47,7 +47,7 @@ function genChunk(cx,cy){
   function r(k){ return crand(cx,cy,k); }
 
   if(realmDenIndex(cx,cy)!==-1){
-    c.lair={x:ox+CHUNK/2,y:oy+CHUNK/2+(cy===-1?74:0),bk:BIOME_BOSS[b],state:'sleep',key:key+':l'};
+    c.altar={x:ox+CHUNK/2,y:oy+CHUNK/2+(cy===-1?74:0),key:key+':l'};
   } else planRuin(c, cx, cy, b, r, ox, oy);
   // 障碍物：按群系抽种类，全落在边界空带以内；彼此留出能走人的缝
   var bo=BIOME_OBST[b]||BIOME_OBST.plain;
@@ -72,7 +72,7 @@ function genChunk(cx,cy){
       var oc=obCenter(ob);
       if(cx===0&&cy===0 && hyp(oc.x-(ox+CHUNK/2), oc.y-(oy+CHUNK/2))<250) continue;
       var bb=obBox(ob), bad=false;
-      if(c.lair && obHit(ob,c.lair.x,c.lair.y,104)) continue;
+      if(c.altar && obHit(ob,c.altar.x,c.altar.y,104)) continue;
       if(c.ruinRect && rectNear(bb, c.ruinRect, 60)) continue;
       for(var j=0;j<c.walls.length;j++){
         var o=obBox(c.walls[j]), G2=52;
@@ -106,7 +106,7 @@ function genChunk(cx,cy){
 
   // 昼夜系统：取消静态妖穴，改为夜晚自然游荡刷怪
 
-  planLair(c, cx, cy, b, r, ox, oy);
+  planAltar(c, cx, cy, r, ox, oy);
 
   // 地面散痕
   for(i=0;i<68;i++){
@@ -135,6 +135,13 @@ function genChunk(cx,cy){
     c.chest.open=!c.chest.items.length;
   }
   if(c.lair && bossDone[c.lair.key]) c.lair.state='done';
+  if(c.altar){
+    c.altar.bk=BIOME_BOSS[b];
+    c.altar.cd=c.altar.ritT=0;
+    c.altar.key ||= key+':a';
+    c.altar.cleared=!!bossDone[c.altar.key];
+  }
+  markRidge(c);
   finishRealmChunk(c);
   chunks[key]=c;
   return c;
@@ -201,15 +208,15 @@ function buildRuin(c, r){
   var n2=makeChunkNode('bei', R.x+R.w-54, R.y+R.h-54); n2.key=c.cx+','+c.cy; n2.nidx=c.nodes.length; c.nodes.push(n2);
   var v=r(620);
   if(v<0.42){
-    c.lair={x:mx, y:my+48, bk:(realmId==='surface' && r(621)<0.5?'giant':BIOME_BOSS[c.biome]), state:'sleep', key:c.cx+','+c.cy+':g', ruin:true};
+    c.lair={x:mx, y:my+48, guard:({surface:'boar',sky:'kite',cave:'geode',ash:'salamander',tide:'ray'})[realmId], state:'sleep', key:c.cx+','+c.cy+':g', ruin:true};
     c.chest.lair=c.lair;
   } else if(v<0.64){
-    c.altar={x:mx+R.w*0.27, y:my+26, cd:0, ritT:0};
+    c.altar={x:mx+R.w*0.27, y:my+26};
   }
 }
-// 野外的 Boss 巢
-function planLair(c, cx, cy, b, r, ox, oy){
-  if(c.lair || c.ruin) return;
+// 保留旧图野外石阵的坐标和存档键，改为主动献祭。
+function planAltar(c, cx, cy, r, ox, oy){
+  if(c.altar || c.ruin) return;
   var far=Math.max(Math.abs(cx),Math.abs(cy));
   if(far<2) return;
   if(r(640)<0.11){
@@ -219,7 +226,7 @@ function planLair(c, cx, cy, b, r, ox, oy){
       var bad=false;
       for(var i=0;i<c.pits.length;i++) if(hyp(c.pits[i].x-x, c.pits[i].y-y)<220) bad=true;
       if(bad) continue;
-      c.lair={x:x, y:y, bk:BIOME_BOSS[b]||'giant', state:'sleep', key:cx+','+cy+':l'};
+      c.altar={x,y,key:cx+','+cy+':l'};
       return;
     }
   } else if(r(660)<0.07){
@@ -227,59 +234,53 @@ function planLair(c, cx, cy, b, r, ox, oy){
     for(var t2=0;t2<10;t2++){
       var ax=ox+120+r(661+t2*2)*(CHUNK-240), ay=oy+120+r(662+t2*2)*(CHUNK-240);
       if(cwallHit(c.walls,ax,ay,70)) continue;
-      c.altar={x:ax, y:ay, cd:0, ritT:0};
+      c.altar={x:ax, y:ay};
       return;
     }
   }
 }
 
 
-function altarCost(a){
-  var o={mo:8}, m=ALTAR_MAT[biomeAt(a.x,a.y)]||'yu';
-  o[m]=(o[m]||0)+4;
-  return o;
-}
-function costText(c){ var s=[]; for(var k in c) s.push((MATCH[k]||k)+'×'+c[k]); return s.join(' '); }
+function costText(c){ return Object.keys(c).map(k=>(ITEMS[k]?.name||MATCH[k]||k)+'×'+c[k]).join(' '); }
 function useAltar(a){
-  if(a.ritT>0) return;
-  if(a.cd>0){ toast('祭坛余烬未冷，'+Math.ceil(a.cd)+' 秒后再来'); return; }
-  var cost=altarCost(a);
-  if(!bagHas(cost)){ toast('祭品不够：'+costText(cost)); return; }
-  var bk=BIOME_BOSS[biomeAt(a.x,a.y)]||'giant';
-  if(!bossTierUnlocked(BOSSDEF[bk].tier)){
-    toast(bossUnlockMsg(bk));
-    return;
-  }
-  bagPay(cost); renderMats(); saveMeta();
-  a.bk=bk; a.ritT=2.4;
-  banner('祭坛燃起', BOSSDEF[bk].name+' 将至');
-  if(SFX.ult) SFX.ult();
+  const lock=summonBlock(a.bk);
+  if(lock){toast(lock);return}
+  if(a.cd>0){toast('祭坛余烬未冷，'+Math.ceil(a.cd)+' 秒后再来');return}
+  const cost=offering(a.bk);
+  if(!bagHas(cost)){toast('祭品不够 · '+costText(cost));return}
+  a.ritT=2.4;
+  banner(ENCOUNTERS[a.bk].altar+'燃起',BOSSDEF[a.bk].name+' 将至');
+  if(SFX.ult)SFX.ult();
 }
 function updateLandmarks(dt){
   updateRealmPools(dt);
+  updateRareHunt();
   var i, a;
-  for(i=0;i<lairs.length;i++){
-    var L=lairs[i];
-    if(L.state==='sleep' && G.state==='playing' && hyp(P.x-L.x, P.y-L.y) < (L.ruin?210:330)){
-      var e=spawnBoss(L.bk, L.x, L.y);
-      e.lair=L; L.state='awake';
-      banner(BOSSDEF[L.bk].name, L.ruin?'遗迹的守卫醒了':'巢里的东西醒了');
-    }
+  for(const L of lairs){
+    if(L.state!=='sleep'||G.state!=='playing'||hyp(P.x-L.x,P.y-L.y)>=210)continue;
+    const e=spawnEnemy(L.guard,L.x,L.y);
+    e.lair=L; L.state='awake';
+    e.hp=e.maxHp=Math.round(e.maxHp*2);
+    e.r*=1.2;
+    banner('遗迹守卫','击败守卫，解开宝箱');
   }
-  for(i=0;i<altars.length;i++){
-    a=altars[i];
-    if(a.cd>0) a.cd-=dt;
+  for(a of altars){
+    if(a.cd>0)a.cd-=dt;
     if(a.ritT>0){
       a.ritT-=dt;
-      if(Math.random()<0.5) parts.push(makePart(a.x+rand(-20,20), a.y+rand(-10,10), rand(-20,20), rand(-90,-30), rand(2,4), 'ember', 0.6));
-      if(a.ritT<=0){
-        var eb=spawnBoss(a.bk, a.x, a.y-80);
-        eb.altar=a; a.cd=90;
-        rings.push({x:a.x, y:a.y-80, r:16, maxR:150, life:0.6, max:0.6, dmg:0, hit:new Set(), ink:true});
-      }
+      if(Math.random()<.5)parts.push(makePart(a.x+rand(-20,20),a.y+rand(-10,10),rand(-20,20),rand(-90,-30),rand(2,4),'ember',.6));
+      if(a.ritT>0)continue;
+      const cost=offering(a.bk);
+      if(summonBlock(a.bk)||!bagHas(cost)||hyp(a.x-P.x,a.y-P.y)>450){toast('仪式中断，祭品已保留');continue}
+      const pos=bossArrival(a.bk,205);
+      if(!pos){toast('附近没有空地，祭品已保留');continue}
+      bagPay(cost); saveMeta(); renderMats(); renderQuickbar();
+      const e=spawnBoss(a.bk,pos.x,pos.y);
+      e.altar=a; a.cd=90;
+      soulWarning(e.x,e.y,150,.6);
     }
   }
-  // 醒着的巢若 Boss 已不在（死了还魂、被清掉），重新睡下
+  // 守卫未被击败就离场，下次接近遗迹时重新出现
   G.lairChk=(G.lairChk||0)-dt;
   if(G.lairChk<=0){
     G.lairChk=1;
@@ -297,7 +298,7 @@ function biomeFirstVisit(key){
   G.seenB[key]=1;
   if(G.state!=='playing') return;
   var b=BIOMES[key];
-  banner(b.name, (BIOME_INTRO[key]||'')+' · 巢主：'+BOSSDEF[BIOME_BOSS[key]].name);
+  banner(b.name, (BIOME_INTRO[key]||''));
 }
 
 // 交互：离得最近的那个
@@ -336,7 +337,7 @@ function interactLabel(t){
     var a=t.o;
     if(a.ritT>0) return '祭坛燃着……';
     if(a.cd>0) return '祭坛余烬 · '+Math.ceil(a.cd)+' 秒';
-    return '按 E · 祭坛（'+costText(altarCost(a))+'）';
+    return (isTouch?'轻触':'按 E')+' · '+ENCOUNTERS[a.bk].altar+' · '+BOSSDEF[a.bk].name+' · '+(huntLock(a.bk)||costText(offering(a.bk)));
   }
   return '';
 }
@@ -374,38 +375,17 @@ function drawLandmarks(){
   for(i=0;i<lairs.length;i++){
     var L=lairs[i];
     if(L.x<cam.x-160||L.x>cam.x+W+160||L.y<cam.y-160||L.y>cam.y+H+160) continue;
-    ctx.save();groundShift(L.x,L.y);
-    if(!L.ruin){
-      // 立石一圈
-      for(var k=0;k<9;k++){
-        var a=k/9*TAU+0.3, sx=L.x+Math.cos(a)*86, sy=L.y+Math.sin(a)*70;
-        ctx.fillStyle=L.state==='done'?'rgba(58,52,42,0.25)':'rgba(30,27,22,0.75)';
-        ctx.beginPath(); ctx.ellipse(sx, sy, 7, 10, a, 0, TAU); ctx.fill();
-      }
-      ctx.fillStyle='rgba(232,222,198,0.6)';
-      for(var b=0;b<5;b++){ ctx.fillRect(L.x-40+b*19, L.y+30+(b%2)*8, 10, 3); }
-    }
+    ctx.save();
     if(L.state==='sleep'){
-      var d=BOSSDEF[L.bk], br=d.r;
-      ctx.fillStyle='rgba(25,23,19,0.30)';
-      ctx.beginPath(); ctx.ellipse(L.x, L.y, br*1.1, br*0.8, 0, 0, TAU); ctx.fill();
-      var zt=(G.t*0.8)%1;
-      ctx.font='14px "Songti SC",serif'; ctx.textAlign='center';
-      ctx.fillStyle='rgba(25,23,19,'+(0.6*(1-zt)).toFixed(3)+')';
-      ctx.fillText('z', L.x+br*0.8+zt*10, L.y-br*0.6-zt*22);
-      if(hyp(P.x-L.x, P.y-L.y)<560){
-        ctx.font='12px "Songti SC",serif';
-        ctx.fillStyle='rgba(168,51,42,0.85)';
-        ctx.fillText(d.name+(L.ruin?' · 守卫':' · 巢'), L.x, L.y-br-16);
-      }
-      ctx.textAlign='left';
+      ctx.font='600 13px "Songti SC",serif';ctx.textAlign='center';
+      ctx.fillStyle='#812d20';ctx.fillText('守卫驻守',L.x,L.y-22);
     }
     ctx.restore();
   }
   for(i=0;i<altars.length;i++){
     var A=altars[i];
     if(A.x<cam.x-80||A.x>cam.x+W+80||A.y<cam.y-80||A.y>cam.y+H+80) continue;
-    ctx.save();groundShift(A.x,A.y);
+    ctx.save();
     ctx.fillStyle='rgba(58,52,42,0.14)'; ctx.fillRect(A.x-30+5, A.y-24+8, 60, 48);
     ctx.fillStyle='rgba(128,120,104,0.95)'; ctx.fillRect(A.x-30, A.y-24, 60, 48);
     ctx.fillStyle='rgba(158,150,132,0.98)'; ctx.fillRect(A.x-21, A.y-16, 42, 32);
@@ -421,6 +401,10 @@ function drawLandmarks(){
       ctx.fillStyle='rgba(214,120,48,'+(hot*fl).toFixed(3)+')';
       ctx.beginPath(); ctx.ellipse(A.x+cs[c2][0], A.y+cs[c2][1]-9, 2.2, 3.6, 0, 0, TAU); ctx.fill();
     }
+    ctx.font='600 14px "Songti SC",serif';ctx.textAlign='center';
+    ctx.lineWidth=3;ctx.strokeStyle='#142932';ctx.fillStyle='#fff0b7';
+    const caption=ENCOUNTERS[A.bk].altar+' · '+BOSSDEF[A.bk].name;
+    ctx.strokeText(caption,A.x,A.y-44);ctx.fillText(caption,A.x,A.y-44);
     if(A.ritT>0){
       ctx.strokeStyle='rgba(168,51,42,'+(0.5+0.3*Math.sin(G.t*14)).toFixed(3)+')'; ctx.lineWidth=2;
       ctx.beginPath(); ctx.arc(A.x, A.y-80, 40+(2.4-A.ritT)*30, 0, TAU); ctx.stroke();
@@ -448,7 +432,7 @@ function drawMapMarks(FX, FY, sc, z){
       ctx.save();
       ctx.font='600 11px "Songti SC",serif';ctx.textAlign='center';
       ctx.lineWidth=3;ctx.strokeStyle='#efe6d3';
-      var name=BOSSDEF[L.bk].name, width=Math.min(sc*CHUNK*.95,120);
+      var name='遗迹守卫', width=Math.min(sc*CHUNK*.95,120);
       ctx.strokeText(name,lx,ly-s-3,width);
       ctx.fillText(name,lx,ly-s-3,width);
       ctx.restore();
@@ -458,6 +442,12 @@ function drawMapMarks(FX, FY, sc, z){
     var A=altars[i], ax=FX(A.x), ay=FY(A.y), t=5*z+2;
     ctx.fillStyle='rgba(176,132,40,0.95)';
     ctx.beginPath(); ctx.moveTo(ax, ay-t); ctx.lineTo(ax+t, ay+t*0.8); ctx.lineTo(ax-t, ay+t*0.8); ctx.closePath(); ctx.fill();
+    if(z===1){
+      const label=ENCOUNTERS[A.bk].altar+(A.cleared?' ✓':'');
+      ctx.save();ctx.textAlign='center';ctx.font='600 12px "Songti SC",serif';
+      ctx.strokeStyle='#122934';ctx.lineWidth=3;ctx.fillStyle='#ffdc91';
+      ctx.strokeText(label,ax,ay-t-4);ctx.fillText(label,ax,ay-t-4);ctx.restore();
+    }
   }
 }
 
@@ -709,8 +699,6 @@ function updateCam(dt){
   var tx=P.x-W/2+P.vx*0.10, ty=P.y-H/2+P.vy*0.10;
   cam.x += (tx-cam.x)*k;
   cam.y += (ty-cam.y)*k;
-  P.z=terrainZ(P.x,P.y);
-  cam.z=lerp(cam.z??P.z,P.z,k);
 }
 
 function buildPaper(){
@@ -729,14 +717,14 @@ function buildPaper(){
 function drawChunkDeco(ch){
   var d, i, t, fl=ch.flora;
   if(ch.ruinRect){
-    ctx.save();groundShift(ch.chest.x,ch.chest.y);drawRuinFloor(ch);ctx.restore();
+    ctx.save();drawRuinFloor(ch);ctx.restore();
   }
   if(fl){
     var bi=BIOMES[ch.biome].detail||ch.biome;
     for(i=0;i<fl.length;i++){
       var f=fl[i];
       if(f.x<cam.x-60||f.x>cam.x+W+60||f.y<cam.y-60||f.y>cam.y+H+60) continue;
-      ctx.save();groundShift(f.x,f.y);
+      ctx.save();
       if(bi==='pine'){
         // 俯视松：墨心与放射松针
         var pr=9+f.s*7;
@@ -820,7 +808,7 @@ function drawChunkDeco(ch){
   for(i=0;i<ch.deco.length;i++){
     d=ch.deco[i];
     if(d.x<cam.x-40||d.x>cam.x+W+40||d.y<cam.y-40||d.y>cam.y+H+40) continue;
-    ctx.save();groundShift(d.x,d.y);
+    ctx.save();
     t=d.t;
     if(t<0.42){
       ctx.strokeStyle='rgba(58,52,42,'+(0.10+d.a*0.13).toFixed(3)+')';
@@ -907,7 +895,7 @@ function drawDecals(){
     if(d.x<cam.x-40||d.x>cam.x+W+40||d.y<cam.y-40||d.y>cam.y+H+40) continue;
     ctx.globalAlpha=d.a;
     ctx.fillStyle=d.c;
-    ctx.beginPath(); ctx.arc(d.x,groundY(d.x,d.y),d.r,0,TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(d.x,d.y,d.r,0,TAU); ctx.fill();
   }
   ctx.globalAlpha=1;
 }
@@ -945,17 +933,21 @@ function splat(x,y,color,scale){
 
 
 var builds = [];
+// 山石和树木只挡行走。自建防线还在射弹所在的平面上保留遮挡。
+const shotWalls = [];
 
 function rebuildSolids(){
   solids.length=0;
-  addRealmEdges();
+  shotWalls.length=0;
   if(realmId==='surface') solids.push(YUZU_HOME.wall);
   for(var i=0;i<walls.length;i++) solids.push(walls[i]);
   for(var j=0;j<builds.length;j++){
     var b=builds[j], d=BUILDS[b.type];
     if(d && d.block){
       var s2=d.size;
-      solids.push({x:b.x-s2/2, y:b.y-s2/2, w:s2, h:s2});
+      const wall={x:b.x-s2/2,y:b.y-s2/2,w:s2,h:s2};
+      solids.push(wall);
+      shotWalls.push(wall);
     }
   }
   NAV.dirty=true;
@@ -965,7 +957,7 @@ function buildOkAt(type, x, y){
   var d=BUILDS[type];
   if(!d) return false;
   var r=(d.size||40)*0.45;
-  if(hitWall(x,y,r) || steepSite(x,y,r)) return false;
+  if(hitWall(x,y,r)||overCloud(x,y,r)) return false;
   if(realmId==='surface' && hyp(x-YUZU_HOME.kidX,y-YUZU_HOME.kidY)<r+32) return false;
   if(realmPassages.some(function(gate){ return hyp(x-gate.x,y-gate.y)<r+70; })) return false;
   if(hyp(P.x-x, P.y-y) < r+16) return false;
@@ -1105,10 +1097,9 @@ function updateBuilds(dt){
         }
         if(best){
           b.cd=d.cd; b.fire=0.16;
-          var ang=Math.atan2(best.y-b.y, best.x-b.x);
+          var ang=shotAngle(b,best);
           b.ang=ang;
-          bullets.push({x:b.x, y:b.y, vx:Math.cos(ang)*560, vy:Math.sin(ang)*560,
-            r:5, dmg:d.dmg+G.threat*1.4, pierce:1, hit:new Set(), life:1.3, foe:false});
+          fireProjectile(b,ang,560,{r:5, dmg:d.dmg+G.threat*1.4, pierce:1, hit:new Set(), life:1.3, foe:false});
           if(SFX.pick) SFX.pick();
         }
       }

@@ -1,23 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { runInContext } from 'node:vm';
-import { launch } from './launch.js';
-
-function runtime(){
-  const game=launch(),noop=()=>{};
-  Object.assign(game,{Image:class{},performance:{now:()=>0},requestAnimationFrame:noop});
-  Object.assign(game.document,{addEventListener:noop,querySelectorAll:()=>[]});
-  game.cv.getBoundingClientRect=()=>({width:1080,height:720});
-  game.ctx.createImageData=()=>({data:new Uint8Array(4)});
-  game.ctx.createLinearGradient=game.ctx.createRadialGradient;
-  game.ctx.measureText=()=>({width:40});
-  game.SFX=new Proxy(game.SFX,{get:(obj,k)=>obj[k]??noop});
-  for(const name of ['scene','game']){
-    runInContext(readFileSync(new URL('../js/'+name+'.js',import.meta.url),'utf8'),game,{filename:name});
-  }
-  return game;
-}
+import { launchScene as runtime } from './launch.js';
 
 test('五境主循环、图鉴、山图、缩放和投影渲染不改变世界坐标',()=>{
   const g=runtime();
@@ -36,69 +19,151 @@ test('五境主循环、图鉴、山图、缩放和投影渲染不改变世界�
   }
 });
 
-test('鼠标反投影与建筑放置、瞄准共用同一视角',()=>{
+test('地面选点和近战使用地面反投影，射弹在各缩放比例下直指准星',()=>{
   const g=runtime();
   for(const [w,h] of [[375,800],[720,390],[1280,720],[1920,1080]]){
     g.W=w;g.H=h;g.updateCam(1);
     const z=g.sceneZoom();
     for(const [dx,dy] of [[-70,125],[236,0],[10,170],[-1010,-741],[700,802],[0,0]]){
-      const ground=g.terrainZ(g.P.x+dx,g.P.y+dy);
-      const p=g.worldPoint(w/2+dx*z,h/2+(.62*dy+g.cam.z-ground)*z);
+      const p=g.worldPoint(w/2+dx*z,h/2+.62*dy*z);
       assert.ok(Math.abs(p.x-g.P.x-dx)<1e-6 && Math.abs(p.y-g.P.y-dy)<1e-6);
     }
     g.input.mx=w/2+100*z;
-    g.input.my=h/2+(62-18+g.cam.z-g.terrainZ(g.P.x+100,g.P.y+100))*z;
+    g.input.my=h/2+(62-18)*z;
     assert.ok(Math.abs(g.pointerAim()-Math.PI/4)<1e-6);
+    g.input.hasMouse=true;
+    assert.ok(Math.abs(g.playerShotAim()-Math.PI/4)<1e-6);
   }
 });
 
-test('营地高台的石阶会改变实走速度和可建造区域，镜头跟随脚底高度',()=>{
+test('原石阶走位无加减速，空地能放置栅栏',()=>{
   const g=runtime();
   g.createHero('松柏','gale');
   g.enterMountain(0,'落霞');
   const {x,y}=g.START;
-  assert.ok(g.terrainZ(x,y)>g.terrainZ(x,y+192)+80);
-  assert.ok(g.steepSite(x,y+127,25));
-  assert.ok(!g.steepSite(x,y-60,20));
-  function walk(direction){
+  g.realmPassages.length=0;
+  g.walls.length=0;
+  g.rebuildSolids();
+  assert.ok(g.buildOkAt('fence',x,y+120));
+  assert.ok(!g.buildOkAt('fence',x,y+165),'仍须给柚子屋留出空间');
+  for(const direction of ['w','s']){
     Object.assign(g.P,{x,y:y+110,vx:0,vy:0});
     g.input.keys={[direction]:true};
-    g.updatePlayer(.04);
+    g.updatePlayer(.05);
+    assert.equal(Math.abs(g.P.vy),g.G.mods.speed*.8);
+  }
+});
+
+test('五境的矮岭稀疏且固定，阻挡行走和建造，凿开后重载仍能通过',()=>{
+  const g=runtime();
+  g.createHero('松柏','gale');
+  g.enterMountain(0,'落霞');
+  for(const realm of ['surface','cave','sky','ash','tide']){
+    const sv={v:2,ob:3,realm,seed:573};
+    g.initRealms(sv);
+    g.loadRealmTerrain(sv);
+    const ridges=g.walls.filter(w=>w.ridge);
+    assert.ok(ridges.length>0&&ridges.length<15,realm);
+    assert.equal(new Set(ridges.map(w=>w.cx+','+w.cy)).size,ridges.length);
+    assert.ok(!g.genChunk(0,0).walls.some(w=>w.ridge));
+    const w=ridges[0],p=g.obCenter(w);
+    assert.ok(g.hitWall(p.x,p.y,1));
+    assert.ok(!g.buildOkAt('fence',p.x,p.y));
+    g.hurtObstacle(w,999,p.x,p.y,true);
+    assert.ok(!g.hitWall(p.x,p.y,1));
+    g.loadRealmTerrain(g.snapshot());
+    assert.ok(g.genChunk(w.cx,w.cy).walls[w.idx].dead);
+    assert.ok(!g.hitWall(p.x,p.y,1));
+  }
+});
+
+test('飞刃能沿准星直线越过矮岭并命中',()=>{
+  const g=runtime();
+  g.createHero('照影','frost');
+  g.enterMountain(0,'青崖');
+  const {x,y}=g.START;
+  const left=x, right=x+240;
+  g.walls.push({k:'cliff',ridge:true,shape:'r',x:x+96,y:y-60,w:48,h:120});
+  g.rebuildSolids();
+  assert.ok(g.hitWall(x+120,y,4));
+  for(const [from,to] of [[left,right],[right,left]]){
+    g.bullets.length=g.enemies.length=0;
+    Object.assign(g.P,{x:from,y,vx:0,vy:0});
     g.updateCam(1);
-    assert.equal(g.cam.z,g.terrainZ(g.P.x,g.P.y));
-    return Math.abs(g.P.vy);
-  }
-  assert.ok(walk('s')>walk('w')*1.2);
-  assert.ok(!g.buildOkAt('fence',x,y+165));
-});
-
-test('五境山体跨区块无裂缝，远坡投影单调，换种子再返回可重现高度',()=>{
-  const g=launch();
-  for(const id of ['surface','cave','sky','ash','tide']){
-    g.realmId=id;
-    g.SEED=573;
-    const a=[];
-    for(let x=-912;x<912;x+=100){
-      for(let y=-800;y<=800;y+=40){
-        const z=g.terrainZ(x,y);
-        assert.ok(z>=-1e-6&&z<=144+1e-6);
-        assert.ok(g.terrainZ(x,y+1)-z<.41);
-        a.push(z);
-      }
-      for(const y of [-720,0,720]){
-        assert.ok(Math.abs(g.terrainZ(x,y+.0001)-g.terrainZ(x,y-.0001))<.001);
-        if(id==='sky')assert.equal(g.terrainZ(x,y),0);
-      }
+    const target=g.spawnEnemy('dog',to,y+60);
+    target.hp=target.maxHp=500;
+    const z=g.sceneZoom(), dy=target.y-y;
+    Object.assign(g.input,{hasMouse:true,mx:g.W/2+(to-from)*z,my:g.H/2+(.62*dy-18)*z});
+    g.P.aim=g.pointerAim();
+    g.startSwing(1);
+    const b=g.bullets[0];
+    const startY=y;
+    for(let i=0;i<30&&target.hp===500;i++){
+      g.updateBullets(1/60);
+      assert.ok(Math.abs(b.y-startY-(b.x-from)*dy/(to-from))<1e-6);
     }
-    assert.ok(Math.max(...a)-Math.min(...a)>60);
-    g.SEED=991;
-    g.terrainZ(-912,-800);
-    g.SEED=573;
-    assert.equal(g.terrainZ(-912,-800),a[0]);
+    assert.ok(target.hp<500);
+    assert.ok(b.hit.has(target.id));
+  }
+  g.drawBullets();
+});
+
+test('敌方射弹、追踪绝技和弩台按画面位置命中，木栅栏和石垒仍能拦截',()=>{
+  const g=runtime();
+  g.createHero('归云','gale');
+  g.enterMountain(0,'青崖');
+  g.enemies.length=g.walls.length=0;
+  g.G.campGrace=false;
+  g.P.invuln=0;
+  const {x,y,hp}=g.P;
+  g.walls.push({k:'cliff',ridge:true,shape:'r',x:x+96,y:y-60,w:48,h:120});
+  g.rebuildSolids();
+  const e=g.spawnEnemy('spitter',x+240,y);
+  Object.assign(e,{hp:500,maxHp:500,shootCd:0,los:false,losT:2});
+  function fly(){
+    assert.ok(g.bullets.length);
+    for(let i=0;i<100&&g.bullets.length;i++)g.updateBullets(1/60);
+    assert.equal(g.bullets.length,0);
+  }
+  g.updateEnemies(1/60);
+  fly();
+  assert.ok(g.P.hp<hp);
+  g.P.aim=0;
+  g.soulShots(10,1,0,1,'hunt');
+  fly();
+  assert.ok(e.hp<500);
+  const before=e.hp;
+  g.builds.push({type:'ballista',x,y,cd:0,t:0});
+  g.updateBuilds(.01);
+  fly();
+  assert.ok(e.hp<before);
+  for(const type of ['fence','wallstone']){
+    g.builds.push({type,x:x+72,y});
+    g.rebuildSolids();
+    const health=g.P.hp;
+    g.P.invuln=0;
+    g.bossShoot(e,g.shotAngle(e,g.P),300,10);
+    fly();
+    assert.equal(g.P.hp,health);
+    g.builds.pop();
   }
 });
 
-test('高处挥斩仅对低三丈以上的目标生效',()=>{
+test('落雷和火星使用同一平面坐标',()=>{
+  const g=runtime();
+  const p={x:360,y:480};
+  const y=p.y;
+  g.spawnBolt(p,p,.3,280,-20);
+  assert.equal(g.bolts[0].y1,y-280);
+  assert.equal(g.bolts[0].y2,y);
+  g.parts.push(g.makePart(p.x,p.y,0,-100,3,'ember',.6));
+  g.updateParts(.05);
+  assert.equal(g.parts[0].y,y-5);
+  g.drawBolts();
+  g.drawParticles();
+});
+
+test('原坡道上两个位置的近战伤害一致',()=>{
   const g=runtime();
   g.createHero('问峰','gale');
   g.enterMountain(0,'雪桥');
@@ -114,7 +179,7 @@ test('高处挥斩仅对低三丈以上的目标生效',()=>{
     g.updateSwing(.17);
     return before-e.hp;
   }
-  assert.ok(Math.abs(damage(y+60)-g.G.mods.dmg*1.2)<1e-6);
+  assert.ok(Math.abs(damage(y+60)-g.G.mods.dmg)<1e-6);
   assert.ok(Math.abs(damage(y+110)-g.G.mods.dmg)<1e-6);
 });
 
@@ -135,4 +200,60 @@ test('主循环在气流中绘制升空动作，跨境后仍能沿云藤降落',
   assert.equal(g.realmId,'surface');
   assert.equal(g.P.x,gust.x);
   assert.equal(g.P.y,gust.y);
+});
+
+test('十五位首领从相同方向发射时各有独立弹道与图形，普通怪保留原弹道',()=>{
+  const g=runtime(), paths=new Set(), sprites=new Set();
+  g.createHero('霁月','gale');
+  g.enterMountain(0,'琉璃');
+  g.P.invuln=100;
+  for(const id of Object.keys(g.BOSSDEF)){
+    g.bullets.length=g.enemies.length=0;
+    const e=g.spawnBoss(id,g.P.x+200,g.P.y);
+    g.bossShoot(e,0,200,5);
+    const b=g.bullets[0],path=[],drawing=[];
+    assert.equal(b.bossId,id);
+    for(let i=0;i<45;i++){
+      g.updateBullets(1/60);
+      if(i%10===0)path.push(b.x.toFixed(3),b.y.toFixed(3));
+    }
+    for(const key of ['arc','ellipse','lineTo','moveTo'])g.ctx[key]=(...args)=>drawing.push([key,...args]);
+    g.drawBullets();
+    assert.ok(drawing.length>4,id);
+    sprites.add(JSON.stringify(drawing));
+    paths.add(path.join(','));
+  }
+  assert.equal(sprites.size,15);
+  assert.equal(paths.size,15);
+  g.bullets.length=0;
+  g.foeVolley(g.spawnEnemy('crane',0,0),0,1,0,200,'gold');
+  g.updateBullets(.1);
+  assert.equal(g.bullets[0].x,20);
+});
+
+test('大血条选择最近首领，反映血量、狂暴、击杀、远离和跨境',()=>{
+  const g=runtime();
+  g.createHero('云帆','storm');
+  g.enterMountain(0,'清山');
+  const panel=g.$('bossHud');
+  assert.equal(panel.hidden,true);
+  const a=g.spawnBoss('jiao',g.P.x+210,g.P.y);
+  const b=g.spawnBoss('wolfking',g.P.x+130,g.P.y);
+  b.hp=b.maxHp*.4;
+  g.syncHUD();
+  assert.equal(panel.hidden,false);
+  assert.equal(g.$('bossName').textContent,b.name);
+  assert.equal(g.$('bossFill').style.transform,'scaleX(0.4000)');
+  assert.equal(g.$('bossPhase').textContent,'狂暴');
+  b.dead=true;
+  g.syncHUD();
+  assert.equal(g.$('bossName').textContent,a.name);
+  assert.equal(g.$('bossPhase').textContent,'');
+  a.x+=1100;
+  g.syncHUD();
+  assert.equal(panel.hidden,true);
+  a.x-=1100;
+  g.syncHUD();
+  g.enterPassage(g.realmPassages.find(p=>p.target==='cave'));
+  assert.equal(panel.hidden,true);
 });

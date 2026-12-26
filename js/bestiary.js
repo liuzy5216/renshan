@@ -50,7 +50,7 @@ const SOULS={
   frost:soul('雪魄','万年霜核',1,'极寒',10,'扩散霜气，重击并减速敌人，避伤 2.5 秒。',p=>{ soulBlast(p,336,3.6,'slow'); soulGuard(2.5); }),
   cthulhu:soul('克苏鲁之影','沉眠邪眼',1,'旧日凝视',10,'释放九道会追逐目标的虚空之光。',p=>soulShots(p,9,TAU/9,1.6,'hunt',2)),
   asura_king:soul('六臂阿修罗','六臂轮印',1,'业火六斩',9,'向六方放出业火，冲入敌阵重击落点。',p=>{ soulShots(p,6,TAU/6,2,'burn',3); soulLunge(p,184,2.25,'burn'); soulBlast(p,125,2.2); }),
-  jormungandr:soul('尘世巨蟒·耶梦加得','环世蛇蜕',1,'龙息',9,'九道龙息贯穿前方，汲取敌人生命。',p=>soulShots(p,9,0.18,1.75,'drain',2)),
+  jormungandr:soul('尘世巨蟒·耶梦加得','环世蛇蜕',1,'环世毒息',9,'九道毒息贯穿前方，使目标中毒 3 秒。重复命中刷新持续时间。',p=>soulShots(p,9,0.18,1.75,'venom',2)),
   kiln:soul('熔炉君','熔心铸印',1,'焚城',10,'焚烧周身敌人，沿刃向喷出一枚巨火球。',p=>{ soulBlast(p,278,3.4,'burn'); soulShots(p,1,0,4,'burn',5,17); }),
   whale:soul('吞潮鲸','鲸落幽珀',1,'吞海',11,'将大范围敌人卷入寒潮，回复 18% 生命。',p=>{ soulBlast(p,374,3.8,'pull'); soulHeal(P.maxHp*0.18); })
 };
@@ -89,6 +89,11 @@ function recordHunt(e){
     dropTrophy(e,'trace_'+id);
   }
   if(BOSSDEF[id]) dropTrophy(e,'relicWeapon_'+id);
+  // 跟人物图鉴走，旧人物即使已有击杀记录，也能在更新后的第一次击杀获得。
+  if(MYTH_RELICS[id]&&!rec.relicAwarded){
+    dropTrophy(e,'relicMyth_'+id);
+    rec.relicAwarded=true;
+  }
   awardSoul(id);
   metaDirty=true;
 }
@@ -111,7 +116,7 @@ function pickupTrophy(item){
     book.unread=it.bossId||it.source;
   }
   if(it.source) collectTrace(it.source,1);
-  pushText(P.x,P.y-(it.bossId?96:69),0,(fits?'+1 ':'图鉴待领 · ')+it.name,it.bossId?18:15,false);
+  pushText(P.x,P.y-(it.slot==='relic'?123:it.bossId?96:69),0,(fits?'+1 ':'图鉴待领 · ')+it.name,it.bossId?18:15,false);
   metaDirty=true;
 }
 function claimTrophy(item){
@@ -140,36 +145,43 @@ function soulBattleProfile(id){
   if(!id || !SOULS[id]) return null;
   if(SOULS[id].combat) return SOULS[id].combat;
   const boss = !!BOSSDEF[id];
-  const flameSet = new Set(['rakshasa','asura','wick','salamander','flame','sunhart','kiln']);
-  const frostSet = new Set(['deepone','medusa','geode','moth','ray','jelly','frost','whale']);
+  const flameSet = new Set(['rakshasa','asura','wick','salamander','flame','sunhart','kiln','asura_king']);
+  const frostSet = new Set(['deepone','medusa','geode','moth','ray','jelly','frost','whale','stonebell','jiao']);
   const thunderSet = new Set(['stormbird','garuda','kite','crane']);
   const voidSet = new Set(['ink','spitter','splitter','mini','color','tentacle','cthulhu','nine_fox','anubis']);
-  const bleedSet = new Set(['dog','wolf','boar','charger','minotaur','berserker','valkyrie','xingtian','bat','thorn','wolfking','giant','mandrill','bloodbat','asura_king','jormungandr','stonebell','jiao','scarab','cyclops']);
+  const bleedSet = new Set(['dog','wolf','boar','charger','minotaur','berserker','valkyrie','xingtian','bat','thorn','wolfking','giant','mandrill','bloodbat','scarab','cyclops']);
+  if(id==='jormungandr'){
+    return {
+      ult:{kind:'venom_ring',label:'环世毒环',desc:'毒环向外扩散，使沿途敌人中毒'},
+      dash:{kind:'venom_dash',label:'游蛇',desc:'闪身穿敌时施毒，延长无敌时间'},
+      shot:{kind:'pierce_venom',label:'毒牙',desc:'飞刃穿透力 +2，命中时施毒'}
+    };
+  }
   if(flameSet.has(id)){
     return {
       ult:{kind:'burn_nova', label:'业火焚域', desc:'怒斩附带范围灼烧与炎爆震波'},
-      dash:{kind:'ember_trail', label:'炎步余烬', desc:'闪身留下灼烧残影并延长无敌帧'},
-      shot:{kind:'split_fire', label:'分裂炎矢', desc:'飞刃/剑气分裂灼烧并可触发炎爆'}
+      dash:{kind:'ember_trail', label:'炎步余烬', desc:'闪身穿敌时点燃目标，延长无敌时间'},
+      shot:{kind:'split_fire', label:'分裂炎矢', desc:'飞刃分裂为两道火矢，点燃命中的目标'}
     };
   }
   if(frostSet.has(id)){
     return {
       ult:{kind:'frost_prison', label:'极寒冰域', desc:'怒斩冰封减速周围妖物并碎冰重创'},
-      dash:{kind:'frost_escape', label:'冰霜脱身', desc:'闪身无敌延长，落地迸发寒霜震波减速周围'},
+      dash:{kind:'frost_escape', label:'冰霜脱身', desc:'闪身无敌延长，起步迸发寒霜震波减速周围'},
       shot:{kind:'pierce_frost', label:'贯穿霜矢', desc:'飞刃/剑气贯穿提升并附带极寒减速'}
     };
   }
   if(thunderSet.has(id)){
     return {
-      ult:{kind:'thunder_cleave', label:'天雷狂斩', desc:'怒斩期间引落天雷连劈四周'},
-      dash:{kind:'blink_bolt', label:'瞬雷残影', desc:'闪身距离增加，起落处引落天雷'},
+      ult:{kind:'thunder_cleave', label:'天雷狂斩', desc:'怒斩额外引下两道天雷'},
+      dash:{kind:'blink_bolt', label:'瞬雷残影', desc:'闪身距离增加，起步时引下一道天雷'},
       shot:{kind:'chain_shot', label:'雷击飞刃', desc:'飞刃/剑气命中引出连锁雷击'}
     };
   }
   if(voidSet.has(id)){
     return {
-      ult:{kind:'void_pull', label:'虚空吸噬', desc:'怒斩牵引群妖并回复生命'},
-      dash:{kind:'shadow_clone', label:'残影幻身', desc:'闪身留下持续吸引并爆炸的残影'},
+      ult:{kind:'void_pull', label:'虚空吸噬', desc:'怒斩牵引群妖并回复 6% 生命'},
+      dash:{kind:'shadow_clone', label:'残影幻身', desc:'闪身留下牵引敌人的残影震波'},
       shot:{kind:'homing_split', label:'追踪分裂', desc:'飞刃/剑气自动追踪并分裂穿透'}
     };
   }
@@ -195,6 +207,10 @@ function addSoulRage(n){ G.rage=Math.min(100,G.rage+n); }
 function soulGuard(sec){ P.invuln=Math.max(P.invuln,sec); }
 function soulHeal(n){ P.hp=Math.min(P.maxHp,P.hp+n); }
 function applySoulEffect(e,fx){
+  if(fx==='venom'){
+    e.venomT=3;
+    e.venomDps=G.mods.dmg*.48;
+  }
   if(fx==='bleed'){
     e.bleedT=3;
     e.bleedDps=G.mods.dmg*0.30;
@@ -219,12 +235,13 @@ function soulBlast(power,r,mult,fx,x=P.x,y=P.y){
     applySoulEffect(e,fx);
   });
 }
-function soulShots(power,count,spread,mult,fx,pierce=1,r=8){
-  const soulTint=({burn:'#ff8b52',slow:'#8feafa',bleed:'#ffb3a7',hunt:'#fca6c7',drain:'#a1e7ba'})[fx]||'#ffd881';
+function soulShots(power,count,spread,mult,fx,pierce=1,r=8,relicShape=null){
+  const soulTint=({venom:'#b1ed63',burn:'#ff8b52',slow:'#8feafa',bleed:'#ffb3a7',hunt:'#fca6c7',drain:'#a1e7ba'})[fx]||'#ffd881';
+  const aim=playerShotAim(),volley=new Map();
   for(let i=0;i<count;i++){
-    const a=P.aim+(i-(count-1)/2)*spread, speed=fx==='hunt'?320:510;
-    bullets.push({x:P.x,y:P.y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,life:fx==='hunt'?2:1.2,
-      r,dmg:power*mult,foe:false,hit:new Set(),pierce,homing:fx==='hunt'?6:0,soulTint,soulEffect:fx});
+    const a=aim+(i-(count-1)/2)*spread, speed=fx==='hunt'?320:510;
+    fireProjectile(P,a,speed,{life:fx==='hunt'?2:1.2,
+      r,volley,dmg:power*mult,foe:false,hit:new Set(),pierce,homing:fx==='hunt'?6:0,soulTint,soulEffect:fx,relicShape});
   }
 }
 function soulLunge(power,dist,mult,fx,smash){
@@ -250,7 +267,7 @@ function soulThunder(power,count,mult){
   const pool=enemies.filter(e=>!e.dead&&hyp(e.x-P.x,e.y-P.y)<435);
   for(let i=0;i<count&&pool.length;i++){
     const idx=i%pool.length,e=pool[idx];
-    bolts.push({x1:e.x+rand(-75,75),y1:e.y-300,x2:e.x,y2:e.y,max:0.33,life:0.33});
+    spawnBolt(e,e,0.33,300,rand(-75,75));
     hitEnemy(e,power*mult,{quiet:true});
     if(e.dead) pool.splice(idx,1);
   }
@@ -280,14 +297,19 @@ $('stage').insertAdjacentHTML('beforeend',
       '<div id="codexList"></div><article id="codexDetail"></article>'+
     '</div>'+
   '</section>');
-const codexIds=Object.keys(SOULS);
-let codexTab='全部', codexId='dog';
+const codexIds=Object.keys(SOULS).filter(id=>!BOSSDEF[id]).concat(HUNTS.flatMap(step=>step.ids));
+let codexTab='全部', codexId='dog', huntPage=0;
+function pendingItems(id){
+  const pending=codex().pending;
+  return ['relicMyth_'+id,'relicWeapon_'+id,'trace_'+id].filter(key=>pending[key]);
+}
 const codexFilters={
+  '主线':()=>false,
   '全部':()=>true,
   '妖物':id=>!BOSSDEF[id],
   '首领':id=>!!BOSSDEF[id],
   '已解锁':id=>!!codex().hunts[id]?.earned,
-  '待领':id=>!!(codex().pending['trace_'+id]||codex().pending['relicWeapon_'+id])
+  '待领':id=>pendingItems(id).length>0
 };
 
 function syncSoulButton(){
@@ -304,14 +326,15 @@ function syncSoulButton(){
   if(typeof el!=='undefined' && el.rageBar && el.rageBar.title!==caption) el.rageBar.title=caption;
   setText(ultNode,equipped.skill);
 }
-function openBestiary(){
+function openBestiary(tab){
   if(G.state!=='playing'||buildMode) return;
   input.attack=input.mouseDown=false;
   stickL.active=stickR.active=false;
   stickL.id=stickR.id=null;
   input.keys={}; G.state='bestiary';
   const book=codex();
-  codexTab='全部';
+  codexTab=tab==='主线'?'主线':'全部';
+  huntPage=huntStage()<0?HUNTS.length-1:huntStage();
   codexId=book.unread||book.equipped||codexIds.find(id=>book.hunts[id]?.kills)||'dog';
   $('bestiary').hidden=false;
   renderBestiary(true);
@@ -323,10 +346,11 @@ function closeBestiary(){
   G.state='playing'; input.keys={};
 }
 function codexLocations(id){
+  if(ENCOUNTERS[id])return routeText(id);
   const places={};
   for(const key in BIOMES){
     const biome=BIOMES[key], realm=biome.realm||'surface';
-    if(BOSSDEF[id]?BIOME_BOSS[key]!==id:!biome.foes.includes(id)) continue;
+    if(!biome.foes.includes(id)) continue;
     (places[realm]||(places[realm]=[])).push(biome.name);
   }
   // 优先列当前维度；每境示出两处有代表性的栖息地。
@@ -362,9 +386,13 @@ function renderBestiary(reveal){
   const num=codexIds.filter(codexFilters['已解锁']).length;
   if(!ids.includes(codexId)) codexId=ids[0];
   if(book.unread===codexId) delete book.unread;
-  setText($('codexCount'),'已解锁绝技 '+num+' / '+codexIds.length);
+  const quest=codexTab==='主线';
+  setText($('codexTitle'),quest?'五境行记':'怪物图鉴');
+  $('bestiary').classList.toggle('quests',quest);
+  setText($('codexCount'),quest?'本山进度 '+(huntStage()<0?HUNTS.length:huntStage())+' / '+HUNTS.length:'已解锁绝技 '+num+' / '+codexIds.length);
   $('codexFilter').innerHTML=Object.keys(codexFilters).map(key=>
     '<button type="button" data-filter="'+key+'" aria-pressed="'+(codexTab===key)+'">'+key+'</button>').join('');
+  if(quest){renderHunts(reveal);return}
   const list=$('codexList'), detail=$('codexDetail');
   list.innerHTML=ids.map(id=>{
     const rec=book.hunts[id]||{}, def=SOULS[id];
@@ -387,7 +415,7 @@ function renderBestiary(reveal){
   }
   const id=codexId, boss=BOSSDEF[id], def=SOULS[id], rec=book.hunts[id]||{};
   const category=boss?cnNum(boss.tier)+'阶首领':'妖物';
-  const hint=boss?'在巢穴或祭坛遭遇':ETYPES[id].tier?'击败 '+ETYPES[id].tier+' 个首领后出没':'夜间活跃';
+  const hint=boss?'射弹「'+BOSS_SHOTS[id].name+'」':ETYPES[id].tier?'击败 '+ETYPES[id].tier+' 个首领后出没':'夜间活跃';
   const equipped=book.equipped===id;
   const trace='trace_'+id, weapon=ITEMS['relicWeapon_'+id];
   const craftMap={
@@ -397,7 +425,8 @@ function renderBestiary(reveal){
     frost:'玄霜宝甲（锻器台）', geode:'玄霜宝甲（锻器台）'
   };
   const cp=soulBattleProfile(id);
-  const claims=['relicWeapon_'+id,trace].filter(key=>book.pending[key]).map(key=>{
+  const mythRelic=MYTH_RELICS[id];
+  const claims=pendingItems(id).map(key=>{
     const full=bagCount(key)===0 && META.bag.length>=bagCap();
     return '<div class="codex-task"><span>'+ITEMS[key].name+' ×'+book.pending[key].n+'</span>'+
       '<strong>'+(full?'行囊已满':'<button type="button" data-claim="'+key+'">领取到行囊 ›</button>')+'</strong></div>';
@@ -406,11 +435,17 @@ function renderBestiary(reveal){
     '<div class="codex-profile"><canvas width="320" height="320" aria-hidden="true"></canvas><div>'+
       '<small>'+category+'　·　'+hint+'</small><h3>'+def.name+'</h3>'+
       '<p>'+codexLocations(id)+'</p></div></div>'+
+    (boss?'<p>'+ENCOUNTERS[id].tip+'</p><button class="hunt-back" type="button" data-route="'+id+'">'+(huntLock(id)||'已解封')+' · 查看召唤方式 ›</button>':'')+
+    (boss?bossMoveGuide(id):'')+
     (claims?'<div class="codex-label">待领掉落</div>'+claims:'')+
     '<div class="codex-label">狩猎任务<span>共斩 '+(rec.kills||0)+'　·　累计收集 '+(rec.loot||0)+'</span></div>'+
     codexTask('击杀'+def.name,rec.kills||0,def.goal)+codexTask('收集专属掉落「'+def.loot+'」',rec.loot||0,1)+
     '<p>'+ITEMS[trace].desc+(craftMap[id]?' 可在工作台/锻器台秘炼高阶装备「'+craftMap[id]+'」。':'')+'</p>'+
-    (weapon?'<p>必掉兵器「'+weapon.name+'」 · '+weapon.effect+'</p>':'')+
+    (weapon?'<div class="codex-label">首领掉落<span>兵器与妖材每战必掉</span></div>'+
+      '<p><b>「'+weapon.name+'」</b> '+weapon.effect+'</p>'+
+      '<p>'+costText(BOSS_MATERIALS[id])+'</p>':'')+
+    (mythRelic?'<div class="myth-loot"><strong>「'+mythRelic.name+'」</strong> '+(rec.relicAwarded?'已掉落':'本人物下次击败必得')+
+      '<p>'+mythRelic.desc+'</p><p>可在锻器台重铸 · '+costText(RECIPES.find(r=>r.out==='relicMyth_'+id).cost)+'</p></div>':'')+
     '<div class="codex-label">专属怒斩绝技<span>怒气满 100 时替换基础怒斩</span></div>'+
     '<h4>'+def.skill+'</h4><p>'+def.desc+'</p>'+
     (cp?
@@ -427,12 +462,16 @@ function renderBestiary(reveal){
   syncSoulButton();
 }
 
+$('huntTracker').addEventListener('click',()=>openBestiary('主线'));
 $('btnCodex').addEventListener('click',openBestiary);
 $('codexExit').addEventListener('click',closeBestiary);
 $('bestiary').addEventListener('click',ev=>{
   if(ev.target===$('bestiary')){ closeBestiary(); return; }
   const btn=ev.target.closest('button');
   if(!btn) return;
+  if(btn.dataset.chapter!=null){huntPage=Number(btn.dataset.chapter);renderHunts(false);return}
+  if(btn.dataset.hunt){codexId=btn.dataset.hunt;codexTab='首领';renderBestiary(true);return}
+  if(btn.dataset.route){huntPage=HUNTS.findIndex(s=>s.ids.includes(btn.dataset.route));codexTab='主线';renderBestiary(true);return}
   if(btn.dataset.filter){ codexTab=btn.dataset.filter; renderBestiary(true); }
   if(btn.dataset.beast){ codexId=btn.dataset.beast; renderBestiary(false); }
   if(btn.dataset.claim && claimTrophy(btn.dataset.claim)){
@@ -449,7 +488,7 @@ window.addEventListener('keydown',ev=>{
   const key=ev.key.toLowerCase();
   if(G.state==='bestiary'){
     ev.stopImmediatePropagation();
-    if(key==='escape'||key==='b'){
+    if(key==='escape'||key==='b'||key==='j'){
       ev.preventDefault();
       if(!ev.repeat) closeBestiary();
     }
@@ -465,5 +504,6 @@ window.addEventListener('keydown',ev=>{
   }
   if(G.state==='playing' && !ev.repeat && !buildMode){
     if(key==='b') openBestiary();
+    if(key==='j') openBestiary('主线');
   }
 });

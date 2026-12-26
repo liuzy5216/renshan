@@ -4,12 +4,12 @@ var surfaceWind=null, passageMotion=null;
 var REALMS={
   surface:{name:'刃山',ground:'#a0b0ad',glow:'#ffdb97',biomes:BIOME_KEYS,hint:'在山图寻找地裂、深泉与火山裂隙，风起时可登岛'},
   cave:{name:'洞天',ground:'#687383',glow:'#acffeb',biomes:[],salt:0x1c956a3b,hint:'循磷光探矿，岩壁间有幽径'},
-  sky:{name:'空岛',ground:'#bcc8c2',glow:'#fff0bb',biomes:[],salt:0x4bb321e9,hint:'沿栈桥渡岛，顺垂云藤回到地面'},
+  sky:{name:'空岛',ground:'#bcc8c2',glow:'#fff0bb',biomes:[],salt:0x4bb321e9,hint:'朝云海移动即可御风飞越，顺垂云藤回到地面'},
   ash:{name:'焚界',ground:'#9e7865',glow:'#ffb267',biomes:[],salt:0x290d17cb,hint:'熔池灼身，绕开亮红的地火'},
   tide:{name:'溟渊',ground:'#669398',glow:'#97fcff',biomes:[],salt:0x67e2e17f,hint:'驻足月泉，水光可疗伤'}
 };
 
-// 每一行分别是群系名、地色、地表细节、矿物、障碍、出没的怪物、巢主、祭品。
+// 每一行分别是群系名、地色、地表细节、矿物、障碍、出没的怪物、祭坛首领、特色材料。
 function defineLand(id,rows){
   rows.forEach(function(row,i){
     var key=id+i, rgb=parseInt(row[1],16);
@@ -18,34 +18,33 @@ function defineLand(id,rows){
       nodes:row[3].split(' '),foes:row[5].split(' ')};
     BIOME_OBST[key]={kinds:row[4].split(' '), n:[4,9]};
     BIOME_BOSS[key]=row[6];
-    ALTAR_MAT[key]=row[7];
     BIOME_INTRO[key]='可采'+ITEMS[row[7]].name;
   });
 }
 defineLand('cave',[
   ['琉璃窟','60bebd','shoal','yu yu han tie shi yin','shards pillar reef boulder','geode bat moth splitter color','stonebell','yu'],
-  ['悬钟洞','836ba4','shoal','han shi yu tie gu','pillar pillar cliff boulder','bat bat geode spitter cyclops','bloodbat','han'],
+  ['悬钟洞','836ba4','shoal','han shi yu tie gu','pillar pillar cliff boulder','bat bat geode spitter cyclops','stonebell','han'],
   ['磷苔谷','558774','marsh','cao cao teng shui mu yu','mound bush mudrock log','thorn moth geode bat scarab','stonebell','teng'],
-  ['龙骨冢','9c816c','waste','gu gu bei shi han','bones bones deadtree basalt','bat bat minotaur anubis charger','bloodbat','gu'],
-  ['矿脉','c19462','shoal','jin jin yin tong tie shi','boulder basalt cliff pillar','geode scarab charger cyclops','giant','jin'],
+  ['龙骨冢','9c816c','waste','gu gu bei shi han','bones bones deadtree basalt','bat bat minotaur anubis charger','stonebell','gu'],
+  ['矿脉','c19462','shoal','jin jin yin tong tie shi','boulder basalt cliff pillar','geode scarab charger cyclops','stonebell','jin'],
   ['石笋林','465364','waste','shi tie han yu tong','pillar pillar basalt stump','geode bat splitter xingtian','stonebell','tie'],
-  ['冥河','234758','marsh','shui shui bei teng shi','sunk reed reef mudrock','bat jelly deepone tentacle','jiao','shui'],
-  ['地心','a14d58','ember','jin bei tie han shi','vent obsid basalt bones','bat geode salamander asura','flame','tie']
+  ['冥河','234758','marsh','shui shui bei teng shi','sunk reed reef mudrock','bat jelly deepone tentacle','stonebell','shui'],
+  ['地心','a14d58','ember','jin bei tie han shi','vent obsid basalt bones','bat geode salamander asura','stonebell','tie']
 ]);
 defineLand('sky',[
-  ['云崖','93bbd8','snow','han yu shui cao shi','snowpine drift boulder pillar','crane kite moth garuda','stormbird','yu'],
+  ['云崖','93bbd8','snow','han yu shui cao shi','snowpine drift boulder pillar','crane kite moth garuda','sunhart','yu'],
   ['风铃林','6d9474','bamboo','teng cao mu song mu','bamboo grove lantern pine','crane thorn nine_fox garuda','sunhart','teng'],
-  ['浮石渡','939095','shoal','yu tie shi tong yin','shards cliff pillar lantern','kite geode cyclops charger','giant','yu'],
-  ['雷台','806dba','shoal','han tie bei yin jin','pillar pillar lantern basalt','kite kite valkyrie garuda','stormbird','han'],
-  ['飞瀑','5aacb3','marsh','shui shui teng yu shi','reed sunk cliff iceblk','crane kite ray spitter','jormungandr','shui'],
+  ['浮石渡','939095','shoal','yu tie shi tong yin','shards cliff pillar lantern','kite geode cyclops charger','sunhart','yu'],
+  ['雷台','806dba','shoal','han tie bei yin jin','pillar pillar lantern basalt','kite kite valkyrie garuda','sunhart','han'],
+  ['飞瀑','5aacb3','marsh','shui shui teng yu shi','reed sunk cliff iceblk','crane kite ray spitter','sunhart','shui'],
   ['流霞','d68582','bamboo','jin yu cao mu song','bush lantern drift bamboo','crane moth nine_fox valkyrie','sunhart','jin'],
-  ['孤松','59948a','pine','song song mu shi han','pine snowpine log stump','kite wolf crane berserker','frost','song'],
-  ['羽原','d4c582','plain','cao yu gu tong tie','bush bush mound drift','crane crane kite moth garuda','stormbird','gu']
+  ['孤松','59948a','pine','song song mu shi han','pine snowpine log stump','kite wolf crane berserker','sunhart','song'],
+  ['羽原','d4c582','plain','cao yu gu tong tie','bush bush mound drift','crane crane kite moth garuda','sunhart','gu']
 ]);
 defineLand('ash',[
   ['灰原','85766e','waste','gu bei tie mu shi','deadtree bones stump basalt','wick salamander boar charger','kiln','tie'],
-  ['火山口','c23a1d','ember','jin jin tie han shi','vent vent obsid basalt','salamander wick asura splitter','flame','jin'],
-  ['余烬林','80573d','pine','mu song cao gu tie','deadtree log stump vent','thorn wick salamander rakshasa','mandrill','song'],
+  ['火山口','c23a1d','ember','jin jin tie han shi','vent vent obsid basalt','salamander wick asura splitter','kiln','jin'],
+  ['余烬林','80573d','pine','mu song cao gu tie','deadtree log stump vent','thorn wick salamander rakshasa','kiln','song'],
   ['赤砂','dc9c52','plain','tong yin tie gu yu','mound boulder shards deadtree','salamander scarab minotaur anubis','asura_king','tong'],
   ['残城','7e5049','shoal','bei bei shi yin tie','pillar cliff lantern bones','wick charger xingtian cyclops','kiln','yin'],
   ['屠场','94372c','waste','gu gu bei shi tie','bones bones stump basalt','wick asura berserker rakshasa','asura_king','gu'],
@@ -54,11 +53,11 @@ defineLand('ash',[
 ]);
 defineLand('tide',[
   ['潮滩','66c6c0','marsh','shui shi cao teng yu','reed sunk reef shards','ray jelly deepone spitter','whale','shui'],
-  ['珊瑚海','d58392','bamboo','yu teng yin shui cao','bush grove reed pillar','jelly moth ray medusa','jiao','yu'],
+  ['珊瑚海','d58392','bamboo','yu teng yin shui cao','bush grove reed pillar','jelly moth ray medusa','whale','yu'],
   ['盐泽','a6c2c0','snow','yin shi han tie shui','drift mudrock iceblk reef','ray jelly charger scarab','whale','yin'],
   ['鲸落','555973','waste','gu gu bei yu yin','bones bones sunk shards','ray jelly tentacle deepone','cthulhu','gu'],
-  ['冰渊','5b89cc','snow','han han shui shi yu','iceblk drift pillar snowpine','jelly ray valkyrie berserker','frost','han'],
-  ['浸没林','356d5b','pine','mu teng song shui cao','sunk reed log stump','thorn jelly deepone medusa','jiao','teng'],
+  ['冰渊','5b89cc','snow','han han shui shi yu','iceblk drift pillar snowpine','jelly ray valkyrie berserker','whale','han'],
+  ['浸没林','356d5b','pine','mu teng song shui cao','sunk reed log stump','thorn jelly deepone medusa','whale','teng'],
   ['海眼','162e4d','marsh','bei han shui yu shi','reef pillar mudrock obsid','ray jelly color tentacle','cthulhu','shui'],
   ['月湾','92bbe1','shoal','yu jin yin shui cao','lantern reed shards iceblk','jelly ray moth nine_fox','whale','jin']
 ]);
@@ -72,7 +71,7 @@ function initRealms(sv){
   NPCS=realmId==='surface'?realmNpcs:[];
 }
 
-// 东西两侧近山留给本境的巢主，向北深入空岛可遇巨蟒。其余地形仍按种子生成。
+// 两侧近山留给本境祭坛。其余地形仍按种子生成。
 function realmDenIndex(cx,cy){
   if(realmId==='surface') return -1;
   if(cy===0 && cx===1) return 0;
@@ -191,7 +190,6 @@ function syncSurfaceWind(){
     var a=offset+n*2.4, r=rand(210,330+n*3);
     var x=Math.round(P.x+Math.cos(a)*r), y=Math.round(P.y+Math.sin(a)*r);
     if(!windClear(x,y)||(gust&&hyp(x-gust.x,y-gust.y)<170)) continue;
-    if(n<40&&steepSite(x,y,32)) continue;
     var end=G.elapsed+rand(18,32);
     surfaceWind={x:x,y:y,kind:'sky',target:'sky',name:PASSAGES.sky.name,action:PASSAGES.sky.action,end:end,next:end+rand(3,7)};
     realmPassages.push(surfaceWind);
@@ -306,13 +304,16 @@ var EDGE_HALF=58, EDGE_ARM=276, EDGE_POINTS=[
   return point.map(function(n){ return Math.sign(n)*(Math.abs(n)===1?EDGE_HALF:EDGE_ARM); });
 });
 function hasRealmEdges(){ return realmId==='sky' || realmId==='cave'; }
-function addRealmEdges(){
-  if(realmId!=='sky' || actCX===1e9) return;
-  for(var i=-2;i<=3;i++) for(var j=-2;j<=3;j++){
-    var x=(actCX+i)*CHUNK,y=(actCY+j)*CHUNK;
-    solids.push({x:x-EDGE_HALF,y:y-EDGE_ARM,w:2*EDGE_HALF,h:2*EDGE_ARM});
-    solids.push({x:x-EDGE_ARM,y:y-EDGE_HALF,w:2*EDGE_ARM,h:2*EDGE_HALF});
-  }
+// 云隙与栈桥直接按绘制轮廓判断，不参与走位、寻路和弹道碰撞。
+function overCloud(x,y,r=0){
+  if(realmId!=='sky')return false;
+  const dx=Math.abs(x-Math.round(x/CHUNK)*CHUNK),dy=Math.abs(y-Math.round(y/CHUNK)*CHUNK);
+  return Math.min(dx,dy)<EDGE_HALF+r && Math.max(dx,dy)<EDGE_ARM+r;
+}
+function cloudLift(x,y){
+  if(!overCloud(x,y))return 0;
+  const dx=Math.abs(x-Math.round(x/CHUNK)*CHUNK),dy=Math.abs(y-Math.round(y/CHUNK)*CHUNK);
+  return Math.min(1,(EDGE_HALF-Math.min(dx,dy))/26,(EDGE_ARM-Math.max(dx,dy))/26)*(12+2*Math.sin(G.t*5));
 }
 function realmPoly(points,color){
   ctx.fillStyle=color;
@@ -410,7 +411,6 @@ function drawRealmGround(c0,c1,r0,r1){
     if(!p || p.x<cam.x-140 || p.x>cam.x+W+140 || p.y<cam.y-140 || p.y>cam.y+H+140) continue;
     var hot=realmId==='ash';
     ctx.save();
-    groundShift(p.x,p.y);
     realmAura(p.x,p.y,128,hot?'#ff692ba4':'#67efe38d');
     ctx.fillStyle=hot?'#702e1c':'#29546a';
     ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,TAU);ctx.fill();
@@ -481,12 +481,10 @@ function drawRealmPassages(){
     var tint=back?'#fdcf80':PASSAGES[id].color;
     var moving=passageMotion?.gate===gate;
     ctx.save();
-    groundShift(x,y);
     ctx.translate(x,y);
     passageFloor(gate,back,tint);
     ctx.restore();
     ctx.save();
-    groundShift(x,y);
     uprightAt(x,y,0);
     var top=38;
     if(id==='sky'&&!back){
