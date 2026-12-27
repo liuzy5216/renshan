@@ -130,7 +130,7 @@ function enterPassage(gate){
   P.swing=P.dashHits=null;
   P.invuln=Math.max(P.invuln,1.5);
   input.attack=input.mouseDown=false;
-  clearArts();G.companion=null;G.bombs=[];G.shells=[];P.formMotion=null;P.focus=null;
+  clearArts();P.stepLeft=0;G.companion=null;G.bombs=[];G.shells=[];P.formMotion=null;P.focus=null;
   seedWanderers();
   updateCam(1);
   updateBenchTip();

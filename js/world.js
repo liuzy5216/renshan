@@ -328,7 +328,7 @@ function updateLandmarks(dt){
   updateRareHunt();
   var i, a;
   for(const L of lairs){
-    if(L.state!=='sleep'||G.state!=='playing'||hyp(P.x-L.x,P.y-L.y)>=210)continue;
+    if(L.state!=='sleep'||G.state!=='playing'||hyp(P.x-L.x,P.y-L.y)>=210||!clearSight(L.x,L.y,P.x,P.y))continue;
     const e=spawnEnemy(L.guard,L.x,L.y);
     e.lair=L; L.state='awake';
     e.hp=e.maxHp=Math.round(e.maxHp*2);
@@ -716,15 +716,21 @@ function navRebuild(){
   if(!NAV.block || NAV.block.length!==n){
     NAV.block=new Uint8Array(n); NAV.dist=new Uint16Array(n); NAV.q=new Int32Array(n);
   } else NAV.block.fill(0);
+  fillNavBlocks(NAV.block,NAV_PAD);
+  NAV.searches=new Map();
+  NAV.clearances=new Map([[NAV_PAD,NAV.block]]);
+  NAV.dirty=false; NAV.pc=-2;
+}
+function fillNavBlocks(block,pad){
+  const cs=NAV.cs;
   for(var i=0;i<solids.length;i++){
     var w=solids[i], bb=obBox(w);
-    var c0=Math.max(0, Math.floor((bb.x-NAV_PAD-NAV.ox)/cs)), c1=Math.min(NAV.cols-1, Math.floor((bb.x+bb.w+NAV_PAD-NAV.ox)/cs));
-    var r0=Math.max(0, Math.floor((bb.y-NAV_PAD-NAV.oy)/cs)), r1=Math.min(NAV.rows-1, Math.floor((bb.y+bb.h+NAV_PAD-NAV.oy)/cs));
+    var c0=Math.max(0, Math.floor((bb.x-pad-NAV.ox)/cs)), c1=Math.min(NAV.cols-1, Math.floor((bb.x+bb.w+pad-NAV.ox)/cs));
+    var r0=Math.max(0, Math.floor((bb.y-pad-NAV.oy)/cs)), r1=Math.min(NAV.rows-1, Math.floor((bb.y+bb.h+pad-NAV.oy)/cs));
     for(var ry=r0;ry<=r1;ry++) for(var cx=c0;cx<=c1;cx++){
-      if(obHit(w, NAV.ox+(cx+0.5)*cs, NAV.oy+(ry+0.5)*cs, NAV_PAD)) NAV.block[ry*NAV.cols+cx]=1;
+      if(obHit(w, NAV.ox+(cx+0.5)*cs, NAV.oy+(ry+0.5)*cs, pad)) block[ry*NAV.cols+cx]=1;
     }
   }
-  NAV.dirty=false; NAV.pc=-2;
 }
 function navCell(x,y){
   var c=Math.floor((x-NAV.ox)/NAV.cs), r=Math.floor((y-NAV.oy)/NAV.cs);
@@ -738,7 +744,10 @@ function navUpdate(dt){
   var pc=navCell(P.x,P.y);
   if(pc===NAV.pc && NAV.t>0) return;
   NAV.pc=pc; NAV.t=0.5;
-  var dist=NAV.dist, block=NAV.block, q=NAV.q, cols=NAV.cols, rows=NAV.rows;
+  navFlood(pc,NAV.dist,NAV.block);
+}
+function navFlood(pc,dist,block){
+  var q=NAV.q, cols=NAV.cols, rows=NAV.rows;
   dist.fill(NAV_INF);
   if(pc<0) return;
   var h=0, tl=0;
@@ -762,10 +771,10 @@ function navLOS(x0,y0,x1,y1){
   return true;
 }
 // 下一步往哪走：返回单位向量；'out' = 不在格网里；null = 无路可走
-function navStep(x,y){
+function navStep(x,y,dist=NAV.dist,block=NAV.block){
   var c=navCell(x,y);
   if(c<0 || !NAV.dist) return 'out';
-  var cols=NAV.cols, rows=NAV.rows, dist=NAV.dist, block=NAV.block;
+  var cols=NAV.cols, rows=NAV.rows;
   var cc=c%cols, cr=(c/cols)|0, best=-1, bd=dist[c];
   for(var oy=-1;oy<=1;oy++) for(var ox=-1;ox<=1;ox++){
     if(!ox && !oy) continue;

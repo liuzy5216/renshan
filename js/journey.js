@@ -234,7 +234,7 @@ function tickForm(dt,id,want){
   const native=(boss||ETYPES[id]).dmg*(boss?1+.075*bossPressure():1.36*(1+Math.min(12,G.threat)*.04)*(1+.07*bossPressure()));
   const damage=Math.max(power*a.cd*2.45,native*1.2/(a.count>1&&a.count*a.spread<TAU-.01?.69:1));
   const motion=P.formMotion={id,angle,age:0,duration:Math.min(a.cd,.28),travel:a.travel,damage,hits:new Set()};
-  P.swings++;P.swingCd=a.cd*clamp(G.mods.swingCd/.44,.6,1.3);
+  emitNoise(435);P.swings++;P.swingCd=a.cd*clamp(G.mods.swingCd/.44,.6,1.3);
   if(a.reach){
     hitFormArc(motion,a);
     if(a.travel)soulGuard(.14);
@@ -275,7 +275,7 @@ function updateShells(dt){
   for(let i=list.length-1;i>=0;i--){
     const s=list[i];
     if((s.life-=dt)>0)continue;
-    list.splice(i,1);soulBlast(s.damage,86,1,'push',s.x,s.y);G.shake=6;SFX.wave();
+    list.splice(i,1);emitNoise(620,s);soulBlast(s.damage,86,1,'push',s.x,s.y);G.shake=6;SFX.wave();
   }
 }
 function drawFormEffects(){

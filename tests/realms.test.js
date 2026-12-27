@@ -11,7 +11,7 @@ function mountain(seed=7261) {
     window:{matchMedia:()=>({matches:false})},
     input:{}, SFX:{wave:noop}
   });
-  for(const name of ['config','hunts','terrain','items','world','flight','ruins','trade','entities','ui','realms','frontier','armory','arts','vision','conditions','journey','illustrations','yuzu']){
+  for(const name of ['config','hunts','terrain','items','world','flight','ruins','trade','entities','ui','realms','frontier','armory','arts','vision','perception','conditions','journey','illustrations','yuzu']){
     const file=new URL('../js/'+name+'.js', import.meta.url);
     runInContext(readFileSync(file,'utf8'),game,{filename:file.pathname});
   }

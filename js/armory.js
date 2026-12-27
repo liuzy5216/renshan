@@ -135,7 +135,7 @@ function toolRate(kind){
   return .12;
 }
 function resetArmory(){
-  clearArts();G.visionUntil=0;G.shells=[];P.formMotion=null;
+  clearArts();P.stepLeft=0;G.visionUntil=0;G.shells=[];P.formMotion=null;
   P.mp=G.mods.maxMp;P.focus=null;P.recovery=0;G.companion=null;G.bombs=[];
   $('armWheel').hidden=true;
 }
@@ -185,6 +185,7 @@ function shootHand(){
         chainShot:id==='thunderbook',soulEffect:id==='glacier'?'slow':null},16);
     }
   }
+  emitNoise(t==='bow'?315:425);
   P.mp-=def.mana||0;P.recovery=.8;P.swingCd=m.swingCd;P.swings++;SFX.swing();
 }
 function tickHand(dt,want){
@@ -211,6 +212,7 @@ function tickBombs(dt){
   for(const b of G.bombs||[]){
     if((b.life-=dt)>.35&&!hitWall(b.x+b.vx*dt,b.y+b.vy*dt,6)){b.x+=b.vx*dt;b.y+=b.vy*dt}
     if(b.life>0)continue;
+    emitNoise(780,b);
     for(const e of enemies)if(!e.dead&&hyp(e.x-b.x,e.y-b.y)<119+e.r)hitEnemy(e,82,{quiet:true});
     for(const w of walls.slice())if(!w.solidSeal&&obHit(w,b.x,b.y,116))hurtObstacle(w,190,b.x,b.y,false);
     rings.push({x:b.x,y:b.y,r:25,maxR:120,max:.35,life:.35,dmg:0,hit:new Set()});

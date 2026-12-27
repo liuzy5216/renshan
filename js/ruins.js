@@ -227,11 +227,12 @@ function enterAnnex(seal,resume){
   banner('三才地宫','在三条回廊深处按 E 启动机关 · 南门返回');
 }
 function changeHallPosition(x,y){
-  clearArts();
+  clearArts();P.stepLeft=0;
   P.x=x;P.y=y;P.vx=P.vy=P.dashT=P.ultT=P.echoPending=0;
   P.swing=P.dashHits=P.focus=G.companion=G.skyStrike=null;
   P.invuln=1.2;G.bombs=[];G.shells=[];P.formMotion=null;input.mouseDown=input.attack=false;
   if(G.annex){
+    exploreMaze();
     rebuildSolids();navUpdate(0);setText($('biomeTag'),G.annex.name);
   }else syncWorld(true);
   updateCam(1);saveNow();
@@ -255,6 +256,7 @@ function activateAnnex(t){
   if(G.state!=='playing'||!t||annexTarget()?.o!==t.o)return;
   const room=G.annex;
   if(t.kind!=='annex')return;
+  exploreMaze();
   if(t.o.latch)return useLatch(room,t.o);
   if(t.o.pad){
     const dest=room.pads.find(p=>p!==t.o);
@@ -293,9 +295,6 @@ function activateAnnex(t){
 }
 function drawAnnex(){
   const room=G.annex,k=HALL_ORIGIN;
-  if(room.maze)for(const c of chests){
-    if(!c.discovered&&hyp(c.x-P.x,c.y-P.y)<480&&canSee(c.x,c.y))c.discovered=true;
-  }
   ctx.fillStyle='#080f1b';ctx.fillRect(cam.x,cam.y,W,H);
   const theme=ruinTheme(room.seal.biome);
   ctx.fillStyle=theme[0];ctx.fillRect(k-room.rx,k-room.ry,room.rx*2,room.ry*2);
@@ -325,23 +324,57 @@ function drawAnnex(){
     ctx.fillStyle=c;ctx.textAlign='center';ctx.font='bold 20px serif';ctx.fillText(p.ch,0,6);ctx.restore();
   }
 }
+// 脚下的格子才会落笔。传送只记录两端，不补画中间穿过的格子。
+function mazeCell(room,x,y){
+  const col=Math.floor((x-HALL_ORIGIN+room.rx)/room.pitch);
+  const row=Math.floor((y-HALL_ORIGIN+room.ry)/room.pitch);
+  return col<0||row<0||col>=room.N||row>=room.N?-1:row*room.N+col;
+}
+function exploreMaze(){
+  const room=G.annex;
+  if(!room?.maze)return;
+  const i=mazeCell(room,P.x,P.y);
+  if(i>=0)room.explored.add(i);
+}
+function onMazeMap(room,p){
+  if(!room.maze)return true;
+  if(p.latch){
+    // 门闩位于两格之间，从任一侧走到门前即可记下。
+    return [-1,1].some(s=>room.explored.has(mazeCell(room,p.x+s*p.nx,p.y+s*p.ny)));
+  }
+  return room.explored.has(mazeCell(room,p.x,p.y));
+}
 function annexMap(big){
   const room=G.annex,k=HALL_ORIGIN,s=big?Math.min(W-30,H-130,680):Math.min(W*.23,156);
   const size=2*Math.max(room.rx,room.ry)+130,scale=s/size;
   ctx.save();ctx.translate(big?W/2:W-15-s/2,big?H/2:118+s/2);ctx.scale(scale,scale);
-  ctx.fillStyle='#10212af2';ctx.fillRect(-size/2,-size/2,size,size);
-  ctx.fillStyle='#ac9b77';for(const w of walls)ctx.fillRect(w.x-k,w.y-k,w.w,w.h);
-  const r=(big?5:2.6)/scale;
-  for(const p of [...room.buttons,room.exit])inkOval(p.x-k,p.y-k,r,r,room.locked||p.portal?'#ff6350':p.exit?'#78caff':bossDone[p.id]?'#6ae7bb':'#ffb64b');
+  ctx.fillStyle=room.maze?'#000':'#10212af2';ctx.fillRect(-size/2,-size/2,size,size);
+  ctx.save();
   if(room.maze){
-    for(const door of room.latches)inkOval(door.x-k,door.y-k,r*.63,r*.63,'#e3895b');
+    ctx.beginPath();
+    for(const i of room.explored){
+      const x=(i%room.N)*room.pitch-room.rx,y=Math.floor(i/room.N)*room.pitch-room.ry;
+      ctx.rect(x,y,room.pitch,room.pitch);
+    }
+    ctx.clip();
+    ctx.fillStyle='#365260';ctx.fillRect(-room.rx,-room.ry,room.rx*2,room.ry*2);
+    ctx.strokeStyle='#ac9b77';ctx.lineWidth=30;
+    ctx.strokeRect(-room.rx,-room.ry,room.rx*2,room.ry*2);
+  }
+  ctx.fillStyle='#ac9b77';for(const w of walls)ctx.fillRect(w.x-k,w.y-k,w.w,w.h);
+  ctx.restore();
+  const r=(big?5:2.6)/scale;
+  for(const p of [...room.buttons,room.exit])if(onMazeMap(room,p))inkOval(p.x-k,p.y-k,r,r,room.locked||p.portal?'#ff6350':p.exit?'#78caff':bossDone[p.id]?'#6ae7bb':'#ffb64b');
+  if(room.maze){
+    for(const door of room.latches)if(onMazeMap(room,door))inkOval(door.x-k,door.y-k,r*.63,r*.63,'#e3895b');
     ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold '+(big?13:8)/scale+'px sans-serif';
     for(const p of room.pads){
+      if(!onMazeMap(room,p))continue;
       inkOval(p.x-k,p.y-k,r*2,r*2,'#61eee0');
       ctx.fillStyle='#153540';ctx.fillText(p.pad,p.x-k,p.y-k);
     }
   }
-  if(big)for(const c of chests)if(!c.open&&(trueSight()||c.discovered)){
+  if(big)for(const c of chests)if(!c.open&&onMazeMap(room,c)){
     ctx.fillStyle='#ffe19c';ctx.fillRect(c.x-k-r,c.y-k-r,r*2,r*2);
   }
   inkOval(P.x-k,P.y-k,r*1.2,r*1.2,'#fff');ctx.restore();
@@ -424,6 +457,7 @@ function buildMaze(room,resume){
   const adj=i=>[i-N,i+N,i-1,i+1].filter(j=>j>=0&&j<N*N&&Math.abs(i%N-j%N)<=1);
   const edge=(a,b)=>Math.min(a,b)*N*N+Math.max(a,b);
   Object.assign(room,{maze:true,name:'千扉宫',N,pitch,chambers:[],latches:[],pads:[]});
+  room.explored=new Set((resume?.explored||[]).filter(i=>Number.isInteger(i)&&i>=0&&i<N*N));
   hallFrame(room,half,half);
   const halls=new Map(),paths=new Set(),shortcuts=new Map();
   const columns=N===11?2:3,rows=2+pick(2);
@@ -505,7 +539,7 @@ function buildMaze(room,resume){
   for(let i=0;i<14;i++)room.traps.push({...next(),offset:i*.51});
   if(resume&&room.gate)return buildArena(room,resume);
   changeHallPosition(room.exit.x,room.exit.y-16);
-  banner('千扉宫','青印 A / B 双向传送 · 门闩从金色一侧开启 · M 看图');
+  banner('千扉宫','M 查看已走过的路 · 青印 A / B 双向传送 · 金色一侧开闩');
 }
 function latchInside(door){
   return (P.x-door.x)*door.nx+(P.y-door.y)*door.ny>0;
@@ -515,7 +549,7 @@ function useLatch(room,door){
   const index=walls.indexOf(door.wall);
   if(index<0)return;
   walls.splice(index,1);room.latches.splice(room.latches.indexOf(door),1);
-  rebuildSolids();navUpdate(0);SFX.pick();toast('门闩已开 · 可双向通行');
+  rebuildSolids();navUpdate(0);emitNoise(270,door);SFX.pick();toast('门闩已开 · 可双向通行');
 }
 function drawMazeFloor(room,theme){
   for(const hall of room.chambers){
@@ -584,7 +618,7 @@ function winArena(){
 }
 function arenaRecord(){
   const r=G.annex;
-  return r?.locked?{key:r.seal.key,seed:r.parent?.seed}:undefined;
+  return r?.locked?{key:r.seal.key,seed:r.parent?.seed,explored:r.parent?[...r.parent.explored]:undefined}:undefined;
 }
 function restoreArena(save){
   const seal=chests.find(c=>c.seal?.key===save.key)?.seal;

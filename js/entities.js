@@ -62,7 +62,7 @@ function bossShoot(e, ang, spd, dmg, opt){
 function steerBossShot(b,dt){
   const style=BOSS_SHOTS[b.bossId];
   b.age+=dt;
-  if(b.homing){
+  if(b.homing&&clearSight(b.x,b.y,P.x,P.y)){
     const target=Math.atan2(P.y-b.y,P.x-b.x);
     b.heading+=normAng(target-b.heading)*Math.min(1,b.homing*dt);
   }
@@ -115,7 +115,7 @@ function tickRush(e,dt){
     const n=Math.min(6,step-moved),x=e.x+Math.cos(r.angle)*n,y=e.y+Math.sin(r.angle)*n;
     if(hitWall(x,y,e.r*.84)){r.left=0;G.shake=Math.max(G.shake,4);break}
     e.x=x;e.y=y;r.left-=n;
-    if(!r.hit&&hyp(x-P.x,y-P.y)<e.r+P.r){
+    if(!r.hit&&hyp(x-P.x,y-P.y)<e.r+P.r&&clearSight(x,y,P.x,P.y)){
       r.hit=true;hurtPlayer(e.dmg*1.15,x,y,true);
     }
   }
@@ -813,7 +813,7 @@ function drawMonster(e, ctx){
   var r=e.r, bk=(e.type==='boss')?e.bk:null;
   var look=bk ? BOSSDEF[bk].look : e.type;
   var col=e.flash>0 ? '#A8332A' : (bk ? BOSSDEF[bk].col : (BEASTCOL[e.type]||'#1a1814'));
-  var f=(e.face===undefined) ? Math.atan2(P.y-e.y, P.x-e.x) : e.face;
+  var f=e.face??(e.seesPlayer===false?e.seed:Math.atan2(P.y-e.y,P.x-e.x));
   var hop=(e.hop||0);
   if((look==='serpent' || look==='jormungandr') && e.trail && e.trail.length){
     ctx.save(); ctx.globalAlpha*=e.appear;
@@ -1301,6 +1301,7 @@ function startSwing(power,art={}){
   var m=G.mods;
   var dir=(P.swings%2===0)?1:-1;
   P.swings++;
+  emitNoise(m.wtype==='hammer'?535:365);
   const aim=art.aim??P.aim,reach=m.bladeLen*(art.reach||1);
   var half=art.spin?Math.PI:m.arc/2;
   var a0=aim-half*dir, a1=aim+half*dir;
@@ -1534,6 +1535,7 @@ function tryDash(){
   var mg=hyp(dx,dy)||1; dx/=mg; dy/=mg;
   var sp = typeof equippedSoulProfile === 'function' ? equippedSoulProfile() : null;
   var dashKind = sp ? sp.combat.dash.kind : null;
+  emitNoise(360);
   P.dashT=0.17;
   P.dashCd=G.mods.dashCd;
   const dashEffect=({phase_guard:'bleed',ember_trail:'burn',venom_dash:'venom'})[dashKind];
@@ -1567,6 +1569,7 @@ function tryDash(){
 }
 
 function triggerUltimateRelics(){
+  emitNoise(680);
   if(G.mods.stormseal)soulThunder(G.mods.dmg,3,1.25);
   if(G.mods.dreameye)soulShots(G.mods.dmg,5,TAU/5,1.25,'hunt',2,8,'dreameye');
 }
@@ -1670,7 +1673,9 @@ function updatePlayer(dt){
     var k=Math.min(1, 16*dt);
     P.vx=lerp(P.vx, mv.x*spd, k);
     P.vy=lerp(P.vy, mv.y*spd, k);
+    const ox=P.x,oy=P.y;
     walkSlope(P,P.vx*dt,P.vy*dt,P.r);
+    footstep(P.x-ox,P.y-oy);
   }
   tickFlight(dt);
 
@@ -1909,7 +1914,7 @@ function update(dt){
   if(P.flash>0) P.flash-=dt;
 
   updatePlayer(dt);
-  if(G.annex)confineHall(P);
+  if(G.annex){confineHall(P);exploreMaze()}
   if(!G.annex)updateYuzu(dt);
   updateSwing(dt);
   if(!G.annex)updateNpcs(dt);
@@ -2018,18 +2023,23 @@ function updateEnemies(dt){
     }
 
     var dx=P.x-e.x, dy=P.y-e.y, d=hyp(dx,dy)||1;
+    const sees=clearSight(e.x,e.y,P.x,P.y);
+    e.seesPlayer=sees;
     // 初入山的白天，让山口里的人能先辨认入口。离开出生点或挥刀后解除。
     if(G.campGrace && d<310 && e.hp===e.maxHp && e.type!=='boss'){
-      e.face=Math.atan2(dy,dx);
+      if(sees)e.face=Math.atan2(dy,dx);
       continue;
+    }
+    if(sees){
+      e.clue={x:P.x,y:P.y,life:4,heard:false};
     }
     var ux=dx/d, uy=dy/d;
     var spd=e.speed*(e.slowT>0?0.6:1)*(d>520&&e.type!=='boss'?1.45:1);
 
-    // 寻路：看得见玩家就直扑；看不见就顺流场绕；无路可走或卡太久就动手拆
+    // 视线和通行分开判断。只有看得见玩家时才允许使用以玩家为终点的寻路场。
     var mx=ux, my=uy, big=e.r>30;
     if(e.breakT>0) e.breakT-=dt;
-    if(!big && e.breakT<=0){
+    if(sees&&!big && e.breakT<=0){
       e.losT=(e.losT||0)-dt;
       if(e.losT<=0){ e.losT=rand(0.18,0.32); e.los=(d<e.r+P.r+40) || navLOS(e.x,e.y,P.x,P.y); }
       if(!e.los){
@@ -2040,7 +2050,7 @@ function updateEnemies(dt){
     }
     // 卡死检测：一段时间几乎没挪窝，就转去拆
     e.stuckT=(e.stuckT||0)+dt;
-    if(e.stuckT>1.1){
+    if(sees&&e.stuckT>1.1){
       var moved=hyp(e.x-(e.lx||e.x), e.y-(e.ly||e.y));
       var holding=e.retreat||e.ambush?.wait>0 || (e.type==='spitter' && d<300) || e.mode==='wind';
       if(moved<16 && d>e.r+P.r+30 && !holding){ e.stk=(e.stk||0)+1; if(e.stk>=2){ e.breakT=3; e.stk=0; } }
@@ -2049,13 +2059,15 @@ function updateEnemies(dt){
     }
 
     // 伏击中暂停攻击，但仍处理上面的持续伤害和下方的击退、碰撞。
-    const retreat=meleeRetreat(e,dt,d,ux,uy);
-    const hiding=!retreat&&e.type!=='boss'&&useAmbush(e,dt,d,spd,field);
-    if(!retreat&&!hiding&&e.type!=='boss'){
+    const retreat=sees&&meleeRetreat(e,dt,d,ux,uy);
+    const hiding=sees&&!retreat&&e.type!=='boss'&&useAmbush(e,dt,d,spd,field);
+    if(sees&&!retreat&&!hiding&&e.type!=='boss'){
       const flank=flankDirection(e,d,ux,uy);
       if(flank){mx=flank.x;my=flank.y}
     }
-    if(retreat||hiding){
+    if(!sees){
+      investigate(e,dt);
+    }else if(retreat||hiding){
       if(!retreat||e.retreat.left<=0)e.face=shotAngle(e,P);
     } else if(e.type==='bat'||e.type==='geode'||e.type==='crane'||e.type==='kite'||e.type==='wick'||
        e.type==='salamander'||e.type==='ray'||e.type==='jelly'||e.type==='moth'||e.type==='thorn'){
@@ -2214,7 +2226,7 @@ function updateEnemies(dt){
     var drift=hyp(e.x-ex0, e.y-ey0);
     if(e.wallCd>0) e.wallCd-=dt;
     if(drift>0.5){
-      if(e.breakT>0 || big){
+      if(sees&&(e.breakT>0 || big)){
         if(e.wallCd<=0){ e.wallCd=0.46; damageWall(e.x, e.y, e.r+14, e.dmg*1.8); }
       } else if(e.los){
         // 格子说看得见，身子却被蹭住：改走流场
@@ -2237,7 +2249,7 @@ function updateEnemies(dt){
       e.x=P.x+rand(-2400,2400); e.y=P.y+rand(-1800,1800);
     }
 
-    if(e.mode!=='leap'&&hyp(P.x-e.x,P.y-e.y)<e.r+P.r-1){
+    if(e.mode!=='leap'&&hyp(P.x-e.x,P.y-e.y)<e.r+P.r-1&&clearSight(e.x,e.y,P.x,P.y)){
       var isM = !!(ETYPES[e.type] && ETYPES[e.type].myth) || e.type==='boss' || e.type==='deepone' || e.type==='color' || e.type==='tentacle' || e.type==='rakshasa' || e.type==='garuda' || e.type==='asura' || e.type==='minotaur' || e.type==='medusa' || e.type==='cyclops';
       hurtPlayer(e.dmg, e.x, e.y, isM);
     }
@@ -2261,7 +2273,7 @@ function updateBullets(dt){
       const angle=b.arrowAim+lerp(normAng(heading-b.arrowAim),desired,1-Math.exp(-b.homing*dt));
       const speed=hyp(b.vx,b.vy);
       b.vx=Math.cos(angle)*speed;b.vy=Math.sin(angle)*speed;
-    }else if(b.homing && target){
+    }else if(b.homing&&target&&(!b.foe||clearSight(b.x,b.y,P.x,P.y))){
       var hdx=target.x-b.x, hdy=target.y-b.y, hd=hyp(hdx,hdy)||1;
       var spd0=hyp(b.vx,b.vy)||170;
       var tx=hdx/hd*spd0, ty=hdy/hd*spd0;

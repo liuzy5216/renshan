@@ -84,7 +84,7 @@ function castField(id,focus){
   const k=clamp(focus/1.05,0,1);
   addField(id,q.x,q.y,a.r*(1+.19*k),G.mods.dmg*a.power*(1+.66*k),a.delay);
   P.mp-=a.mana;P.recovery=1.3;P.swingCd=Math.max(G.mods.swingCd,.74);
-  P.swings++;SFX.wave();
+  emitNoise(380);P.swings++;SFX.wave();
 }
 function tickFields(dt){
   const list=G.fields||[];
@@ -92,6 +92,7 @@ function tickFields(dt){
     const f=list[i],a=GROUND_ARTS[f.type],sand=f.type==='sandbook';
     f.age+=dt;
     while(f.next<=f.age&&f.next<f.time){
+      if(f.next===f.delay)emitNoise(sand?390:620,f);
       f.next+=a?.interval||2;
       for(const e of enemies){
         if(e.dead||hyp(e.x-f.x,e.y-f.y)>f.r+e.r*.5||!clearSight(f.x,f.y,e.x,e.y))continue;

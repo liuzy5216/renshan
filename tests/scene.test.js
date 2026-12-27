@@ -127,7 +127,10 @@ test('敌方射弹、追踪绝技和弩台按画面位置命中，木栅栏和�
     for(let i=0;i<100&&g.bullets.length;i++)g.updateBullets(1/60);
     assert.equal(g.bullets.length,0);
   }
+  // 失去视线不会起手，之前射出的弹仍能越过矮岭。
   g.updateEnemies(1/60);
+  assert.equal(g.bullets.length,0);
+  g.bossShoot(e,g.shotAngle(e,g.P),205,10);
   fly();
   assert.ok(g.P.hp<hp);
   g.P.aim=0;
