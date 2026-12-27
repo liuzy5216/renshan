@@ -91,13 +91,15 @@ function genChunk(cx,cy){
   buildRuin(c, r);
   // 料场
   var pool=BIOMES[b].nodes;
-  var nn = 3 + ((r(30)*4)|0);
+  var nn = (realmId==="cave"?8:3) + ((r(30)*4)|0);
   for(i=0;i<nn;i++){
     for(t=0;t<12;t++){
       var pad=M+10;
       var nx=ox+pad+r(40+i*13+t)*(CHUNK-2*pad), ny=oy+pad+r(41+i*13+t)*(CHUNK-2*pad);
       if(cwallHit(c.walls,nx,ny,44)) continue;
-      var ndObj=makeChunkNode(pool[(r(42+i*13+t)*pool.length)|0], nx, ny);
+      if(c.vault&&ptInRect(nx,ny,c.ruinRect,5))continue;
+      const kind=realmId==='cave'&&i<2?['tie','tong'][i]:pool[(r(42+i*13+t)*pool.length)|0];
+      var ndObj=makeChunkNode(kind,nx,ny);
       ndObj.key=key; ndObj.nidx=c.nodes.length;
       c.nodes.push(ndObj);
       break;
@@ -127,7 +129,7 @@ function genChunk(cx,cy){
   // 末尾追加，不打乱旧存档中天然障碍和遗迹墙的下标。
   if(realmId==='cave') appendCaveWalls(c,ox,oy);
   var ca=chg[key];
-  if(ca){ for(i=0;i<ca.length;i++){ if(c.walls[ca[i]]) c.walls[ca[i]].dead=true; } }
+  if(ca){ for(i=0;i<ca.length;i++){ if(c.walls[ca[i]]&&!c.walls[ca[i]].solidSeal) c.walls[ca[i]].dead=true; } }
   var nca=nodeChg[key];
   if(nca){ for(i=0;i<nca.length;i++){ if(c.nodes[nca[i]]) c.nodes[nca[i]].dead=true; } }
   if(openedKeys[key] && c.chest){
@@ -143,13 +145,53 @@ function genChunk(cx,cy){
   }
   markRidge(c);
   finishRealmChunk(c);
+
   chunks[key]=c;
   return c;
 }
 
 
-// 每个交点只归东南侧山块管理。两段相邻岩臂之间保留 168 宽的山道。
+// 沿弧线布置岩簇，错开各簇的岩心与分岔位置。外围留出通往洞口的山道。
+function cavernSpurs(c,x,y){
+  const roll=i=>crand(c.cx,c.cy,840+i);
+  const start=roll(0)*TAU,branches=2+Math.floor(roll(1)*2);
+  const hp=OBST.cavewall.hp;
+  function rock(x,y,r){
+    const idx=c.walls.length;
+    c.walls.push({k:'cavewall',shape:'c',x,y,r,idx,cx:c.cx,cy:c.cy,hp,maxHp:hp,dead:false,shake:0,seed:roll(50+idx)});
+  }
+  const u=x+86*(roll(2)-.5),v=y+86*(roll(3)-.5);
+  rock(u,v,44+roll(4)*26);
+  for(let i=0;i<branches;i++){
+    const off=10+10*i,bend=(roll(off)-.5)*1.8;
+    const length=2+Math.floor(roll(off+1)*3);
+    let a=start+TAU*i/branches+roll(off+2)*.78;
+    for(let j=1;j<=length;j++){
+      a+=bend/length;
+      const r=33+roll(off+2+j)*20,d=j*(165+roll(off+8)*29)/length;
+      const px=u+Math.cos(a)*d,py=v+Math.sin(a)*d;
+      // 只在既定的边带内长出岩壁，避开正中的遗迹和矿脉。
+      if(Math.min(Math.abs(px-x),Math.abs(py-y))+r>119||Math.max(Math.abs(px-x),Math.abs(py-y))+r>258)continue;
+      rock(px,py,r);
+    }
+  }
+  // 侧壁向矿层伸出，给矿点、洞口、祭坛和建筑留出通路。
+  const key=c.cx+','+c.cy;
+  if(visitedKeys[key]&&!bossDone[key+':spur'])return;
+  c.spur=true;
+  const gates=chunkPassages(c.cx,c.cy);
+  const vertical=roll(130)<.5,side=roll(131)<.5?1:-1;
+  for(let j=0;j<6;j++){
+    const a=CHUNK/2+side*(248-43*Math.sin(j*.65)),b=207+j*52;
+    const px=x+(vertical?a:b),py=y+(vertical?b:a),r=34+13*roll(140+j);
+    if(c.ruinRect&&ptInRect(px,py,c.ruinRect,r+56))continue;
+    if([...c.nodes,...gates,c.altar].some(p=>p&&hyp(p.x-px,p.y-py)<r+74))continue;
+    rock(px,py,r);
+  }
+}
+
 function appendCaveWalls(c,x,y){
+  if(G.caverns)return cavernSpurs(c,x,y);
   var h=EDGE_HALF, span=(EDGE_ARM-h)/2, hp=OBST.cavewall.hp;
   function add(left,top,width,height){
     var idx=c.walls.length;
@@ -175,19 +217,23 @@ function ptInRect(x,y,R,pad){ return x>R.x-pad && x<R.x+R.w+pad && y>R.y-pad && 
 function planRuin(c, cx, cy, b, r, ox, oy){
   if(cx===0 && cy===0) return;
   var ch={waste:0.30, shoal:0.26, ember:0.30, snow:0.20, bamboo:0.22}[b]||0.16;
-  if(r(600)>=ch) return;
-  var w=300+r(601)*90, h=230+r(602)*70, M=hasRealmEdges()?124:70;
+  const key=cx+','+cy;
+  if(r(600)>=ch||r(600)>=ch*.62&&(!visitedKeys[key]||bossDone[key+':plain'])&&!openedKeys[key])return;
+  planHall(c,r);
+  const M=hasRealmEdges()?124:c.grand?90:70;
+  const w=c.grand?Math.min(CHUNK-2*M,450+r(601)*90):300+r(601)*90;
+  const h=c.grand?360+r(602)*86:230+r(602)*70;
   c.ruinRect={x:ox+M+r(603)*(CHUNK-2*M-w), y:oy+M+r(604)*(CHUNK-2*M-h), w:w, h:h};
   c.ruin=true;
 }
 function buildRuin(c, r){
   var R=c.ruinRect;
   if(!R) return;
-  var T=20, door=(r(610)*4)|0, DG=86;
+  var T=20, door=c.vault?2:(r(610)*4)|0, DG=c.grand?112:86;
   for(var s=0;s<4;s++){
     var horiz=(s%2===0), len=horiz?R.w:R.h, gaps=[];
     if(s===door) gaps.push([len/2-DG/2, len/2+DG/2]);
-    else if(r(611+s)<0.45){ var g0=44+r(615+s)*(len-150); gaps.push([g0, g0+58]); }
+    else if(!c.vault&&r(611+s)<0.45){ var g0=44+r(615+s)*(len-150); gaps.push([g0, g0+58]); }
     var segs=[], a=0;
     for(var gi=0;gi<gaps.length;gi++){ if(gaps[gi][0]-a>16) segs.push([a,gaps[gi][0]]); a=gaps[gi][1]; }
     if(len-a>16) segs.push([a,len]);
@@ -198,6 +244,7 @@ function buildRuin(c, r){
       else if(s===3) ob={x:R.x, y:R.y+s0, w:T, h:s1-s0};
       else ob={x:R.x+R.w-T, y:R.y+s0, w:T, h:s1-s0};
       ob.shape='r'; ob.k='ruinwall'; ob.hp=ob.maxHp=150; ob.cx=c.cx; ob.cy=c.cy;
+      if(c.vault&&s!==2){ob.k='sealwall';ob.solidSeal=true}
       ob.idx=c.walls.length; ob.dead=false; ob.shake=0; ob.seed=r(630+s*5+q);
       c.walls.push(ob);
     }
@@ -213,6 +260,7 @@ function buildRuin(c, r){
   } else if(v<0.64){
     c.altar={x:mx+R.w*0.27, y:my+26};
   }
+  if(c.vault)buildVault(c,r);
 }
 // 保留旧图野外石阵的坐标和存档键，改为主动献祭。
 function planAltar(c, cx, cy, r, ox, oy){
@@ -303,6 +351,7 @@ function biomeFirstVisit(key){
 
 // 交互：离得最近的那个
 function interactTarget(){
+  if(G.annex)return annexTarget();
   var best=null, bd=1e9;
   function cand(kind, o, rad){
     if(!o) return;
@@ -312,16 +361,24 @@ function interactTarget(){
   cand('bench', nearBench(), 96);
   cand('anvil', nearAnvil(), 96);
   cand('ruin', nearRuinChest(), 84);
+  cand('npc',vaultGuest(),78);
+  for(const c of chests){
+    if(!c.seal||sealStage(c.seal)===3)continue;
+    for(const p of c.seal.plates)cand('plate',p,62);
+  }
   cand('chest', nearChest(), 96);
   for(var bi=0;bi<builds.length;bi++){
     if(BUILDS[builds[bi].type]?.block) cand('reclaim',builds[bi],RECLAIM_RANGE);
   }
   for(var gi=0;gi<realmPassages.length;gi++) cand('passage',realmPassages[gi],PASSAGE_RANGE);
-  for(var ni=0;ni<NPCS.length;ni++) cand('npc', NPCS[ni], 96);
+  for(var ni=0;ni<NPCS.length;ni++) if(residentHere(NPCS[ni]))cand('npc', NPCS[ni], 96);
   for(var i=0;i<altars.length;i++) cand('altar', altars[i], 92);
   return best;
 }
+function plateSeal(p){return chests.find(c=>c.seal?.plates.includes(p))?.seal}
 function interactLabel(t){
+  if(t.kind==='annex')return '按 E · '+(t.o.exit?'返回遗迹':'按下'+t.o.ch+'钮')+' · '+annexCount()+'/3';
+  if(t.kind==='plate')return (isTouch?'轻触':'按 E')+(t.o.ch==='验'?' · 验印 · ':' · 点亮「'+t.o.ch+'」 · ')+sealHint(plateSeal(t.o));
   if(t.kind==='passage') return (isTouch?'轻触':'按 E')+' · '+t.o.name+' · '+t.o.action+REALMS[t.o.target].name;
   if(t.kind==='npc') return '按 E · 与 '+t.o.name+' 交谈';
   if(t.kind==='bench') return '按 E · 工作台';
@@ -329,6 +386,7 @@ function interactLabel(t){
   if(t.kind==='chest') return (isTouch?'轻触':'按 E')+' · 木箱';
   if(t.kind==='reclaim') return (isTouch?'轻触':'按 E')+' · 拆下并收回'+BUILDS[t.o.type].name;
   if(t.kind==='ruin'){
+    if(t.o.seal&&sealStage(t.o.seal)<3)return '石门未开 · '+sealHint(t.o.seal);
     if(t.o.lair && t.o.lair.state!=='done') return '守卫未除 · 宝箱封着';
     var contents=t.o.items;
     return (isTouch?'轻触':'按 E')+' · 开宝箱'+(contents?(contents.length?' · 剩 '+contents.length+' 组':' · 空'):'');
@@ -342,12 +400,14 @@ function interactLabel(t){
   return '';
 }
 function doInteract(t){
+  if(G.annex)return activateAnnex(t);
   if(!t) return;
   if(t.kind==='passage') beginPassage(t.o);
   else if(t.kind==='npc') openNpcModal(t.o);
   else if(t.kind==='bench') openBench();
   else if(t.kind==='anvil') openAnvil();
   else if(t.kind==='ruin') openRuinChest(t.o);
+  else if(t.kind==='plate') activatePlate(plateSeal(t.o),t.o);
   else if(t.kind==='chest') openChest(t.o);
   else if(t.kind==='reclaim') reclaimWall(t.o);
   else if(t.kind==='altar') useAltar(t.o);
@@ -423,6 +483,10 @@ function drawMapMarks(FX, FY, sc, z){
     var R=ch.ruinRect, cleared=ch.chest && ch.chest.open;
     ctx.strokeStyle=cleared?'rgba(25,23,19,0.3)':'rgba(138,106,32,0.95)'; ctx.lineWidth=1.4;
     ctx.strokeRect(FX(R.x), FY(R.y), Math.max(5,R.w*sc), Math.max(5,R.h*sc));
+    if(ch.vault&&z===1){
+      ctx.save();ctx.font='bold 12px serif';ctx.textAlign='center';ctx.fillStyle='#744624';
+      ctx.fillText(sealStage(ch.chest.seal)===3?'已解':ch.chest.seal.lock||'三印',FX(R.x+R.w/2),FY(R.y)-4);ctx.restore();
+    }
   }
   for(i=0;i<lairs.length;i++){
     var L=lairs[i], lx=FX(L.x), ly=FY(L.y), s=6*z+2;
@@ -452,6 +516,7 @@ function drawMapMarks(FX, FY, sc, z){
 }
 
 function syncWorld(force){
+  if(G.annex)return;
   var pcx=Math.floor(P.x/CHUNK), pcy=Math.floor(P.y/CHUNK);
   if(!force && pcx===actCX && pcy===actCY) return;
   actCX=pcx; actCY=pcy;
@@ -465,6 +530,10 @@ function syncWorld(force){
     c=genChunk(cxx,cyy);
     realmPassages.push.apply(realmPassages,c.passages);
     c.sleep=false; activeKeys[k]=1; visitedKeys[k]=1;
+    if(c.grand)bossDone[k+':hall']=1;
+    if(c.spur)bossDone[k+':spur']=1;
+    if(c.newLock)bossDone[k+':newlock']=1;
+    if(!c.ruin&&crand(cxx,cyy,600)<.3)bossDone[k+':plain']=1;
     for(i=0;i<c.walls.length;i++) if(!c.walls[i].dead) walls.push(c.walls[i]);
     for(i=0;i<c.nodes.length;i++) if(!c.nodes[i].dead) nodes.push(c.nodes[i]);
     if(c.chest) chests.push(c.chest);
@@ -542,11 +611,20 @@ function damageWall(x,y,r,dmg){
 // 障碍挨一下：刀或妖都走这里；拆塌后掉料
 function hurtObstacle(w, dmg, hx, hy, byPlayer){
   if(w.dead) return;
+  if(w.solidSeal){
+    if(byPlayer&&G.t>(G.sealTipAt||0)){toast('封石不可破 · 查看门上的铭文');G.sealTipAt=G.t+3}
+    return;
+  }
   var od=OBST[w.k];
   if(byPlayer){
     if(SFX.gather) SFX.gather(od?.mat);
-    if(w.k==='ruinwall' || w.k==='cavewall') dmg*=3.5;
-    else if(od?.mat==='shi' || w.k==='obsid' || w.k==='iceblk' || w.legacy) dmg*=2.5;
+    const rate=toolRate(workTool(od?.mat)||(['ruinwall','cavewall'].includes(w.k)?'岩':''));
+    if(rate<1)dmg=Math.min(2,dmg*rate);
+    else{
+      dmg*=rate*(currentHero()?.trait==='forge'?1.6:1);
+      if(w.k==='ruinwall'||w.k==='cavewall')dmg*=3.5;
+      else if(od?.mat==='shi'||w.k==='obsid'||w.k==='iceblk'||w.legacy)dmg*=2.5;
+    }
   }
   w.hp-=dmg;
   w.shake=0.22;
@@ -852,6 +930,7 @@ function drawChunkDeco(ch){
 }
 
 function drawGroundWorld(){
+  if(G.annex)return drawAnnex();
   ctx.fillStyle=REALMS[realmId].ground;
   ctx.fillRect(cam.x-4, cam.y-4, W+8, H+8);
 
@@ -937,12 +1016,14 @@ var builds = [];
 const shotWalls = [];
 
 function rebuildSolids(){
+  sunCache=null;
   solids.length=0;
   shotWalls.length=0;
   if(realmId==='surface') solids.push(YUZU_HOME.wall);
   for(var i=0;i<walls.length;i++) solids.push(walls[i]);
   for(var j=0;j<builds.length;j++){
     var b=builds[j], d=BUILDS[b.type];
+    if(b.type==='lodge')solids.push({x:b.x-62,y:b.y-58,w:124,h:65});
     if(d && d.block){
       var s2=d.size;
       const wall={x:b.x-s2/2,y:b.y-s2/2,w:s2,h:s2};
@@ -951,13 +1032,21 @@ function rebuildSolids(){
     }
   }
   NAV.dirty=true;
+  syncVines();
 }
 
 function buildOkAt(type, x, y){
+  if(G.annex)return false;
   var d=BUILDS[type];
   if(!d) return false;
+  if(d.portal&&realmId!=='surface')return false;
+  if(type==='skyvine'&&(realmId!=='surface'||!canGrowVine()||hyp(x-P.x,y-P.y)>320))return false;
   var r=(d.size||40)*0.45;
   if(hitWall(x,y,r)||overCloud(x,y,r)) return false;
+  if([[r,0],[-r,0],[0,r],[0,-r]].some(([u,v])=>Math.abs(groundZ(x+u,y+v)-groundZ(x,y))>r*.64))return false;
+  // 防止隔墙放置传送阵绕过封门，或把机关埋进自建墙中。
+  const chunk=chunks[Math.floor(x/CHUNK)+','+Math.floor(y/CHUNK)];
+  if(chunk?.vault&&sealStage(chunk.chest.seal)<3&&ptInRect(x,y,chunk.ruinRect,r))return false;
   if(realmId==='surface' && hyp(x-YUZU_HOME.kidX,y-YUZU_HOME.kidY)<r+32) return false;
   if(realmPassages.some(function(gate){ return hyp(x-gate.x,y-gate.y)<r+70; })) return false;
   if(hyp(P.x-x, P.y-y) < r+16) return false;
@@ -968,6 +1057,7 @@ function placeBuild(type, x, y){
   if(bagCount(type)<=0) return false;
   if(!buildOkAt(type,x,y)) return false;
   bagTake(type,1);
+  if(type==='skyvine')META.craft.skyvine=1;
   builds.push({type:type, x:x, y:y, t:0, cd:0, warm:0, fire:0});
   rebuildSolids();
   pushText(x, y-28, 0, BUILDS[type].name+(type==='bench'?' 搭好了':' 立住了'), 13, false);
@@ -996,6 +1086,9 @@ function reclaimWall(b){
 var buildMode=false, buildItem=null;
 
 function startBuild(id){
+  if(id==='skyvine'&&(realmId!=='surface'||!canGrowVine())){
+    toast('集齐冰火双印后，在刃山地表种植');return;
+  }
   if(bagCount(id)<=0) return;
   if(!BUILDS[id]) return;
   SFX.unlock();
@@ -1031,7 +1124,7 @@ function drawBuildGhost(point){
   var ok=buildOkAt(buildItem, gx, gy);
   var ghost={type:buildItem, x:gx, y:gy, t:G.t*4, cd:0, warm:0, fire:0};
 
-  drawBuildBody(ghost, ok?0.5:0.26);
+  ctx.save();ctx.translate(0,-groundZ(gx,gy));drawBuildBody(ghost, ok?0.5:0.26);ctx.restore();
 
   ctx.save();
   ctx.setLineDash([5,5]);
@@ -1064,7 +1157,7 @@ function updateBuilds(dt){
     b.t+=dt; b.cd-=dt;
     if(b.fire>0) b.fire-=dt;
 
-    if(b.type==='campfire'){
+    if(b.type==='campfire'||b.type==='lodge'){
       if(hyp(P.x-b.x, P.y-b.y) < d.r){
         b.warm=Math.min(1, (b.warm||0)+dt*2.5);
         if(P.hp<P.maxHp) P.hp=Math.min(P.maxHp, P.hp+d.heal*dt);
@@ -1145,16 +1238,28 @@ function rollChestLoot(rich){
     var gear=['blade1','guard1','grip1','charm1','blade2','guard2','grip2','charm2'];
     out.push({id:gear[(Math.random()*gear.length)|0], n:1});
   }
+  out.push({id:'plan',n:1});
+  if(!META.craft.firstPet||Math.random()<.3){
+    out.push({id:Math.random()<.68?'foxcall':'stagcall',n:1});
+    META.craft.firstPet=1;
+  }
   return out;
 }
 function openRuinChest(c){
   if(!c || G.state!=='playing') return;
+  if(c.seal&&sealStage(c.seal)<3){toast('石门未开 · '+sealHint(c.seal));return}
   if(c.lair && c.lair.state!=='done'){ toast('守卫未除，宝箱封着'); return; }
   // 只在首次查看时生成箱内物品。旧存档把已取空的箱子记为 1。
   var saved=openedKeys[c.ruinKey];
   if(!saved){
     c.items=[];
-    for(var stack of rollChestLoot(c.rich)){
+    earnCoins(c.seal?48:24,c.x,c.y);
+    if(c.seal)rescueHerbalist();
+    const loot=rollChestLoot(c.rich);
+    if(c.seal)loot.push({id:VAULT_RELICS[Math.floor(Math.random()*VAULT_RELICS.length)],n:1});
+    if(c.seal)loot.push({id:vaultGear(),n:1});
+    if(realmId==='sky'&&canGrowVine())loot.push({id:'skyvine',n:1});
+    for(var stack of loot){
       var old=c.items.find(s=>s.id===stack.id);
       if(old) old.n+=stack.n;
       else c.items.push(stack);
@@ -1209,7 +1314,8 @@ function buildNodes(){
 
 function hitNode(n, ang){
   var d=NODEDEF[n.type];
-  n.hp--;
+  const before=n.hp,rate=toolRate(workTool(d.mat));
+  n.hp-=rate*(currentHero()?.trait==='forge'?1.35:1);
   n.shake=1;
   for(var i=0;i<4;i++){
     parts.push(makePart(n.x+rand(-6,6), n.y+rand(-6,6),
@@ -1218,6 +1324,9 @@ function hitNode(n, ang){
       rand(1.6,3.2), 'ink', 0.42));
   }
   var gn=1+((G.mods && G.mods.gather && Math.random()<0.25*G.mods.gather)?1:0);
+  gn*=Math.ceil(before)-Math.max(0,Math.ceil(n.hp));
+  if(!gn)return;
+  if(rate>1)gn++;
   spawnDrop(n.x, n.y, d.mat, gn);
   pushText(n.x+rand(-6,6), n.y-22, 0, '+'+gn+' '+MATCH[d.mat], 12, false);
   G.shake=Math.max(G.shake, 1.8);
@@ -1252,7 +1361,7 @@ function updateNodes(dt){
       var rx=P.x+Math.cos(a)*dist, ry=P.y+Math.sin(a)*dist;
       var rcx=Math.floor(rx/CHUNK), rcy=Math.floor(ry/CHUNK), rk=rcx+','+rcy;
       var ch=chunks[rk];
-      if(ch && !hitWall(rx,ry,40)){
+      if(ch && !hitWall(rx,ry,40)&&!(ch.vault&&ptInRect(rx,ry,ch.ruinRect,5))){
         var pool=(BIOMES[ch.biome]||BIOMES.plain).nodes;
         var t=pool[Math.floor(Math.random()*pool.length)];
         var nd=makeChunkNode(t, rx, ry);
@@ -1296,13 +1405,30 @@ function updateDrops(dt){
     if(d.pickupDelay && d.pickupDelay>0) d.pickupDelay-=dt;
     var canPick = !(d.pickupDelay && d.pickupDelay>0);
     var dx=P.x-d.x, dy=P.y-d.y, dist=hyp(dx,dy)||1;
-    if(canPick && G.state==='playing' && (dist<190 || (d.home && d.t>0.35))){
+    // 无法叠放时先停在地上。腾出空位后必须走回附近，避免物品从地图另一端追上来。
+    if(!ITEMS[d.type]?.soulId&&bagIndex(d.type)<0&&META.bag.length>=bagCap()){
+      if(!d.parked){
+        d.parked=true;d.home=false;d.vx=d.vy=0;
+        d.life=Math.max(d.life,120);
+      }
+      if(canPick&&d.trophy&&!d.counted){
+        pickupTrophy(d.type); // 只登记一次图鉴待领，保留地上的实体。
+        d.counted=true;
+      }
+      if(canPick&&dist<80&&(G.bagFullT==null||G.t-G.bagFullT>4)){
+        G.bagFullT=G.t;pushText(P.x,P.y-48,0,'行囊已满 · 物品留在原地',13,false);
+      }
+      if(d.life<=0)drops.splice(i,1);
+      continue;
+    }
+    if(canPick && G.state==='playing' && (dist<(d.parked?82:190) || (d.home && d.t>0.35))){
       var sp=d.home&&dist>=190 ? 420 : 120+(190-dist)*3.4;
+      sp=Math.min(sp,dist/(dt||1));
       d.x+=dx/dist*sp*dt;
       d.y+=dy/dist*sp*dt;
       if(dist<20){
         if(d.trophy || matAdd(d.type, d.n)){
-          if(d.trophy) pickupTrophy(d.type);
+          if(d.trophy) pickupTrophy(d.type,d.counted);
           else {
             pushText(P.x+rand(-10,10), P.y-32, 0, '+'+d.n+' '+(MATCH[d.type]||(ITEMS[d.type]?ITEMS[d.type].name:'')), 12, false);
           }

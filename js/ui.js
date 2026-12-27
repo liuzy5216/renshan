@@ -59,6 +59,10 @@ function syncBossHUD(){
 function syncHUD(){
   if(!G.mods) return;
   syncBossHUD();
+  syncFlightHUD();
+  $('manaFill').style.transform='scaleX('+clamp(P.mp/G.mods.maxMp,0,1)+')';
+  setText($('manaNum'),Math.floor(P.mp||0));
+  setText($('wheelBtn'),'R · '+handName(META.equip.blade));
   syncHuntButton();
   el.hpFill.style.transform = 'scaleX(' + clamp(P.hp/P.maxHp,0,1).toFixed(3) + ')';
   setText(el.hpText, Math.ceil(Math.max(0,P.hp)));
@@ -76,7 +80,9 @@ function syncHUD(){
     var ds=getDayState();
     dh.classList.toggle('is-night', ds.isNight);
     setText($('dayIcon'), ds.icon);
-    setText($('dayPhase'), ds.phase);
+    const sky=conditions();
+    setText($('dayPhase'),ds.phase+' · '+sky.weather);
+    setText($('omen'),sky.event?sky.event+' · '+({机潮:'机械兽来袭',星落:'避开金圈拾取陨铁',金风:'山钱翻倍'})[sky.event]+' '+sky.left+'秒':'');
     setText($('dayNum'), '第'+(G.dayCount||1)+'天');
     var df=$('dayFill'); if(df) df.style.transform='scaleX('+clamp(ds.prog,0,1).toFixed(3)+')';
   }
@@ -239,6 +245,7 @@ function renderSkill(){
       + '<button class="plus-btn wide" type="button" data-bagup="1"'+(!bfull && p.pts>=bc?'':' disabled')+'>'+(bfull?'满':('−'+bc))+'</button></div>';
   html+='</div>';
 
+  html+=lineagePanel();
   // 技能树
   html+='<div class="bag-sub">特长 · 技能树</div><div class="tree">';
   var ROWH=106;
@@ -299,12 +306,12 @@ function renderEquip(){
     var sl=slots[i], id=META.equip[sl], it=ITEMS[id];
     html+='<div class="eqslot eq-'+sl+(ACCESSORY_SLOTS.includes(sl)?' accessory':'')+(eqSel===sl?' sel':'')+(it?'':' empty')+'" data-eq="'+sl+'">'
         + '<span class="eql">'+SLOTFULL[sl]+'</span>';
-    if(it) html+='<span class="eqc">'+it.ch+'</span><span class="eqn">'+it.name+'</span>';
+    if(it) html+='<span class="eqc">'+itemArt(META.equip[sl])+'</span><span class="eqn">'+it.name+'</span>';
     else html+='<span class="eqc ghost">'+(sl==='blade'?'刀':SLOTNAME[sl])+'</span><span class="eqn">'+(sl==='blade'?'本命刀':'空')+'</span>';
     html+='</div>';
   }
   var m=computeMods();
-  html+='<div class="eq-wt"><b>'+WTYPE[m.wtype].name+'</b>'+({blade:'均衡',axe:'宽·重·开山',spear:'长·快·一线',hammer:'慢·沉·震地'})[m.wtype]+'</div>';
+  html+='<div class="eq-wt"><b>'+WTYPE[m.wtype].name+'</b>'+({blade:'均衡',axe:'宽·重·开山',spear:'长·快·一线',hammer:'慢·沉·震地',bow:'长按瞄准',tome:'耗法施术',blink:'瞬移',glaive:'长柄横扫',pick:'凿岩'})[m.wtype]+'</div>';
   box.innerHTML=html;
   var st=$('eqStats');
   if(st){
@@ -321,9 +328,8 @@ function updateBagTabs(){
   for(var i=0;i<bs.length;i++){
     var t=bs[i].getAttribute('data-tab');
     bs[i].classList.toggle('on', t===bagTab);
-    var label={inv:'行囊', skill:'修行', pets:'器灵'}[t];
+    var label={inv:'行囊', skill:'修行', pets:'宠物',tech:'科技'}[t];
     if(t==='skill' && (p.pts>0||p.pp>0)) label+='<span class="dot"></span>';
-    if(t==='pets') label+=' '+(META.pets||[]).length+'/'+petCap();
     if(bs[i].innerHTML!==label) bs[i].innerHTML=label;
   }
   var panes=document.querySelectorAll('#bag .bag-pane');
@@ -333,6 +339,7 @@ function setBagTab(t){
   bagTab=t;
   if(t==='skill') renderSkill();
   if(t==='pets') renderPets();
+  if(t==='tech')renderTech();
   updateBagTabs();
 }
 
@@ -419,7 +426,6 @@ function dragUp(ev){
 }
 
 // ================= 锻器台 =================
-var AWAKEN_COST = {mo:4, cao:3};
 function nearAnvil(){
   for(var i=0;i<builds.length;i++){
     if(builds[i].type!=='anvil') continue;
@@ -432,29 +438,8 @@ function renderAnvil(){
   var w=$('anvilWear');
   if(w){
     var id=META.equip.blade;
-    w.textContent='手上　'+(id?ITEMS[id].name+'（'+WTYPE[ITEMS[id].wtype||'blade'].name+'）':'本命刀')
-      +'　·　器灵 '+(META.pets||[]).length+'/'+petCap()+(chestPool().length?'　·　已连通 '+chestPool().length+' 个木箱':'');
+    w.textContent='手上　'+handName(id)+' · 智慧 '+wisdom()+' · 在行囊的科技页查看设计';
   }
-  var box=$('awakenList');
-  if(!box) return;
-  var html='', any=false, chips='';
-  for(var k in AWAKEN_COST) chips+='<span class="ck'+(stockCount(k)<AWAKEN_COST[k]?' lack':'')+'">'+MATCH[k]+AWAKEN_COST[k]+'</span>';
-  var full=(META.pets||[]).length>=petCap();
-  var rows=[];
-  if(META.equip.blade && ITEMS[META.equip.blade]) rows.push({id:META.equip.blade, hand:true});
-  for(var i=0;i<META.bag.length;i++) rows.push({id:META.bag[i].id, hand:false});
-  for(var r=0;r<rows.length;r++){
-    var it=ITEMS[rows[r].id];
-    if(!it || it.kind!=='gear' || it.slot!=='blade') continue;
-    any=true;
-    var wt=it.wtype||'blade', pd=PETDEF[wt], free=isTamed(rows[r].id);
-    html+='<button class="frow" type="button" data-awaken="'+rows[r].id+'"'+(rows[r].hand?' data-hand="1"':'')+(full?' disabled':'')+'>'
-        + '<span class="fch">'+it.ch+'</span>'
-        + '<span class="fmeta"><span class="fname">'+(free?'化回 ':'唤醒 ')+it.name+(rows[r].hand?'（手上这把）':'')+'</span><span class="fdesc">'+pd.desc+'</span></span>'
-        + '<span class="fcost">'+(full?'器灵已满':(free?'免费 · 曾是器灵':chips))+'</span></button>';
-  }
-  if(!any) html='<p class="pet-empty">没有能唤的兵器。先在上面锻一把斧、枪或锤。</p>';
-  box.innerHTML=html;
 }
 function openAnvil(){
   if(!nearAnvil()) return;
@@ -555,6 +540,7 @@ function craft(id){
   var r=null, i, k;
   for(i=0;i<RECIPES.length;i++) if(RECIPES[i].id===id) r=RECIPES[i];
   if(!r) return;
+  if(wisdom()<techCost(r)){toast('需要智慧 '+techCost(r)+' · 制作物品或研读残图');return false}
   var lv = r.lv ? (META.craft[r.lv]|0) : 0;
   if(r.lv && lv>=(r.max||5)) return;
   var cost = recipeCost(r);
@@ -575,6 +561,8 @@ function craft(id){
   } else {
     bagAdd(r.out, r.n||1);
   }
+  const known=META.designs??={};
+  study(known[id]?1:2);known[id]=true;
   saveMeta(); metaDirty=false;
   if(SFX.pick) SFX.pick();
   renderBag(); renderBench(); renderMats(); updateTitleStats();
@@ -585,6 +573,7 @@ function craft(id){
 function useItem(id){
   var it=ITEMS[id];
   if(!it || it.kind!=='use') return;
+  if(G.annex&&(it.secretTp||it.summon||it.placeCamp)){toast('请先从南门返回遗迹');return}
   if(it.summon){
     const lockMsg=summonBlock(it.summon);
     if(lockMsg){
@@ -602,21 +591,33 @@ function useItem(id){
     var arrival=bossArrival(it.summon,225);
     if(!arrival){toast('附近没有足够空地，召唤令已保留');return}
   }
+  let landing;
+  if(it.secretTp){
+    if(!bagCount(id))return;
+    landing=vaultLanding();
+    if(!landing){toast('附近没有未开启的机关遗迹，传送符已保留');return}
+  }
+  if(it.blueprint&&META.craft.blueprint>=3){toast('已研习三次，可将多余古图卖出');return}
+  if(id==='flask'&&P.mp>=G.mods.maxMp){toast('法力已满');return}
   if(!bagTake(id, 1)) return;
-  if(it.placeCamp){
+  if(id==='plan')study(3);
+  else if(id==='flask')P.mp=Math.min(G.mods.maxMp,P.mp+55);
+  else if(id==='bomb'){if(bagOpen)closeBag();tossBomb()}
+  else if(it.placeCamp){
     builds.push({type:'campfire', x:P.x, y:P.y, t:0, cd:0, warm:1, fire:1});
     pushText(P.x, P.y-34, 0, '营火燃起', 13, false);
     banner('便携营火', '火光摇曳，伤势缓缓愈合');
   } else if(it.secretTp){
-    var angS=rand(0,TAU), distS=rand(1400,2400);
-    var tx=P.x+Math.cos(angS)*distS, ty=P.y+Math.sin(angS)*distS;
-    P.x=tx; P.y=ty; P.vx=0; P.vy=0; P.invuln=Math.max(P.invuln||0, 2.0);
+    if(bagOpen)closeBag();
+    P.x=landing.x;P.y=landing.y;P.vx=P.vy=P.dashT=0;
+    P.invuln=Math.max(P.invuln||0,2);
     syncWorld(true); resolveWalls(P,P.r); updateCam(1);
     for(var si=0;si<24;si++) parts.push(makePart(P.x+rand(-30,30), P.y+rand(-30,30), rand(-60,60), rand(-100,-10), rand(2,5), 'ink', rand(0.4,0.8)));
     pushText(P.x, P.y-46, 0, '秘境传送', 16, false);
-    banner('破空而至', '已传送至未知秘境深处');
+    banner('机关遗迹', '从南门进入，按门上的次序点亮三印');
   } else if(it.blueprint){
     if(!META.craft) META.craft={};
+    study(3);
     META.craft.blueprint = (META.craft.blueprint|0)+1;
     computeMods();
     pushText(P.x, P.y-42, 0, '悟得古图 · 全伤 +8%', 15, false);
@@ -714,7 +715,6 @@ function renderBagDetail(){
       return;
     }
     var eb='<button class="mini-btn" type="button" data-act="unequip">卸下</button>';
-    if(eqSel==='blade' && isTamed(eid)) eb+='<button class="mini-btn" type="button" data-act="respirit">化回器灵</button>';
     box.innerHTML='<span class="dn">'+eit.name+'</span>'+(eit.desc||'')+'<br>'+eb;
     return;
   }
@@ -724,15 +724,15 @@ function renderBagDetail(){
   var inWorld=G.state!=='title';
   if(inWorld && it.kind==='use') btns+='<button class="mini-btn" type="button" data-act="use">用掉</button>';
   if(it.kind==='gear'){
+    if(it.slot==='blade')for(let j=1;j<=2;j++)btns+='<button class="mini-btn" data-act="stow" data-stow="'+j+'">放入备武 '+j+'</button>';
     if(ACCESSORY_SLOTS.includes(it.slot)&&ACCESSORY_SLOTS.every(slot=>META.equip[slot])){
       for(const slot of ACCESSORY_SLOTS){
         btns+='<button class="mini-btn" type="button" data-act="equip" data-replace="'+slot+'">换下'+ITEMS[META.equip[slot]].name+'</button>';
       }
     }else btns+='<button class="mini-btn" type="button" data-act="equip">装上</button>';
-    if(it.slot==='blade' && isTamed(s.id)) btns+='<button class="mini-btn" type="button" data-act="respirit">化回器灵</button>';
   }
   if(inWorld && it.kind==='place') btns+='<button class="mini-btn" type="button" data-act="place">放下</button>';
-  if(inWorld && it.kind==='build') btns+='<button class="mini-btn" type="button" data-act="build">落成</button>';
+  if(inWorld && it.kind==='build') btns+='<button class="mini-btn" type="button" data-act="build">'+(s.id==='skyvine'?'种下':'落成')+'</button>';
   if(inWorld) btns+='<button class="mini-btn" type="button" data-act="drop">丢出</button>';
   btns+='<button class="mini-btn danger" type="button" data-act="destroy" style="color:var(--verm);border-color:rgba(168,51,42,.45)">销毁</button>';
   box.innerHTML='<span class="dn">'+it.name+'</span>'+(it.desc||'')+(btns?('<br>'+btns):'');
@@ -743,7 +743,7 @@ function renderRecipeList(box, where){
   var html='', lastGrp='';
   for(var i=0;i<RECIPES.length;i++){
     var r=RECIPES[i];
-    if(r.where!==where) continue;
+    if(r.where!==where||techCost(r)>wisdom()) continue;
     if(r.trace && !bagCount(r.trace)) continue;
     if(where!=='bag' && r.grp && r.grp!==lastGrp){
       lastGrp=r.grp;
@@ -759,7 +759,7 @@ function renderRecipeList(box, where){
     }
     var sub = r.lv ? ('已 '+lv+'/'+max+' · '+r.desc) : (r.desc||ITEMS[r.out].desc||'');
     html+='<button class="frow'+(full?' max':'')+'" type="button" data-recipe="'+r.id+'"'+(full?' disabled':'')+'>'
-        + '<span class="fch">'+r.ch+'</span>'
+        + '<span class="fch">'+(r.out?itemArt(r.out):r.ch)+'</span>'
         + '<span class="fmeta">'
         +   '<span class="fname">'+r.name+'</span>'
         +   '<span class="fdesc">'+sub+'</span>'
@@ -771,22 +771,25 @@ function renderRecipeList(box, where){
 }
 
 function renderBag(){
+  setText($('purse'),'山钱 '+(META.coins||0));
   var grid=$('bagGrid');
   if(!grid) return;
   if(bagSel>META.bag.length-1) bagSel=Math.max(0, META.bag.length-1);
   var html='';
-  for(var i=0;i<bagCap();i++){
+  for(var i=0;i<Math.max(bagCap(),META.bag.length);i++){
     var s=META.bag[i];
     if(!s){ html+='<div class="slot empty"></div>'; continue; }
     var it=ITEMS[s.id];
     var wtag=(it.kind==='gear')?'<span class="wt">'+(it.slot==='blade'?WTYPE[it.wtype||'blade'].name:SLOTNAME[it.slot])+'</span>':'';
-    html+='<div class="slot'+(i===bagSel&&!eqSel?' sel':'')+'" data-slot="'+i+'">'+wtag+it.ch+(s.n>1?'<b>'+s.n+'</b>':'')+'</div>';
+    html+='<div class="slot'+(i===bagSel&&!eqSel?' sel':'')+'" data-slot="'+i+'">'+wtag+itemArt(s.id)+(s.n>1?'<b>'+s.n+'</b>':'')+'</div>';
   }
   grid.innerHTML=html;
+  $('loadout').innerHTML=kit().map((id,i)=>'<button type="button" data-hand="'+i+'">'+itemArt(id||'starter')+(i?'备武 '+i:'手持')+' · '+handName(id)+'</button>').join('');
   renderEquip();
   renderBagDetail();
   if(bagTab==='skill') renderSkill();
   if(bagTab==='pets') renderPets();
+  if(bagTab==='tech')renderTech();
   updateBagTabs();
   renderRecipeList($('bagRecipes'), 'bag');
 }
@@ -868,7 +871,7 @@ function chestGrid(stacks,cap,source){
     if(!stack){ html+='<span aria-hidden="true"></span>'; continue; }
     var it=ITEMS[stack.id];
     html+='<button type="button" data-action="'+source+'" data-index="'+i+'" aria-pressed="'+(stack===chestSelection)+'">'
-      +'<i class="'+it.kind+'">'+it.ch+'</i><span>'+it.name+'</span><b>×'+stack.n+'</b></button>';
+      +'<i class="'+it.kind+'">'+itemArt(stack.id)+'</i><span>'+it.name+'</span><b>×'+stack.n+'</b></button>';
   }
   return html;
 }
@@ -1050,10 +1053,10 @@ function snapshot(){
     return items.length?[key,copyChestItems(items)]:key;
   });
   return {
-    v:2, ob:3, seed:SEED, at:Date.now(), realm:realmId, layers:realmLayers, wind:surfaceWind,
-    p:[Math.round(P.x), Math.round(P.y)],
+    v:2, ob:3, seed:SEED, caverns:G.caverns, at:Date.now(), realm:realmId, layers:realmLayers, wind:surfaceWind,
+    p:G.annex?[G.annex.x,G.annex.y]:[Math.round(P.x), Math.round(P.y)],
     builds:bv, dead:dead, ndead:ndead, vis:vis, opened:opened,
-    g:{elapsed:Math.round(G.elapsed*10)/10, kills:G.kills, threat:G.threat,
+    g:{elapsed:Math.round(G.elapsed*10)/10, kills:G.kills, foundVault:!!G.foundVault, returnGate:G.returnGate, threat:G.threat,
        matsGained:G.matsGained, deaths:G.deaths||0,
        dt:Math.round((G.dayTime||0)*10)/10, dc:G.dayCount||1,
        nextHunt:G.nextHunt,bk:G.bossKills|0, kb:G.killedBosses||{}, bd:Object.keys(bossDone), sb:Object.keys(G.seenB||{})}
@@ -1068,6 +1071,8 @@ function loadRealmTerrain(sv){
   actCX=1e9; actCY=1e9;
   bossDone={}; G.seenB={};
   var gsv=sv.g||{};
+  G.caverns=!!sv.caverns;
+  G.returnGate=gsv.returnGate;G.foundVault=!!gsv.foundVault;G.skyStrike=null;
   G.bossKills=gsv.bk|0; G.nextHunt=gsv.nextHunt??G.elapsed+20;
   G.killedBosses=(gsv.kb && typeof gsv.kb==='object')?gsv.kb:{};
   G.dayTime=(typeof gsv.dt==='number')?gsv.dt:0;
@@ -1106,16 +1111,21 @@ function loadRealmTerrain(sv){
   }
   // 先还原建筑，再生成周围地形和气流，避开已有的营地。
   syncWorld(true);
+  resetFlight(sv.flight);
 }
 function respawn(){
+  G.annex=null;
+  G.skyStrike=null;
   hideOverlay('dead');
   enemies.length=0; bullets.length=0; drops.length=0; reviveQ.length=0; hazards.length=0;
   // 每次都回同一处：这座山的出生点
   P.x=START.x; P.y=START.y;
+  resetFlight();
   P.vx=0; P.vy=0;
   P.maxHp=G.mods.maxHp; P.hp=P.maxHp;
   P.swing=null; P.swingCd=0; P.dashT=0; P.dashCd=0; P.ultT=0; P.invuln=2.4;
   input.attack=false;
+  resetArmory();
   G.state='playing';
   document.body.classList.add('running');
   el.hud.classList.remove('is-hidden');
@@ -1140,6 +1150,7 @@ function toTitle(){
 }
 // ================= 流程 =================
 function startRun(opts){
+  G.annex=null;
   opts=opts||{};
   initRealms(opts.load);
   SFX.unlock();
@@ -1157,7 +1168,6 @@ function startRun(opts){
 
   bagOpen=false; benchOpen=false; buildMode=false; buildItem=null;
   hideOverlay('bag'); hideOverlay('bench'); hideOverlay('saves'); hideOverlay('anvil'); anvilOpen=false;
-  META.pets=META.pets.map(heroPetRecord);
   updateBuildBar();
   hideOverlay('title'); hideOverlay('dead'); hideOverlay('paused');
   input.attack=false;
@@ -1165,6 +1175,7 @@ function startRun(opts){
   el.hud.classList.remove('is-hidden');
 
   var g=(opts.load && opts.load.g)||{};
+  G.caverns=false;G.returnGate=null;G.foundVault=false;G.skyStrike=null;
   G.elapsed=g.elapsed||0; G.kills=g.kills||0; G.matsGained=g.matsGained||0;
   G.threat=g.threat||1; G.deaths=g.deaths||0;
   G.spawnTimer=4; G.nextHunt=20; G.nodeTimer=9;
@@ -1176,7 +1187,9 @@ function startRun(opts){
     G.bossKills=0; bossDone={}; G.seenB={plain:1};
     builds.length=0;
     buildWorld();
+    resetFlight();
   }
+  resetArmory();
   P.vx=0; P.vy=0; P.maxHp=G.mods.maxHp; P.hp=P.maxHp;
   G.campGrace=!opts.load;
   P.aim=.35; input.hasMouse=false; P.swing=null; P.swingCd=0; P.swings=0;
@@ -1282,6 +1295,7 @@ function teleportTo(b){
 }
 
 function drawBigMap(){
+  if(G.annex)return annexMap(true);
   var bw=mapBounds();
   var mw=Math.min(W-36, 940), mh=Math.min(H-168, 588);
   var sc=Math.min(mw/bw.w, mh/bw.h);
@@ -1318,23 +1332,11 @@ function drawBigMap(){
 
   ctx.beginPath(); ctx.rect(x,y,vw,vh); ctx.clip();
 
-  // 未至处的空格
-  ctx.strokeStyle='rgba(58,52,42,0.045)';
-  ctx.lineWidth=1;
-  var gstep=44;
-  for(var gx2=x;gx2<x+vw;gx2+=gstep){
-    ctx.beginPath(); ctx.moveTo(gx2+0.5,y); ctx.lineTo(gx2+0.5,y+vh); ctx.stroke();
-  }
-  for(var gy2=y;gy2<y+vh;gy2+=gstep){
-    ctx.beginPath(); ctx.moveTo(x,gy2+0.5); ctx.lineTo(x+vw,gy2+0.5); ctx.stroke();
-  }
-
   // 群系
   for(var k in visitedKeys){
     var pp=k.split(','), cx0=+pp[0], cy0=+pp[1];
     var b=BIOMES[pickBiome(cx0,cy0)];
-    ctx.fillStyle='rgba('+b.tint[0]+','+b.tint[1]+','+b.tint[2]+','+(b.tint[3]*2.2).toFixed(3)+')';
-    ctx.fillRect(SX(cx0*CHUNK), SY(cy0*CHUNK), CHUNK*sc, CHUNK*sc);
+    mapWash(SX((cx0+.5)*CHUNK),SY((cy0+.5)*CHUNK),CHUNK*sc*.94,b);
   }
 
   drawRealmMapEdges(SX,SY,sc);
@@ -1395,7 +1397,7 @@ function drawBigMap(){
   ctx.font='600 13px "Songti SC",serif';
   ctx.fillStyle='#f0c88d';
   var ly=y+vh+19;
-  ctx.fillText(realmId==='surface'?'洞 · 洞天　焚 · 焚界　溟 · 溟渊　'+windStatus():'归 · 返回刃山　　'+REALMS[realmId].hint,W/2,ly,W-22);
+  ctx.fillText(realmId==='surface'?'洞 · 洞天　焚 / 溟 · 建门　'+windStatus():'归 · 返回刃山　　'+REALMS[realmId].hint,W/2,ly,W-22);
   ctx.fillStyle='#d8e5df';
   ctx.font='12px "Songti SC",serif';
   ctx.fillText('靠近后按 E 或点提示　　红菱为守卫，金三角为祭坛',W/2,ly+18,W-26);
@@ -1415,6 +1417,7 @@ function drawBigMap(){
 }
 
 function drawMinimap(){
+  if(G.annex)return annexMap(false);
   var mm=clamp(W*0.17,82,152);
   var x=W-mm-18, y=W<=460?110:(W<=850?72:64);
   // 窄屏下首领条占用第二行，地图紧跟在血条下方。
@@ -1438,8 +1441,7 @@ function drawMinimap(){
     var pp=k.split(','), cx0=+pp[0], cy0=+pp[1];
     if(Math.abs(cx0-actCX)>3 || Math.abs(cy0-actCY)>3) continue;
     var b=BIOMES[pickBiome(cx0,cy0)];
-    ctx.fillStyle='rgba('+b.tint[0]+','+b.tint[1]+','+b.tint[2]+','+(b.tint[3]*2.9).toFixed(3)+')';
-    ctx.fillRect(MX(cx0*CHUNK), MY(cy0*CHUNK), CHUNK*sc+0.6, CHUNK*sc+0.6);
+    mapWash(MX((cx0+.5)*CHUNK),MY((cy0+.5)*CHUNK),CHUNK*sc*.94,b);
   }
 
   // 墙

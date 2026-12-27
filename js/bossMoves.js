@@ -7,6 +7,8 @@ function spokes(count,offset,at,length,width){
   return Array.from({length:count},(_,i)=>lane(0,0,offset+i*Math.PI/count,length,width,at));
 }
 const BOSS_MOVES={
+  clocklord:[{name:'错齿绞阵',hint:'先穿过斜缝，再换到直角空隙',zones:[...spokes(3,.22,1,580,43),...spokes(3,.75,1.67,540,44)]}],
+  lotus:[{name:'镜花双生',hint:'先离开花心，再闪回内圈',zones:[disk(0,0,114,.91),annulus(99,282,1.72),disk(0,0,63,2.49)]}],
   wolfking:[
     {name:'交牙扑月',hint:'离开交点，钻入两爪之间',zones:[lane(0,0,.55,410,55,.96),lane(0,0,-.55,410,55,.96)]}
   ],
@@ -60,6 +62,15 @@ const BOSS_MOVES={
   ]
 };
 
+// 全部落点一起提前，保留多段之间的换位时间和最后的反击窗口。
+const BOSS_WARNING_LEAD=1.05;
+for(const moves of Object.values(BOSS_MOVES)){
+  for(const move of moves){
+    for(const z of move.zones)z.at=Math.round((z.at-.15)*1000)/1000;
+    move.end=Math.max(...move.zones.map(z=>z.at));
+  }
+}
+
 const BOSS_PHASES=[[.5],[.65,.30]];
 function bossThresholds(id){return BOSS_PHASES[BOSSDEF[id].tier===4?1:0]}
 function bossStage(e){
@@ -94,7 +105,7 @@ function updateBossMove(e,dt,d){
     if(e.moveCd>0||d>510||e.mode!=='walk'||e.cast||e.marks?.length)return false;
     const move=BOSS_MOVES[e.bk][phase-2];
     e.pattern={move,x:P.x,y:P.y,angle:shotAngle(e,P),time:0,phase,
-      end:Math.max(...move.zones.map(z=>z.at))};
+      end:move.end};
     SFX.warning?.(e);
   }
   const cast=e.pattern,prev=cast.time;
@@ -119,8 +130,8 @@ function updateBossMove(e,dt,d){
 // 内沿和外沿一起点亮时结算。稍后的落点用虚线，不覆盖正在爆发的图形。
 function drawBossZone(g,z,time,color){
   const remaining=z.at-time;
-  if(remaining>1.2||remaining<-.23)return;
-  const progress=clamp(1-remaining/Math.min(1.2,z.at),0,1);
+  if(remaining>BOSS_WARNING_LEAD||remaining<-.23)return;
+  const progress=clamp(1-remaining/Math.min(BOSS_WARNING_LEAD,z.at),0,1);
   const impact=remaining<=0;
   g.save();
   g.translate(z.x,z.y);
@@ -142,7 +153,7 @@ function drawBossZone(g,z,time,color){
   path(1);
   g.fillStyle=impact?'#fff7dbaa':'#330c2054';g.fill();
   g.strokeStyle='#30101f99';g.lineWidth=5;g.stroke();
-  if(remaining>.8)g.setLineDash([10,7]);
+  if(remaining>.65)g.setLineDash([10,7]);
   g.lineWidth=2.6;g.strokeStyle=impact?'#fff7da':color;g.stroke();
   if(!impact){
     path(progress);
@@ -155,7 +166,7 @@ function drawBossZone(g,z,time,color){
 function drawBossPattern(e){
   const cast=e.pattern;
   ctx.save();
-  ctx.translate(cast.x,cast.y);ctx.rotate(cast.angle);
+  ctx.translate(cast.x,cast.y-groundZ(cast.x,cast.y));ctx.rotate(cast.angle);
   const color=BOSS_SHOTS[e.bk].color;
   for(const z of cast.move.zones)drawBossZone(ctx,z,cast.time,color);
   ctx.restore();

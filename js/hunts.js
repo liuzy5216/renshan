@@ -1,10 +1,10 @@
 // 主线只看本山图的首领战绩。图鉴属于人物，换山、换人时不能用图鉴跳过封印。
 const HUNTS=[
   {name:'初入刃山',need:1,ids:['wolfking','giant','stonebell','stormbird'],goal:'击败任意一位初境首领',tip:'猎野狗取兽骨，凿石堆取青石。在行囊制作唤狼令，找片空地使用。'},
-  {name:'破山入泽',need:1,ids:['jiao','mandrill','sunhart','bloodbat'],goal:'击败任意一位凶煞首领',tip:'在行囊用木料 ×4、铁矿 ×3 搭工作台，制作唤蛟令或惊魈令。也可乘风去空岛日坛。'},
-  {name:'冰火双印',need:2,ids:['flame','frost','kiln','whale'],goal:'击败两位不同的极境首领',tip:'用令召来赤炎兽、雪魄，或去焚界、溟渊的祭坛。每位首领只计一印。'},
+  {name:'破山入泽',need:1,ids:['jiao','mandrill','sunhart','bloodbat'],goal:'击败任意一位凶煞首领',tip:'从洞口下探采铁，再用木料 ×4、铁矿 ×3 搭工作台，制作唤蛟令或惊魈令。也可去空岛日坛，或带镜莲灯去溟渊。'},
+  {name:'冰火双印',need:2,ids:['flame','frost','kiln','whale'],goal:'击败两位不同的极境首领',tip:'用令召来赤炎兽、雪魄，或去焚界、溟渊的祭坛，也可带枢心钥去洞天。每位首领只计一印。'},
   {name:'六道业火',need:1,ids:['asura_king'],goal:'在焚界击败六臂阿修罗',tip:'在工作台制作修罗战令，前往焚界修罗坛献令。玉髓可用玉屑加工。'},
-  {name:'巨蟒环世',need:1,ids:['jormungandr'],goal:'在空岛击败尘世巨蟒',tip:'在工作台制作诸神黄昏令，乘风登上空岛后使用。'},
+  {name:'巨蟒环世',need:1,ids:['jormungandr'],goal:'在空岛击败尘世巨蟒',tip:'在工作台制作诸神黄昏令，上空岛后使用。乘风或攀通天藤都能上岛，岛上打妖可得藤种。'},
   {name:'沉眠海眼',need:1,ids:['cthulhu'],goal:'在溟渊击败克苏鲁之影',tip:'在工作台制作旧日之令，潜入溟渊，在深渊坛献令。'}
 ];
 const ENCOUNTERS={
@@ -97,6 +97,12 @@ function huntMaterials(recipe){
     const def=NODEDEF[source.type];
     return '先收集'+ITEMS[def.mat].name+' · '+def.label+'在'+huntBearing(source);
   }
+  if(realmId!=='cave'&&missing.some(k=>DEEP_ORES.includes(k))){
+    const cave=huntNearest(realmPassages.filter(g=>g.target==='cave'));
+    return cave?'去地下收集矿石 · 洞口在'+huntBearing(cave):'回到刃山，按 M 找洞口收集矿石';
+  }
+  if(missing.includes('alloy'))return '在工作台炼星纹钢 · 寒铁、银矿各 2，齿轮 2';
+  if(missing.includes('cog'))return '击败机械兽获取齿轮，或在工作台以铜铁加工';
   if(missing.includes('gem'))return '在工作台加工玉髓 · 每枚需要玉屑 ×3';
   return '先收集'+missing.map(k=>ITEMS[k].name).join('、');
 }
@@ -113,6 +119,10 @@ function huntDirection(id){
     const dest=realmId==='surface'?route.realm:'surface';
     points=realmPassages.filter(p=>p.target===dest);
     label=points[0]?.name||REALMS[dest].name;
+    if(!points.length&&['tide','ash'].includes(dest)){
+      const id='portal_'+dest,name=ITEMS[id].name;
+      return bagCount(id)?'在刃山行囊选择'+name+'并落成':'智慧 10 · 工作台制作'+name+' · '+costText(RECIPES.find(r=>r.out===id).cost);
+    }
     if(!points.length&&dest==='sky')return '等待上升气流，按 M 找「风」';
   }else if(route.altar){
     points=altars.filter(a=>a.bk===id);

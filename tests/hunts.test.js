@@ -102,7 +102,7 @@ test('任务指引随取材、制作、跨境和到达祭坛而改变',()=>{
   assert.match(g.huntDirection('wolfking'),/材料已齐/);
   g.craft('token_wolf');
   assert.match(g.huntDirection('wolfking'),/空地.*使用唤狼令/);
-  assert.match(g.huntDirection('cthulhu'),/深泉/);
+  assert.match(g.huntDirection('cthulhu'),/智慧 10.*听潮门/);
   enter(g,'sky');
   assert.match(g.huntRecipe('jormungandr'),/工作台.*诸神黄昏令/);
   assert.match(g.huntDirection('jormungandr'),/收集|加工玉髓/);

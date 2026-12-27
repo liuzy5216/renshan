@@ -39,8 +39,9 @@ test('洞天岩壁分段，保留山道、负坐标交点和原有障碍下标',
   assert.ok(walls.slice(-9).every(w=>w.k==='cavewall' && !w.dead));
 });
 
-test('初始角色能挥刀凿穿一段岩壁，清除碰撞和寻路遮挡，重载保留缺口',()=>{
+test('初始角色能挥镐凿穿一段岩壁，清除碰撞和寻路遮挡，重载保留缺口',()=>{
   const store={}, g=mountain('cave',store);
+  g.switchHand(1);
   g.P.x=305; g.P.y=0; g.P.aim=Math.PI;
   const wall=g.walls.find(w=>g.obHit(w,224,0,1));
   assert.equal(wall.k,'cavewall');
@@ -64,6 +65,7 @@ test('初始角色能挥刀凿穿一段岩壁，清除碰撞和寻路遮挡，�
 
 test('遗迹断墙和天然断崖可拆，妖物伤害不变，倒塌只掉一次材料',()=>{
   const g=mountain();
+  g.switchHand(1);
   for(const kind of ['ruinwall','cliff']){
     const w=g.walls.find(w=>w.k===kind);
     const p=g.obCenter(w);

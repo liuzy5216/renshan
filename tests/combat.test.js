@@ -49,11 +49,11 @@ test('普通怪与首领有基础加成，时间成长在十二分凶封顶',()=
     g.G.threat=threat;
     g.G.bossKills=2;
     const e=g.spawnEnemy('dog',500,300);
-    assert.ok(Math.abs(e.hp-g.ETYPES.dog.hp*(1+pressure*.11)*1.28*1.35)<1e-6);
-    assert.ok(Math.abs(e.dmg-g.ETYPES.dog.dmg*(1+pressure*.04)*1.14*1.18)<1e-6);
+    assert.ok(Math.abs(e.hp-g.ETYPES.dog.hp*(1+pressure*.11)*1.28*1.68)<1e-6);
+    assert.ok(Math.abs(e.dmg-g.ETYPES.dog.dmg*(1+pressure*.04)*1.14*1.36)<1e-6);
     for(const [id,d] of Object.entries(g.BOSSDEF)){
       const boss=g.spawnBoss(id,600,300);
-      assert.equal(boss.hp,Math.round(d.hp*1.8*1.46*(1+pressure*.028)));
+      assert.equal(boss.hp,Math.round(d.hp*1.98*1.46*(1+pressure*.028)));
       assert.equal(boss.hp,boss.maxHp);
     }
   }
@@ -98,6 +98,7 @@ test('旧铭和法宝能混搭四件，满格选替换，重载、卸下和重�
 
 test('六件技能饰品都有可用配方，挥斩、闪身、反击和怒斩可组合触发',()=>{
   const g=start();
+  g.META.research=18;
   const recipes=g.RECIPES.filter(r=>r.grp==='技能饰品');
   assert.equal(recipes.length,6);
   for(const r of recipes){

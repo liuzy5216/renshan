@@ -6,11 +6,11 @@
 <title>刃山 · 五境行</title>
 <meta name="description" content="水墨斜视角动作冒险。踏遍五境，狩猎百怪，以妖技替换怒斩绝学。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23E9E1CE'/%3E%3Cpath d='M7 27 L21 5 L25 8 L11 30 Z' fill='%23191713'/%3E%3Cpath d='M7 27 L11 30 L6 31 Z' fill='%23A8332A'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/style.css?v=boss3">
-<link rel="stylesheet" href="css/scene.css?v=boss3">
-<link rel="stylesheet" href="css/heroes.css?v=boss3">
-<link rel="stylesheet" href="css/bestiary.css?v=boss3">
-<link rel="stylesheet" href="css/chest.css?v=boss3">
+<link rel="stylesheet" href="css/style.css?v=1.1.0">
+<link rel="stylesheet" href="css/scene.css?v=1.1.0">
+<link rel="stylesheet" href="css/heroes.css?v=1.1.0">
+<link rel="stylesheet" href="css/bestiary.css?v=1.1.0">
+<link rel="stylesheet" href="css/chest.css?v=1.1.0">
 </head>
 <body>
 <div id="stage">
@@ -32,6 +32,9 @@
           <span class="val" id="hpText">100</span>
         </div>
         <div class="meter">
+          <span>法</span><div class="bar"><i id="manaFill"></i></div><span class="val" id="manaNum">80</span>
+        </div>
+        <div class="meter">
           <span>怒</span>
           <div class="bar rage" id="rageBar"><i id="rageFill"></i></div>
           <span class="val tiny" id="ultName">怒斩</span>
@@ -41,8 +44,12 @@
           <div class="bar xp"><i id="xpFill"></i></div>
           <span class="val tiny" id="lvText">一</span>
         </div>
+        <div class="meter" id="flightMeter" hidden title="御风体力 · 落地恢复">
+          <span id="flightLabel">飞</span><div class="bar"><i id="flightFill"></i></div><span class="val" id="flightValue">100</span>
+        </div>
       </div>
       <button id="huntTracker" type="button" title="查看主线与召唤方式（J）">主线 ›</button>
+      <div id="omen"></div>
       <div class="mats" id="mats"></div>
     </div>
 
@@ -74,9 +81,11 @@
       </button>
     </div>
 
-    <div id="quickbar" class="quickbar"></div>
+    <button type="button" id="wheelBtn">R · 换武</button>
+    <div id="armWheel" hidden></div>
+    <div id="quickbar"  class="quickbar"></div>
 
-    <div class="hud-keys">WASD 走位 · 左键挥斩 · 空格闪身 · 右键/Q 怒斩 · 1-5 快捷物 · I 行囊 · E 交互 · M 地图 · J 主线 · B 图鉴</div>
+    <div class="hud-keys">WASD 走位 · R 换武 · 左键攻击 · 空格闪身 · 右键/Q 怒斩 · 1-5 快捷物 · I 行囊 · E 交互 · M 地图 · J 主线 · B 图鉴</div>
   </div>
 
   <button id="benchTip" class="bench-tip is-hidden" type="button">按 E · 工作台</button>
@@ -123,23 +132,38 @@
   </dialog>
   <dialog id="guide">
     <form method="dialog"><button aria-label="关闭指南" autofocus>×</button></form>
-    <h2>游玩指南</h2>
+    <h2>游玩指南 · v1.1.0</h2>
     <h3>人物与山图</h3>
-    <p>先选人物，再选一座山。同一人物可以带着装备、修行和已解锁的绝技走进不同山图。在暂停菜单存档并退出，就能换人或换山。</p>
+    <p>创建人物和山图时会随机取名，可以改写。十三种出身各有独门修行，按 I 进入「修行」，从境二开始分配特长点。同一人物可以带着装备、修行和已解锁的绝技走进不同山图。在暂停菜单存档并退出，就能换人或换山。</p>
     <h3>踏遍五境</h3>
-    <p>按 M 查看山图。找地裂或洞口下探洞天，沿火山裂隙进入焚界，从深泉潜入溟渊。看到「风」时，赶在风停前走进气流，按 E 或点提示乘风上岛。气流每次都会换地方，空岛上朝云隙移动即可自动御风飞过，回程沿垂云藤滑下。</p>
+    <p>按 M 查看山图。从洞口下探洞天开采金属与玉脉。陡崖要绕行，从缓坡登高，智慧达到 10 后，在工作台制作烬火门或听潮门，带到刃山落成，靠近按 E 前往焚界或溟渊。看到「风」时，赶在风停前走进气流，按 E 或点提示乘风上岛。气流每次都会换地方。回程沿落脚处的垂云藤滑下。</p>
+    <p>朝云隙移动就会御风，悬空也消耗体力。看左上「飞」条，落地恢复，耗尽自动回岸，恢复至 25 可再飞。集齐冰火双印后，上岛打妖或开遗迹宝箱能拿到通天藤种子。带回地表，在行囊点「种下」，每次攀爬随机抵达一座空岛。</p>
+    <h3>备武与科技</h3>
+    <p>按 R 打开轮盘，点选兵器或按 1–3，滚轮也能快切。按 I 选中背包里的兵器，放入两个备武位之一。镐和锤凿岩，斧头伐木，用错工具只能磨掉少许耐久。鼠标朝向的 80° 内能看清藏在影子里的敌人。</p>
+    <p>用弩或法术书时，按住左键收紧准星，松开发射。法术书每次耗 14 法力，折径杖耗 26 法力且不伤敌。法力自动恢复，蓝露饮可补 55。破阵罐向准星方向投掷。</p>
+    <p>按 I 打开「科技」。首次制作每种物品增加 2 点智慧，重复制作加 1，研读机巧残图加 3。智慧达到 4、10、18 时解锁新设计。铜芯人起始智慧 6，琉璃机偶起始智慧 10。</p>
     <h3>山势与筑造</h3>
     <p>山路走起来一样快。遇到矮岭可以绕行或挥斩凿开。飞刃、弩箭和敌方弹幕能越过岩壁，木栅栏和石垒能拦截双方射弹。</p>
-    <p>选平地建造，靠近自建木栅栏或石垒按 E 收回。挥斩断墙和洞天岩壁能凿开道路。</p>
+    <p>选平地建造，靠近自建木栅栏或石垒按 E 收回。用镐或锤敲击断墙和洞天岩壁能凿开道路。大遗迹的封石无法拆除，从南侧进入，按石门所示顺序靠近「日、月、星」石印，按 E 或点提示激活。点错要重新开始。门上若写着「斩野猪」「破狼王」或「携玉髓」，先满足条件，再靠近「验」按 E。「灭枢主」和「斩花母」要求先击败千机枢主或镜湖花母。「入地宫」要到三条回廊尽头找机关，点亮后从南门返回。地刺亮橙色后会刺出，开门后停转。</p>
+    <h3>山中异象</h3>
+    <p>雾天远处视野受限。雷雨和火雨时躲开红圈。遇到「星落」先避开金圈，再拾取寒铁。「金风」期间斩妖所得山钱翻倍。「机潮」会引来机械兽，优先打掉负责修理的织补蛛，重锤能克制机械护甲。</p>
+    <h3>日影与伏击</h3>
+    <p>早晚影长，正午影短。小怪会躲进树木、山岩和建筑投下的阴影，偶尔露出一点眼光。靠近、打中它或拆掉遮挡物就能让它现身。夜间、洞天和溟渊没有日影。冲锋会冲过你原来的位置，注意侧闪。近战怪受重伤后会后撤回气，追近或再打中就能打断。远程怪会边退边射。怪物连续 30 秒没受伤会快速回血，命中即可打断。</p>
     <h3>主线与首领</h3>
     <p>按 J 或点左上「主线」。每章都列出目标、去向和配方。前两章各击败一位首领，第三章要集齐两枚不同的印记。神话三战依次挑战六臂阿修罗、尘世巨蟒和克苏鲁之影。</p>
-    <p>召唤令在对应维度使用，祭坛靠近后按 E 献祭。雷鹏只在白天空岛偶遇，赤翼夜侯只在夜间洞天偶遇。奇遇可以跳过。</p>
+    <p>召唤令在对应维度使用，祭坛靠近后按 E 献祭。雷鹏只在白天空岛偶遇，赤翼夜侯只在夜间洞天偶遇。奇遇可以跳过。在工作台制镜莲灯，到溟渊召唤镜湖花母。制枢心钥，到洞天召唤千机枢主。</p>
     <p>看首领血条上的刻度。普通首领在 50% 生命时狂暴，神话首领在 65% 时狂暴，30% 时使出终式。地面亮纹扩到边缘时命中，多段招式要看下一处预警。等「收招」出现再反击。按 B 可查看每一招的躲法和掉落。</p>
     <p>行囊有四个饰品位，铭和法宝可以混搭，同名限戴一件。在行囊随身制作飞羽扣和震山铃，更多技能饰品可在工作台和锻器台打造。</p>
+    <h3>营地与宠物</h3>
+    <p>斩妖三只，筑师鲁七可用 16 木、12 石和 6 藤代建能回血的小筑。斩妖八只可找图师换残图。击败第一、第二位首领后，牧人、机师会先后来到营地。</p>
+    <p>首个新开的遗迹箱里有狐契或鹿契，商人出售青翎契。也可以用齿轮和精密仪器制作星轮蜂契、铁蹄驹契。按 I 进入「宠物」召唤一只同伴，选坐骑会自动骑上。</p>
+    <h3>山钱与行囊</h3>
+    <p>斩妖五只，行脚商人多宝来到营地。击败首位首领，铸甲隐士莫冶入驻。打开封门遗迹、救出白芷，也能提前请来多宝。宝箱有机会开出镇门符，机械兽可掉落飞轮芯或机心灯。</p>
+    <p>打妖、首次开遗迹宝箱、向营地商人卖出物品都能赚山钱。山钱跟着人物走，行囊里可看余额。商人的「买入」里有武器、护具、饰品和秘境传送符。行囊满时，同类仍可叠放，装不下的东西留在原地，腾出位置后走近再捡。</p>
     <h3>宝箱与战利品</h3>
     <p>靠近箱子按 E，点选物品后可指定数量或取整组，剩下的留在箱里。妖材可在行囊中炼制，每位首领还会掉落专属武器和固定材料。每个人物首次击败三位神话首领时，各得一件技能饰品，之后可在锻器台重铸。行囊满时，去图鉴的「待领」取回专属掉落。</p>
     <h3>妖物绝技 · 怒斩替换</h3>
-    <p>按 B 打开图鉴，查看每种妖物的击杀与掉落任务。完成后即可在图鉴中将其绝技设为主动「怒斩」，怒气攒满后按右键或 Q 直接打出该怪物的专属大招。</p>
+    <p>智慧 4 时在工作台制作引魄铃，佩戴后击杀小怪有 4% 概率掉魄，首领为 14%。按 B 在图鉴装备一枚化形魄，变身并继承它的绝技，怒气攒满后按右键或 Q 直接打出该怪物的专属大招。</p>
     <h3>操作</h3>
     <p>WASD 移动，鼠标瞄准，按住左键挥斩，空格闪身，右键或 Q 怒斩。I 行囊，1–5 快捷物品，M 山图，Esc 暂停。</p>
     <p>触屏时，左侧拖动走位，右侧拖动挥斩。点右上角的「鉴」查看图鉴。</p>
@@ -171,14 +195,16 @@
   <div id="bag" class="overlay is-hidden">
     <button class="ov-x" type="button" data-close="bag" aria-label="关闭" title="关闭（Esc）">×</button>
     <div class="bag-wrap">
-      <div class="lv-kicker">随身 · 行囊</div>
+      <div class="lv-kicker">随身 · 行囊　<span id="purse"></span></div>
       <h2 class="lv-title">行囊</h2>
       <div class="bag-tabs" id="bagTabs">
         <button type="button" data-tab="inv" class="on">行囊</button>
         <button type="button" data-tab="skill">修行</button>
-        <button type="button" data-tab="pets">器灵</button>
+        <button type="button" data-tab="tech">科技</button>
+        <button type="button" data-tab="pets">宠物</button>
       </div>
       <div class="bag-pane" data-pane="inv">
+        <div id="loadout"></div>
         <div class="inv-layout">
           <div class="equip-col">
             <p class="col-kick">装备 · 四件饰品可同时生效</p>
@@ -196,6 +222,7 @@
         <p class="bag-hint">铭和法宝共用四格，同名限戴一件。点选物品装上，或拖到指定格子替换。双击装备可卸下。</p>
       </div>
       <div class="bag-pane is-hidden" data-pane="skill" id="skillPane"></div>
+      <div class="bag-pane is-hidden" data-pane="tech" id="techPane"></div>
       <div class="bag-pane is-hidden" data-pane="pets" id="petPane"></div>
       <button id="bagBack" class="ghost-btn" type="button">合上行囊</button>
     </div>
@@ -220,9 +247,6 @@
       <h2 class="lv-title">锻器台</h2>
       <p class="bench-wear" id="anvilWear"></p>
       <div id="anvilList" class="forge-list"></div>
-      <div class="bag-sub">唤灵</div>
-      <p class="bench-wear">多余的兵器喂墨核，唤成器灵：跟着你打、替你采料、帮你守点。在行囊「器灵」页指派。</p>
-      <div id="awakenList" class="forge-list"></div>
       <p class="bag-note" id="anvilNote"></p>
       <button id="anvilBack" class="ghost-btn" type="button" style="margin-top:20px">离开锻器台</button>
     </div>
@@ -274,6 +298,7 @@
         </div>
       </div>
       <div class="npc-bubble" id="npcBubble">「客官，山路迢迢，我这行囊里藏着山外奇珍，只要你带够了金银玉石或灵芝兽骨，尽管开口挑！」</div>
+      <div id="marketNav" hidden></div>
       <div class="npc-list" id="npcList"></div>
       <button id="npcBack" class="ghost-btn" type="button" style="align-self:center">抱拳告别</button>
     </div>
@@ -322,12 +347,12 @@
       const tag=document.createElement('script');
       tag.onload=resolve;
       tag.onerror=()=>{tag.remove();reject(new Error(name))};
-      tag.src='js/'+name+'.js?v=boss3';
+      tag.src='js/'+name+'.js?v=1.1.0';
       document.body.appendChild(tag);
     });
   }
   try{
-    for(const name of ['config','hunts','bossMoves','terrain','audio','items','world','entities','ui','scene','realms','bestiary','heroes','yuzu','game']){
+    for(const name of ['config','hunts','bossMoves','terrain','audio','items','world','flight','ruins','trade','sunlight','entities','ui','scene','realms','frontier','armory','conditions','journey','illustrations','bestiary','heroes','yuzu','game']){
       try{await load(name)}catch{await load(name)}
     }
     stage.inert=false;

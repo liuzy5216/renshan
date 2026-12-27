@@ -54,6 +54,7 @@ const SOULS={
   kiln:soul('熔炉君','熔心铸印',1,'焚城',10,'焚烧周身敌人，沿刃向喷出一枚巨火球。',p=>{ soulBlast(p,278,3.4,'burn'); soulShots(p,1,0,4,'burn',5,17); }),
   whale:soul('吞潮鲸','鲸落幽珀',1,'吞海',11,'将大范围敌人卷入寒潮，回复 18% 生命。',p=>{ soulBlast(p,374,3.8,'pull'); soulHeal(P.maxHp*0.18); })
 };
+frontierSouls();
 registerMonsterLoot(SOULS);
 
 function codex(){
@@ -72,13 +73,9 @@ function soulHunt(id){
   const records=codex().hunts;
   return records[id]||(records[id]={kills:0,loot:0});
 }
-function awardSoul(id){
-  const rec=soulHunt(id), def=SOULS[id];
-  if(rec.earned || rec.kills<def.goal || rec.loot<1) return;
-  rec.earned=true;
-  codex().unread=id;
-  banner('领悟「'+def.name+' · '+def.skill+'」','按 B 打开图鉴，可将其设为当前怒斩绝技');
-  SFX.level();
+// 化形魄是独立佩饰，存放于人物图鉴的专用魄位。妖材和击杀计数只作记录。
+for(const [id,def] of Object.entries(SOULS)){
+  ITEMS['spirit_'+id]={name:def.name+'魄',kind:'spirit',soulId:id,ch:'魄',desc:'在图鉴装备，化形并继承'+def.skill};
 }
 function recordHunt(e){
   const id=e.type==='boss'?(e.bk||'giant'):e.type;
@@ -94,7 +91,7 @@ function recordHunt(e){
     dropTrophy(e,'relicMyth_'+id);
     rec.relicAwarded=true;
   }
-  awardSoul(id);
+  trySoulDrop(e,id);
   metaDirty=true;
 }
 // 死亡结算时就记入人物存档。回城、换境或重新载入导致地面物消失时，仍可从图鉴领取。
@@ -104,24 +101,27 @@ function dropTrophy(e,item){
   pending[item].n++;
   spawnDrop(e.x,e.y,item,1,120,{home:true,pickupDelay:0.25,trophy:true});
 }
-function pickupTrophy(item){
+function pickupTrophy(item,counted=false){
   const book=codex(), stack=book.pending[item], it=ITEMS[item];
   if(!stack) return;
+  if(it.soulId)return ownSoul(it.soulId);
   const fits=bagAdd(item,1);
   if(fits){
+    if(counted)stack.counted--;
     stack.n--;
     if(!stack.n) delete book.pending[item];
   }else{
     stack.counted++;
     book.unread=it.bossId||it.source;
   }
-  if(it.source) collectTrace(it.source,1);
+  if(it.source&&!counted) collectTrace(it.source,1);
   pushText(P.x,P.y-(it.slot==='relic'?123:it.bossId?96:69),0,(fits?'+1 ':'图鉴待领 · ')+it.name,it.bossId?18:15,false);
   metaDirty=true;
 }
 function claimTrophy(item){
   const pending=codex().pending, stack=pending[item], it=ITEMS[item];
-  if(!stack || !bagAdd(item,stack.n)) return false;
+  if(!stack || (!it.soulId&&!bagAdd(item,stack.n))) return false;
+  if(it.soulId)ownSoul(it.soulId);
   if(it.source && stack.n>stack.counted) collectTrace(it.source,stack.n-stack.counted);
   delete pending[item];
   // 手动领取有可能早于自动拾取，只清掉本次结算的物品，不动玩家丢出的同名物品。
@@ -136,7 +136,7 @@ function collectTrace(id,n){
   const rec=soulHunt(id);
   rec.loot+=n;
   G.matsGained+=n;
-  awardSoul(id);
+
   metaDirty=true;
   return true;
 }
@@ -146,10 +146,10 @@ function soulBattleProfile(id){
   if(SOULS[id].combat) return SOULS[id].combat;
   const boss = !!BOSSDEF[id];
   const flameSet = new Set(['rakshasa','asura','wick','salamander','flame','sunhart','kiln','asura_king']);
-  const frostSet = new Set(['deepone','medusa','geode','moth','ray','jelly','frost','whale','stonebell','jiao']);
-  const thunderSet = new Set(['stormbird','garuda','kite','crane']);
+  const frostSet = new Set(['wisp','lotus','deepone','medusa','geode','moth','ray','jelly','frost','whale','stonebell','jiao']);
+  const thunderSet = new Set(['coil','needle','mender','clocklord','stormbird','garuda','kite','crane']);
   const voidSet = new Set(['ink','spitter','splitter','mini','color','tentacle','cthulhu','nine_fox','anubis']);
-  const bleedSet = new Set(['dog','wolf','boar','charger','minotaur','berserker','valkyrie','xingtian','bat','thorn','wolfking','giant','mandrill','bloodbat','scarab','cyclops']);
+  const bleedSet = new Set(['briar','brassbug','dog','wolf','boar','charger','minotaur','berserker','valkyrie','xingtian','bat','thorn','wolfking','giant','mandrill','bloodbat','scarab','cyclops']);
   if(id==='jormungandr'){
     return {
       ult:{kind:'venom_ring',label:'环世毒环',desc:'毒环向外扩散，使沿途敌人中毒'},
@@ -182,7 +182,7 @@ function soulBattleProfile(id){
     return {
       ult:{kind:'void_pull', label:'虚空吸噬', desc:'怒斩牵引群妖并回复 6% 生命'},
       dash:{kind:'shadow_clone', label:'残影幻身', desc:'闪身留下牵引敌人的残影震波'},
-      shot:{kind:'homing_split', label:'追踪分裂', desc:'飞刃/剑气自动追踪并分裂穿透'}
+      shot:{kind:'homing_split', label:'追踪分裂', desc:'飞刃分裂穿透，沿瞄准方向微调，最多偏转 5°'}
     };
   }
   if(bleedSet.has(id)){
@@ -248,6 +248,7 @@ function soulLunge(power,dist,mult,fx,smash){
   const touched=new Set(), dx=Math.cos(P.aim)*8, dy=Math.sin(P.aim)*8;
   soulGuard(0.45); P.dashT=0;
   for(let n=0;n<dist;n+=8){
+    if(groundZ(P.x+dx,P.y+dy)-groundZ(P.x,P.y)>5.45)break;
     if(hitWall(P.x+dx,P.y+dy,P.r)){
       if(smash) damageWall(P.x+dx,P.y+dy,P.r+15,power*5);
       break;
@@ -301,7 +302,7 @@ const codexIds=Object.keys(SOULS).filter(id=>!BOSSDEF[id]).concat(HUNTS.flatMap(
 let codexTab='全部', codexId='dog', huntPage=0;
 function pendingItems(id){
   const pending=codex().pending;
-  return ['relicMyth_'+id,'relicWeapon_'+id,'trace_'+id].filter(key=>pending[key]);
+  return ['spirit_'+id,'relicMyth_'+id,'relicWeapon_'+id,'trace_'+id].filter(key=>pending[key]);
 }
 const codexFilters={
   '主线':()=>false,
@@ -376,11 +377,6 @@ function codexPortrait(canvas,id,large){
   }
   drawCreature(e,g);
 }
-function codexTask(label,current,goal){
-  const done=current>=goal;
-  return '<div class="codex-task'+(done?' done':'')+'"><span>'+(done?'◆':'◇')+'</span> '+label+
-    '<strong>'+Math.min(current,goal)+' / '+goal+'</strong></div>';
-}
 function renderBestiary(reveal){
   const book=codex(), ids=codexIds.filter(codexFilters[codexTab]);
   const num=codexIds.filter(codexFilters['已解锁']).length;
@@ -389,14 +385,14 @@ function renderBestiary(reveal){
   const quest=codexTab==='主线';
   setText($('codexTitle'),quest?'五境行记':'怪物图鉴');
   $('bestiary').classList.toggle('quests',quest);
-  setText($('codexCount'),quest?'本山进度 '+(huntStage()<0?HUNTS.length:huntStage())+' / '+HUNTS.length:'已解锁绝技 '+num+' / '+codexIds.length);
+  setText($('codexCount'),quest?'本山进度 '+(huntStage()<0?HUNTS.length:huntStage())+' / '+HUNTS.length:'已获化形魄 '+num+' / '+codexIds.length);
   $('codexFilter').innerHTML=Object.keys(codexFilters).map(key=>
     '<button type="button" data-filter="'+key+'" aria-pressed="'+(codexTab===key)+'">'+key+'</button>').join('');
   if(quest){renderHunts(reveal);return}
   const list=$('codexList'), detail=$('codexDetail');
   list.innerHTML=ids.map(id=>{
     const rec=book.hunts[id]||{}, def=SOULS[id];
-    const status=codexFilters['待领'](id)?'待领':book.equipped===id?'当前怒斩':rec.earned?'已解锁':Math.min(rec.kills||0,def.goal)+' / '+def.goal;
+    const status=codexFilters['待领'](id)?'待领':book.equipped===id?'当前怒斩':rec.earned?'已解锁':'斩 '+(rec.kills||0);
     return '<button type="button" data-beast="'+id+'" aria-pressed="'+(id===codexId)+'">'+
       '<canvas width="96" height="96" aria-hidden="true"></canvas><span>'+def.name+'</span>'+
       '<small class="'+(rec.earned?'obtained':'')+'">'+status+'</small></button>';
@@ -410,7 +406,7 @@ function renderBestiary(reveal){
       return;
     }
     list.innerHTML='<p>尚未解锁绝技</p>';
-    detail.innerHTML='<p>完成任一妖物的狩猎与收集任务，即可解锁它的专属怒斩绝技。<br>已解锁的绝技会随人物前往其他山图。</p>';
+    detail.innerHTML='<p>佩戴引魄铃斩妖，才有机会获得化形魄。<br>在图鉴中装备一枚魄，化形成对应妖物并获得绝技。</p>';
     return;
   }
   const id=codexId, boss=BOSSDEF[id], def=SOULS[id], rec=book.hunts[id]||{};
@@ -427,9 +423,9 @@ function renderBestiary(reveal){
   const cp=soulBattleProfile(id);
   const mythRelic=MYTH_RELICS[id];
   const claims=pendingItems(id).map(key=>{
-    const full=bagCount(key)===0 && META.bag.length>=bagCap();
+    const full=!ITEMS[key].soulId&&bagCount(key)===0 && META.bag.length>=bagCap();
     return '<div class="codex-task"><span>'+ITEMS[key].name+' ×'+book.pending[key].n+'</span>'+
-      '<strong>'+(full?'行囊已满':'<button type="button" data-claim="'+key+'">领取到行囊 ›</button>')+'</strong></div>';
+      '<strong>'+(full?'行囊已满':'<button type="button" data-claim="'+key+'">领取 ›</button>')+'</strong></div>';
   }).join('');
   detail.innerHTML=
     '<div class="codex-profile"><canvas width="320" height="320" aria-hidden="true"></canvas><div>'+
@@ -438,8 +434,9 @@ function renderBestiary(reveal){
     (boss?'<p>'+ENCOUNTERS[id].tip+'</p><button class="hunt-back" type="button" data-route="'+id+'">'+(huntLock(id)||'已解封')+' · 查看召唤方式 ›</button>':'')+
     (boss?bossMoveGuide(id):'')+
     (claims?'<div class="codex-label">待领掉落</div>'+claims:'')+
-    '<div class="codex-label">狩猎任务<span>共斩 '+(rec.kills||0)+'　·　累计收集 '+(rec.loot||0)+'</span></div>'+
-    codexTask('击杀'+def.name,rec.kills||0,def.goal)+codexTask('收集专属掉落「'+def.loot+'」',rec.loot||0,1)+
+    '<div class="codex-label">狩猎记录<span>共斩 '+(rec.kills||0)+'　·　累计收集 '+(rec.loot||0)+'</span></div>'+
+    (CARRIED[id]?'<p>随身携带「'+ITEMS[CARRIED[id]].name+'」 · 击败时有 16% 概率掉落。</p>':'')+
+    (MACHINES.includes(id)?'<p>必掉齿轮 · 23% 精密仪器 · 8% 机巧残图</p>':'')+
     '<p>'+ITEMS[trace].desc+(craftMap[id]?' 可在工作台/锻器台秘炼高阶装备「'+craftMap[id]+'」。':'')+'</p>'+
     (weapon?'<div class="codex-label">首领掉落<span>兵器与妖材每战必掉</span></div>'+
       '<p><b>「'+weapon.name+'」</b> '+weapon.effect+'</p>'+
@@ -449,14 +446,14 @@ function renderBestiary(reveal){
     '<div class="codex-label">专属怒斩绝技<span>怒气满 100 时替换基础怒斩</span></div>'+
     '<h4>'+def.skill+'</h4><p>'+def.desc+'</p>'+
     (cp?
-      '<div class="codex-label">连携式势<span>设为当前怒斩后同时强化招式</span></div>'+
+      '<div class="codex-label">连携式势<span>装备化形魄后同时强化招式</span></div>'+
         '<p><b>怒斩 · '+cp.ult.label+'：</b>'+cp.ult.desc+'</p>'+
         '<p><b>闪身 · '+cp.dash.label+'：</b>'+cp.dash.desc+'</p>'+
         '<p><b>剑气 · '+cp.shot.label+'：</b>'+cp.shot.desc+'</p>':'')+
     (rec.earned?
-      '<div class="codex-act"><button type="button" id="equipSoul">'+(equipped?'恢复基础怒斩':'设为当前怒斩')+'</button>'+
+      '<div class="codex-act"><button type="button" id="equipSoul">'+(equipped?'卸下化形魄':'装备化形魄')+'</button>'+
       '<span>'+(equipped?'当前怒斩已替换为「'+def.skill+'」 · ':'')+'怒气满按右键 / Q 施放</span></div>':
-      '<p class="codex-reward">完成两项任务，解锁'+def.name+'专属怒斩「'+def.skill+'」</p>');
+      '<p class="codex-reward">智慧 4 后在工作台制作引魄铃。佩戴后击杀该妖物有'+(boss?14:4)+'% 概率掉落化形魄。</p>');
   codexPortrait(detail.querySelector('canvas'),id,true);
   detail.scrollTop=0;
   syncSoulButton();

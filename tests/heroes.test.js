@@ -28,6 +28,7 @@ test('行囊、修行和图鉴跟随人物，建筑、昼夜和宝箱跟随山�
   game.bagAdd('mu', 2);
   for (let i=0; i<3; i++) game.recordHunt({type: 'dog', x: 0, y: 0});
   game.collectTrace('dog', 1);
+  game.ownSoul('dog');
   assert.ok(game.soulHunt('dog').earned);
   game.codex().equipped = 'dog';
   game.P.x = -27;

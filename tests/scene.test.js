@@ -7,6 +7,8 @@ test('五境主循环、图鉴、山图、缩放和投影渲染不改变世界�
   g.frame(12);
   g.createHero('听澜','storm');
   g.enterMountain(0,'风雪渡');
+  g.builds.push({type:'portal_ash',x:429,y:360},{type:'portal_tide',x:295,y:360});
+  g.rebuildSolids();
   for(const id of ['surface','cave','surface','sky','surface','tide','surface','ash']){
     if(id!==g.realmId)g.enterPassage(g.realmPassages.find(p=>p.target===id));
     g.update(.02);
@@ -69,7 +71,7 @@ test('五境的矮岭稀疏且固定，阻挡行走和建造，凿开后重载�
     const w=ridges[0],p=g.obCenter(w);
     assert.ok(g.hitWall(p.x,p.y,1));
     assert.ok(!g.buildOkAt('fence',p.x,p.y));
-    g.hurtObstacle(w,999,p.x,p.y,true);
+    g.G.mods.wtype="pick";g.hurtObstacle(w,999,p.x,p.y,true);
     assert.ok(!g.hitWall(p.x,p.y,1));
     g.loadRealmTerrain(g.snapshot());
     assert.ok(g.genChunk(w.cx,w.cy).walls[w.idx].dead);
@@ -202,7 +204,7 @@ test('主循环在气流中绘制升空动作，跨境后仍能沿云藤降落',
   assert.equal(g.P.y,gust.y);
 });
 
-test('十五位首领从相同方向发射时各有独立弹道与图形，普通怪保留原弹道',()=>{
+test('十七位首领从相同方向发射时各有独立弹道与图形，普通怪保留原弹道',()=>{
   const g=runtime(), paths=new Set(), sprites=new Set();
   g.createHero('霁月','gale');
   g.enterMountain(0,'琉璃');
@@ -223,8 +225,8 @@ test('十五位首领从相同方向发射时各有独立弹道与图形，普�
     sprites.add(JSON.stringify(drawing));
     paths.add(path.join(','));
   }
-  assert.equal(sprites.size,15);
-  assert.equal(paths.size,15);
+  assert.equal(sprites.size,17);
+  assert.equal(paths.size,17);
   g.bullets.length=0;
   g.foeVolley(g.spawnEnemy('crane',0,0),0,1,0,200,'gold');
   g.updateBullets(.1);

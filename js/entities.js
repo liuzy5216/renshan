@@ -1,4 +1,4 @@
-// 《刃山》玩家状态与属性、普通/神话怪物 AI、Boss 进阶与弹幕系统、NPC 交互、器灵
+// 《刃山》玩家状态与属性、普通/神话怪物 AI、Boss 进阶与弹幕系统、NPC 交互、宠物
 
 // 异界也计入首领战绩。避免反复刷图鉴令低阶地图无限膨胀。
 function bossPressure(){ return clamp(G.bossKills|0,0,6); }
@@ -15,7 +15,7 @@ function spawnBoss(bk, x, y){
   var bkills=bossPressure();
   var sc=(1+.23*bkills)*(1+Math.min(12,G.threat)*.028);
   e.bk=bk; e.name=d.name; e.r=d.r;
-  e.hp=e.maxHp=Math.round(d.hp*1.8*sc);
+  e.hp=e.maxHp=Math.round(d.hp*1.98*sc);
   e.speed=d.speed; e.dmg=d.dmg*(1+.075*bkills); e.xp=d.xp;
   e.phase=1; e.appear=0.2; e.mode='walk'; e.cd=1.6; e.cd2=5; e.trail=[]; e.hop=0;
   if(bk==='jormungandr'){
@@ -37,10 +37,12 @@ function playerShotAim(){
 }
 function fireProjectile(from,angle,speed,shot,offset=0){
   const dx=Math.cos(angle), dy=Math.sin(angle);
+  shot.z=groundZ(from.x,from.y);
   shot.x=from.x+dx*offset;
   shot.y=from.y+dy*offset;
   shot.vx=dx*speed;
   shot.vy=dy*speed;
+  if(from.type)from.recoil=.23;
   bullets.push(shot);
 }
 function bossShoot(e, ang, spd, dmg, opt){
@@ -75,6 +77,7 @@ function spawnHazard(type, x, y, r, dur, dps){
 }
 // 预警留在施法者身上。首领被击败或玩家换境后，不会再有无来源的延迟命中。
 function markStrike(e,x,y,r,delay,mult,kind='impact'){
+  delay-=.08;
   (e.marks??=[]).push({x,y,r,delay,left:delay,mult,kind});
 }
 function resolveStrikes(e,dt){
@@ -101,7 +104,7 @@ function resolveStrikes(e,dt){
   }
 }
 function windUp(e,angle,speed,time,delay){
-  e.mode='wind';e.windT=delay;e.dashT=time;e.dashAngle=angle;
+  e.mode='wind';e.windT=delay*.9;e.dashT=time;e.dashAngle=angle;
   e.dvx=Math.cos(angle)*speed;e.dvy=Math.sin(angle)*speed;
 }
 function bossAI(e, dt, d, ux, uy, mx, my, spd){
@@ -113,6 +116,7 @@ function bossAI(e, dt, d, ux, uy, mx, my, spd){
   if(enrage) spd *= 1.24;
   if(d>900){e.x+=mx*spd*dt;e.y+=my*spd*dt;return}
 
+  if(OUTLAND[bk])return frontierBoss(e,dt,d,a,mx,my,spd);
   if(bk==='stonebell'||bk==='stormbird'||bk==='bloodbat'||bk==='sunhart'||bk==='kiln'||bk==='whale'){
     realmBossAI(e, dt, d, a, mx, my, spd, enrage);
   } else if(bk==='giant'){
@@ -219,7 +223,7 @@ function bossAI(e, dt, d, ux, uy, mx, my, spd){
     // 狂暴山魈：疯狂掷扔投石 + 四方撕裂爪击 + 地面碎裂震荡波
     if(e.mode==='walk'){
       e.x+=mx*spd*dt; e.y+=my*spd*dt;
-      if(d<480 && e.cd<=0){ e.mode='crouch'; e.windT=enrage?0.34:0.56; e.tx=P.x; e.ty=P.y; e.landRadius=enrage?160:125; }
+      if(d<480 && e.cd<=0){ e.mode='crouch'; e.windT=enrage?0.3:0.49; e.tx=P.x; e.ty=P.y; e.landRadius=enrage?160:125; }
       if(e.cd2<=0 && d<520){
         e.cd2=enrage?2.0:3.2;
         // 疯狂掷扔投石（扇面飞石）
@@ -369,7 +373,7 @@ function bossAI(e, dt, d, ux, uy, mx, my, spd){
     // 尘世巨蟒·耶梦加得：剧毒龙息扇面 + 天崩地裂泰山压顶 + 毒沼环绕
     if(e.mode==='walk'){
       e.x+=mx*spd*dt; e.y+=my*spd*dt;
-      if(d<460 && e.cd<=0){ e.mode='crouch'; e.windT=enrage?0.36:0.58; e.tx=P.x; e.ty=P.y; e.landRadius=enrage?175:145; }
+      if(d<460 && e.cd<=0){ e.mode='crouch'; e.windT=enrage?0.32:0.51; e.tx=P.x; e.ty=P.y; e.landRadius=enrage?175:145; }
       if(e.cd2<=0 && d<560){
         e.cd2=enrage?1.5:2.4;
         // 剧毒龙息扇面
@@ -429,7 +433,9 @@ function bossAI(e, dt, d, ux, uy, mx, my, spd){
 
 function onBossKilled(e){
   const previous=huntStage();
+  if(G.bossKills===1)toast("机师公输翎已入驻营地");
   G.bossKills=(G.bossKills|0)+1;
+  if(G.bossKills===1)toast('铸甲隐士和牧人已入驻刃山营地');
   if(!G.killedBosses) G.killedBosses={};
   var bk=e.bk||'giant';
   G.killedBosses[bk]=(G.killedBosses[bk]|0)+1;
@@ -465,6 +471,7 @@ function updateNpcs(dt){
   if(npcOpen) return; // 正在对话时静止
   for(var i=0;i<NPCS.length;i++){
     var n=NPCS[i];
+    if(!residentHere(n))continue;
     n.bx = START.x + n.ox;
     n.by = START.y + n.oy;
     // 玩家靠近 70px 内时面向玩家并驻足交谈准备
@@ -512,7 +519,9 @@ function updateNpcs(dt){
 function openNpcModal(npc){
   if(!npc) return;
   SFX.unlock();
+  if(npc.guest){rescueHerbalist();saveNow()}
   curNpc = npc;
+  marketMode='buy';
   npcOpen = true;
   renderNpcModal();
   showOverlay('npcModal');
@@ -530,6 +539,8 @@ function renderNpcModal(){
   setText($('npcRole'), curNpc.role);
   setText($('npcTitle'), curNpc.name);
   setText($('npcBubble'), curNpc.greet);
+  $('marketNav').hidden=curNpc!==merchant;
+  if(curNpc===merchant){renderMarket();return}
   var box=$('npcList');
   if(!box) return;
   var html='';
@@ -555,6 +566,7 @@ function renderNpcModal(){
   box.innerHTML=html;
 }
 function doNpcTrade(tid){
+  if(curNpc===merchant)return tradeAtMarket(tid);
   if(!curNpc) return;
   var tr=null;
   for(var i=0;i<curNpc.trades.length;i++) if(curNpc.trades[i].id===tid){ tr=curNpc.trades[i]; break; }
@@ -565,6 +577,7 @@ function doNpcTrade(tid){
     if(lv>=(tr.max||5)){ toast('已强化至极境'); return; }
   }
   if(!stockHas(tr.cost)){ toast('材料不足'); setText($('npcBubble'), '「材料还差些火候，再去山里寻摸寻摸吧！」'); return; }
+  if(tid==='build_lodge')return orderLodge(tr.cost);
   if(tr.out && bagIndex(tr.out)<0 && META.bag.length>=bagCap()){ toast('行囊满了'); return; }
   stockPay(tr.cost);
   if(tr.once){ if(!META.craft) META.craft={}; META.craft[tr.once]=1; }
@@ -777,7 +790,7 @@ function drawMonster(e, ctx){
   var f=(e.face===undefined) ? Math.atan2(P.y-e.y, P.x-e.x) : e.face;
   var hop=(e.hop||0);
   if((look==='serpent' || look==='jormungandr') && e.trail && e.trail.length){
-    ctx.save(); ctx.globalAlpha=e.appear;
+    ctx.save(); ctx.globalAlpha*=e.appear;
     for(var i=e.trail.length-1;i>=1;i--){
       var tp=e.trail[i], tr=r*(0.88-i*0.055);
       if(look==='jormungandr'){
@@ -797,14 +810,15 @@ function drawMonster(e, ctx){
   }
   ctx.save();
   ctx.translate(e.x, e.y);
-  ctx.globalAlpha=e.appear;
+  ctx.globalAlpha*=e.appear;
   if(look==='color'){ ctx.globalAlpha *= (0.45 + 0.35*Math.sin(e.t*5)); }
   ctx.fillStyle='rgba(25,23,19,'+(0.16*(1-hop*0.5)).toFixed(3)+')';
   ctx.beginPath(); ctx.ellipse(3, r*0.55, r*1.1*(1-0.3*hop), r*0.42, 0, 0, TAU); ctx.fill();
   ctx.translate(0, -hop*34);
   ctx.rotate(f);
   if(e.mode==='crouch') ctx.scale(0.88, 1.12);
-  if(REALM_SKINS[look]) drawRealmCreature(ctx,e,look,col,r);
+  if(OUTLAND[look])drawOutlander(ctx,e,look,r);
+  else if(REALM_SKINS[look]) drawRealmCreature(ctx,e,look,col,r);
   else if(look==='dog'||look==='fox'||look==='wolf'||look==='boar'||look==='wolfking') drawQuad(e, look, col, r, ctx);
   else if(look==='serpent'){
     ctx.fillStyle=col;
@@ -1023,6 +1037,7 @@ function computeMods(){
     lifesteal:bon.lifesteal||0,
     mythRed:  Math.min(0.60, bon.mythRed||0),
     sanity:   bon.sanity||0,
+    soar:     !!bon.soar,
     venom:    bon.venom||0,
     crit:     Math.min(0.75, bon.crit||0),
     shock:0, chain:0, step:bon.dash<-0.05?1:0, burn:0, back:0, throwB:0,
@@ -1043,7 +1058,7 @@ function computeMods(){
   m.drink+=(PK.drink|0); m.gather=PK.gather|0; m.tame=PK.tame|0;
   m.dmg*=1+0.08*(PK.edge|0);
   m.dashCd=Math.max(0.3, m.dashCd*(1-0.1*(PK.swift|0)));
-  m.guard=PK.guardP|0; m.luck=PK.luck|0; m.bond=PK.bond|0;
+  m.guard=PK.guardP|0; m.luck=(PK.luck|0)+(bon.luck||0);m.trapWard=!!bon.trapWard; m.bond=PK.bond|0;
 
   // 新增进阶特长属性映射
   for(const key of ['sword_qi','thunder_cnt','thunder_dmg','windwalk','iron_skin','spirit_sync']){
@@ -1062,12 +1077,17 @@ function computeMods(){
   m.quake=WD.quake||0;
   if(wt==='hammer' && wit && wit.stats && wit.stats.dmgMul) m.quake=1.4;
   applyHeroTrait(m);
+  trainHero(m);
+  m.maxMp=80+(m.mana||0)+(bon.mana||0)+4*(A.wis||0)+(heroTrait()?.mana||0);
+  if(META.equip.pet==='stagcall')m.speed*=1.32;
+  if(META.equip.pet==='steedcall')m.speed*=1.42;
+  if(P.mp!=null)P.mp=Math.min(P.mp,m.maxMp);
   G.mods = m;
   return m;
 }
 
 
-function perkById(id){ for(var i=0;i<PERKS.length;i++) if(PERKS[i].id===id) return PERKS[i]; return null; }
+function perkById(id){ for(var i=0;i<PERKS.length;i++) if(PERKS[i].id===id)return PERKS[i]; return personalSkills().find(s=>s.id===id); }
 function perkState(pk){
   var p=plState(), n=p.perks[pk.id]|0;
   var parentOk=!pk.parent || (p.perks[pk.parent]|0)>0;
@@ -1124,8 +1144,7 @@ function addAttr(id){
   afterEquip();
 }
 function addPerk(id){
-  var p=plState(), pk=null;
-  for(var i=0;i<PERKS.length;i++) if(PERKS[i].id===id) pk=PERKS[i];
+  var p=plState(), pk=perkById(id);
   if(!pk) return;
   var st=perkState(pk);
   if(!st.can) return;
@@ -1134,72 +1153,6 @@ function addPerk(id){
   afterEquip();
 }
 
-function isTamed(id){ return ((META.tamed||{})[id]|0)>0; }
-// fromHand：拿手上那把；anywhere：不在锻器台旁（只许曾是器灵的）
-function awaken(id, fromHand, anywhere){
-  var it=ITEMS[id];
-  if(!it || it.kind!=='gear' || it.slot!=='blade') return false;
-  if((META.pets||[]).length>=petCap()){ bagNote('器灵已满（学「御器」能多带）'); return false; }
-  var free=isTamed(id);
-  if(anywhere && !free){ bagNote('头一回唤灵要在锻器台'); return false; }
-  if(!free && !stockHas(AWAKEN_COST)){ bagNote('墨核或灵草不够'); return false; }
-  if(fromHand){
-    if(META.equip.blade!==id) return false;
-    META.equip.blade=null;
-    if(eqSel==='blade') eqSel=null;
-    afterEquip();
-  } else if(!bagTake(id,1)) return false;
-  if(free){ META.tamed[id]=(META.tamed[id]|0)-1; if(META.tamed[id]<=0) delete META.tamed[id]; }
-  else stockPay(AWAKEN_COST);
-  META.pets.push({item:id, mode:'follow', x:P.x, y:P.y-30});
-  saveMeta(); metaDirty=true;
-  pushText(P.x, P.y-50, 0, it.name+' 醒了', 15, false);
-  rings.push({x:P.x,y:P.y,r:16,maxR:120,life:0.5,max:0.5,dmg:0,hit:new Set(),ink:true});
-  var fn=SFX.upgrade||SFX.pick; if(fn) fn();
-  bagNote(it.name+(free?' 又化回了器灵':' 化成了器灵')+'，在行囊「器灵」页指派它');
-  renderAnvil(); renderBag(); renderMats();
-  return true;
-}
-function setPetMode(i, mode){
-  var p=META.pets[i];
-  if(!p) return;
-  if(mode==='recall'){
-    if(!bagAdd(p.item,1)){ bagNote('行囊满了，收不回来'); return; }
-    META.pets.splice(i,1);
-    if(!META.tamed) META.tamed={};
-    META.tamed[p.item]=(META.tamed[p.item]|0)+1;
-    bagNote(ITEMS[p.item].name+' 收回了行囊（随时可免费化回器灵）');
-  } else {
-    p.mode=mode; p.tg=null;
-    if(mode==='guard'){ p.ax=P.x; p.ay=P.y; bagNote(ITEMS[p.item].name+' 守在你现在站的地方'); }
-  }
-  saveMeta(); metaDirty=true;
-  renderBag();
-}
-function renderPets(){
-  var box=$('petPane');
-  if(!box) return;
-  var pets=META.pets||[], html='<p class="lvl-pts">器灵<b>'+pets.length+'</b>/ '+petCap()+'　<span style="opacity:.6">在锻器台用多余的兵器唤醒</span></p>';
-  if(!pets.length){
-    html+='<p class="pet-empty">还没有器灵。<br>在工作台造一张「锻器台」，锻一把斧、枪或锤，<br>再在锻器台「唤灵」页喂它墨核，它就会跟着你走。</p>';
-  }
-  for(var i=0;i<pets.length;i++){
-    var p=pets[i], it=ITEMS[p.item], wt=(it&&it.wtype)||'blade';
-    var st={follow:'跟着你，替你打身边的妖', gather:'在你附近采料、劈障碍，掉的东西自己飞回来', guard:'守着一个地方，靠近的妖都打'}[p.mode||'follow'];
-    html+='<div class="pet-row"><span class="fch">'+it.ch+'</span>'
-        + '<span class="fmeta"><span class="fname">'+it.name+' · '+WTYPE[wt].name+'灵</span><span class="fdesc">'+PETMODE[p.mode||'follow']+'：'+st+'</span></span>'
-        + '<span class="pet-acts">';
-    for(var m in PETMODE) html+='<button class="mini-btn'+(p.mode===m?' on':'')+'" type="button" data-pet="'+i+'" data-mode="'+m+'">'+PETMODE[m]+(m==='guard'?'（此处）':'')+'</button>';
-    html+='<button class="mini-btn" type="button" data-pet="'+i+'" data-mode="recall">收回为兵器</button></span></div>';
-  }
-  box.innerHTML=html;
-}
-function petDamage(p){
-  var it=ITEMS[p.item], wt=(it&&it.wtype)||'blade', pd=PETDEF[wt];
-  var mul=(it && it.stats && it.stats.dmgMul)||1;
-  var lv=plState().lv;
-  return 12*pd.dmg*mul*(1+0.25*((G.mods&&G.mods.tame)|0))*(1+0.05*(lv-1));
-}
 function nearestEnemyTo(x, y, maxD){
   var best=null, bd=maxD;
   for(var i=0;i<enemies.length;i++){
@@ -1210,125 +1163,6 @@ function nearestEnemyTo(x, y, maxD){
   }
   return best;
 }
-function updatePets(dt){
-  var pets=META.pets;
-  if(!pets || !pets.length) return;
-  for(var i=0;i<pets.length;i++){
-    var p=pets[i], it=ITEMS[p.item];
-    if(!it) continue;
-    var wt=it.wtype||'blade', pd=PETDEF[wt];
-    if(p.x===undefined || p.x===null || isNaN(p.x) || (p.mode!=='guard' && hyp(p.x-P.x,p.y-P.y)>1300)){
-      var a0=i*2.1; p.x=P.x+Math.cos(a0)*50; p.y=P.y+Math.sin(a0)*50; p.vx=0; p.vy=0;
-    }
-    if(p.mode==='guard' && !p.ax && !p.ay){ p.ax=P.x; p.ay=P.y; }
-    p.t=(p.t||0)+dt; p.cd=(p.cd||0)-dt; p.sw=Math.max(0,(p.sw||0)-dt);
-    p.think=(p.think||0)-dt;
-
-    // 选目标
-    if(p.think<=0 || (p.tg && (p.tg.dead || (p.tk==='n' && nodes.indexOf(p.tg)<0) || (p.tk==='w' && walls.indexOf(p.tg)<0)))){
-      p.think=0.25; p.tg=null; p.tk=null;
-      var e=null;
-      if(p.mode==='guard') e=nearestEnemyTo(p.ax, p.ay, 250);
-      else if(p.mode==='gather') e=nearestEnemyTo(p.x, p.y, 110);
-      else e=nearestEnemyTo(P.x, P.y, 300);
-      if(e){ p.tg=e; p.tk='e'; }
-      else if(p.mode==='gather'){
-        var bn=null, bd=520;
-        for(var j=0;j<nodes.length;j++){ var dn=hyp(nodes[j].x-P.x, nodes[j].y-P.y); if(dn<bd){ bd=dn; bn=nodes[j]; } }
-        if(bn){ p.tg=bn; p.tk='n'; }
-        else {
-          var bw=null; bd=420;
-          for(var k=0;k<walls.length;k++){ var nw=obNear(walls[k], P.x, P.y); if(nw.d<bd){ bd=nw.d; bw=walls[k]; } }
-          if(bw){ p.tg=bw; p.tk='w'; }
-        }
-      }
-    }
-
-    // 往哪飞
-    var tx, ty, reach=pd.reach, tr=0;
-    if(p.tg && p.tk==='e'){ tx=p.tg.x; ty=p.tg.y; tr=p.tg.r; }
-    else if(p.tg && p.tk==='n'){ tx=p.tg.x; ty=p.tg.y; tr=p.tg.r; }
-    else if(p.tg && p.tk==='w'){ var np=obNear(p.tg, p.x, p.y); tx=np.x; ty=np.y; tr=4; }
-    else {
-      var cx=(p.mode==='guard')?p.ax:P.x, cy=(p.mode==='guard')?p.ay:P.y;
-      var oa=p.t*0.7+i*TAU/Math.max(1,pets.length), orr=(p.mode==='guard')?26:58;
-      tx=cx+Math.cos(oa)*orr; ty=cy+Math.sin(oa)*orr*0.7; reach=0;
-    }
-    var dx=tx-p.x, dy=ty-p.y, d=hyp(dx,dy)||1;
-    var stop=reach?Math.max(4, reach+tr-6):2;
-    var want=d>stop ? Math.min(pd.spd, (d-stop)*6) : 0;
-    var kk=Math.min(1, 8*dt);
-    p.vx=lerp(p.vx||0, dx/d*want, kk);
-    p.vy=lerp(p.vy||0, dy/d*want, kk);
-    p.x+=p.vx*dt; p.y+=p.vy*dt;
-    if(p.tg || want>20) p.ang=Math.atan2(dy,dx);
-
-    // 出手
-    if(p.tg && d<=reach+tr+4 && p.cd<=0){
-      p.cd=pd.cd*rand(0.9,1.1)*(1-0.15*((G.mods && G.mods.bond)|0)); p.sw=0.18;
-      var dmg=petDamage(p), ang=Math.atan2(dy,dx);
-      if(p.tk==='e'){
-        hitEnemy(p.tg, dmg, {angle:ang, quiet:true});
-        if(pd.aoe){
-          for(var q=0;q<enemies.length;q++){
-            var e2=enemies[q];
-            if(e2===p.tg || e2.dead) continue;
-            if(hyp(e2.x-p.tg.x, e2.y-p.tg.y)<pd.aoe) hitEnemy(e2, dmg*0.6, {angle:Math.atan2(e2.y-p.tg.y, e2.x-p.tg.x), quiet:true});
-          }
-          rings.push({x:p.tg.x,y:p.tg.y,r:10,maxR:pd.aoe,life:0.3,max:0.3,dmg:0,hit:new Set(),ink:true});
-        }
-      } else if(p.tk==='n'){
-        dropHoming=true;
-        hitNode(p.tg, ang);
-        if(pd.chop>1 && nodes.indexOf(p.tg)>=0) hitNode(p.tg, ang);
-        dropHoming=false;
-      } else if(p.tk==='w'){
-        dropHoming=true;
-        hurtObstacle(p.tg, dmg*(pd.chop||1)*1.6, tx, ty, true);
-        dropHoming=false;
-      }
-      for(var s2=0;s2<3;s2++) parts.push(makePart(tx, ty, rand(-60,60), rand(-60,60), rand(1.5,3), 'ink', 0.3));
-    }
-  }
-}
-function drawPets(index){
-  var pets=META.pets;
-  if(!pets || !pets.length) return;
-  var i=index;
-  var p=pets[i], it=ITEMS[p.item];
-  if(!it || p.x===undefined) return;
-  if(p.mode==='guard'){
-    ctx.save();
-    ctx.setLineDash([4,6]); ctx.lineDashOffset=-G.t*10;
-    ctx.strokeStyle='rgba(44,70,82,0.28)'; ctx.lineWidth=1.2;
-    ctx.beginPath(); ctx.arc(p.ax, p.ay, 250, 0, TAU); ctx.stroke();
-    ctx.restore();
-  }
-  if(p.x<cam.x-80||p.x>cam.x+W+80||p.y<cam.y-80||p.y>cam.y+H+80) return;
-  var bob=Math.sin((p.t||0)*3+i)*3;
-  // 灵光
-  var g=ctx.createRadialGradient(p.x, p.y+bob, 2, p.x, p.y+bob, 30);
-  g.addColorStop(0,'rgba(44,70,82,0.22)'); g.addColorStop(1,'rgba(44,70,82,0)');
-  ctx.fillStyle=g; ctx.beginPath(); ctx.arc(p.x, p.y+bob, 30, 0, TAU); ctx.fill();
-  ctx.fillStyle='rgba(58,52,42,0.10)';
-  ctx.beginPath(); ctx.ellipse(p.x+3, p.y+16, 12, 4, 0, 0, TAU); ctx.fill();
-  ctx.save();
-  ctx.translate(p.x, p.y+bob);
-  var a=(p.ang||0)+(p.sw>0 ? Math.sin(p.sw/0.18*Math.PI)*1.1 : 0);
-  ctx.rotate(a);
-  ctx.scale(0.5,0.5);
-  ctx.translate(-20,0);
-  drawWeaponShape(it.wtype||'blade', 60, p.item);
-  ctx.restore();
-  // 小字标出差事
-  ctx.font='10px "PingFang SC","Microsoft YaHei",sans-serif';
-  ctx.textAlign='center';
-  ctx.fillStyle='rgba(44,70,82,0.7)';
-  ctx.fillText(PETMODE[p.mode||'follow'], p.x, p.y+bob-20);
-  ctx.textAlign='left';
-}
-
-
 function countAlive(){
   var n=0;
   for(var i=0;i<enemies.length;i++) if(!enemies[i].dead) n++;
@@ -1361,11 +1195,11 @@ function spawnEnemy(type, x, y){
   var d=ETYPES[type];
   var bkills=bossPressure();
   var pressure=Math.min(G.threat,12);
-  var hpScale=1.35*(1+pressure*.11)*(1+.14*bkills);
+  var hpScale=1.68*(1+pressure*.11)*(1+.14*bkills);
   var e={
     id:++UID, type:type, x:x, y:y, r:d.r,
     hp:d.hp*hpScale, maxHp:d.hp*hpScale, xp:d.xp,
-    speed:d.speed*(1+G.threat*0.010)*(1+0.04*bkills), dmg:d.dmg*1.18*(1+pressure*.04)*(1+.07*bkills),
+    speed:d.speed*(1+G.threat*0.010)*(1+0.04*bkills), dmg:d.dmg*1.36*(1+pressure*.04)*(1+.07*bkills),
     kx:0, ky:0, flash:0, slowT:0, burnT:0, burnDps:0,
     t:rand(0,10), seed:rand(0,10), appear:0,
     mode:'walk', cd:rand(0.4,1.5), windT:0, dashT:0, dvx:0, dvy:0,
@@ -1373,6 +1207,7 @@ function spawnEnemy(type, x, y){
     wallCd:0, breakT:0, los:true, losT:0, stuckT:0, stk:0, lx:x, ly:y
   };
   if(type==='boss') e.appear=0.3;
+  e.carried=CARRIED[type]||null;
   enemies.push(e);
   return e;
 }
@@ -1509,7 +1344,6 @@ function updateSwing(dt){
     if(angInSweep(nang, s.prev, a, s.dir, 0.10)){
       s.nodeHits.add(nd);
       hitNode(nd, nang);
-      if(m.chop>1 && nodes.indexOf(nd)>=0) hitNode(nd, nang);
     }
   }
 
@@ -1524,7 +1358,7 @@ function updateSwing(dt){
     var occ=obCenter(wo), cang=Math.atan2(occ.y-P.y, occ.x-P.x);
     if(np.d<4 || angInSweep(oang, s.prev, a, s.dir, 0.10) || angInSweep(cang, s.prev, a, s.dir, 0.10)){
       s.obHits.add(wo);
-      hurtObstacle(wo, s.dmg*(m.chop||1), np.x, np.y, true);
+      hurtObstacle(wo, s.dmg, np.x, np.y, true);
       G.shake=Math.max(G.shake, 1.4);
     }
   }
@@ -1592,10 +1426,11 @@ function spawnBlade(ang,dmg,volley=new Map()){
   }
   var count = (shotKind==='split_fire' || shotKind==='homing_split') ? 2 : 1;
   for(var i=0; i<count; i++){
-    var a = count===1 ? ang : ang + (i===0?-0.11:0.11);
+    const spread=shotKind==='homing_split'?Math.PI/180:.11;
+    var a = count===1 ? ang : ang + (i===0?-spread:spread);
     fireProjectile(P,a,speed,{
       r:9 + (sq>0?2:0), dmg:dmg * (1 + 0.2*sq) * (count>1?0.78:1), life:life, pierce:pierce, hit:new Set(), foe:false, ang:a,
-      homing:extraCfg.homing, soulTint:extraCfg.soulTint, soulEffect:extraCfg.soulEffect,
+      arrowAim:extraCfg.homing?ang:undefined, homing:extraCfg.homing, soulTint:extraCfg.soulTint, soulEffect:extraCfg.soulEffect,
       volley,chainShot:extraCfg.chainShot, splitFire:extraCfg.splitFire
     },18);
   }
@@ -1758,7 +1593,11 @@ function updatePlayer(dt){
   var mv=moveVector();
   if(P.dashT>0){
     P.dashT-=dt;
-    P.x+=P.dvx*dt; P.y+=P.dvy*dt;
+    // 低帧率或叠加闪身加成时，也不能一帧跨过整道封墙。
+    const steps=Math.max(1,Math.ceil(hyp(P.dvx,P.dvy)*dt/P.r));
+    for(let i=0;i<steps;i++){
+      walkSlope(P,P.dvx*dt/steps,P.dvy*dt/steps,P.r);
+    }
     if(P.dashSoulKind==='ember_trail' && Math.random()<0.65){
       parts.push(makePart(P.x, P.y, rand(-20,20), rand(-50,-10), 4, 'ember', 0.4));
     }
@@ -1782,12 +1621,12 @@ function updatePlayer(dt){
     var k=Math.min(1, 16*dt);
     P.vx=lerp(P.vx, mv.x*spd, k);
     P.vy=lerp(P.vy, mv.y*spd, k);
-    P.x+=P.vx*dt; P.y+=P.vy*dt;
+    walkSlope(P,P.vx*dt,P.vy*dt,P.r);
   }
-  resolveWalls(P, P.r);
+  tickFlight(dt);
 
   var wantAttack = input.attack || (stickR.active && stickR.mag>0.24);
-  if(wantAttack && P.swingCd<=0 && P.swing===null) startSwing(1);
+  tickHand(dt,wantAttack);
 
   if(P.ultT>0){
     updateUlt(dt);
@@ -1811,8 +1650,13 @@ function pushText(x,y,v,txt,size,hurt){
 
 // 只按首次打掉的血量积怒，持续伤害也参与，狼王回血不会重复送怒。
 function depleteHp(e,amount){
+  if(amount>0){e.unhurt=0;e.recovering=false}
   e.hp-=amount;
-  if(e.type!=='boss')return;
+  if(e.type!=='boss'){
+    if(e.ambush)leaveAmbush(e);
+    if(e.retreat?.left<=0)e.retreat=null;
+    return;
+  }
   const low=e.lowestHp??e.maxHp;
   if(e.hp>=low)return;
   e.lowestHp=Math.max(0,e.hp);
@@ -1829,6 +1673,7 @@ function hitEnemy(e, dmg, opts){
     dmg*=0.35;
     pushText(e.x, e.y-e.r-14, 0, '格挡', 11, false);
   }
+  if(MACHINES.includes(e.type)&&!opts?.ignoreShield&&G.mods.wtype!=='hammer')dmg*=.8;
   dmg=Math.max(1,dmg);
   depleteHp(e,dmg);
   e.flash=0.14;
@@ -1865,7 +1710,13 @@ function killEnemy(e){
   e.dead=true;
   if(e.lair){e.lair.state='done';bossDone[e.lair.key]=1}
   G.kills++;
+  if(G.kills===3)toast('筑师鲁七已入驻 · 带木石和藤请他盖房');
+  if(G.kills===8)toast('图师墨衡已来到营地');
   recordHunt(e);
+  skySeedReward(e);
+  frontierDrop(e);
+  if(G.kills===5&&!G.foundVault)toast('多宝已经在刃山营地摆摊');
+  earnCoins(enemyCoins(e)*(conditions().event==='金风'?2:1),e.x,e.y);
   gainXp((e.xp||1)*4);
   G.rage=Math.min(100, G.rage + (e.type==='boss'?24:7)*(1+0.45*G.mods.wrath));
   if(G.mods.drink>0) P.hp=Math.min(P.maxHp, P.hp+G.mods.drink);
@@ -1992,22 +1843,23 @@ function update(dt){
   G.elapsed+=dt;
   updateSoulSkill(dt);
   updateDayNight(dt);
+  updateConditions(dt);
   if(G.shake>0) G.shake=Math.max(0, G.shake-dt*30);
   if(G.flash>0) G.flash=Math.max(0, G.flash-dt*2.0);
   if(P.flash>0) P.flash-=dt;
 
   updatePlayer(dt);
-  updateYuzu(dt);
+  if(!G.annex)updateYuzu(dt);
   updateSwing(dt);
-  updateNpcs(dt);
+  if(!G.annex)updateNpcs(dt);
   if(G.campGrace && (G.elapsed>=45 || P.swings || realmId!=='surface' || hyp(P.x-START.x,P.y-START.y)>=95)) G.campGrace=false;
   updateEnemies(dt);
-  updateBuilds(dt);
-  updatePets(dt);
+  if(!G.annex)updateBuilds(dt);
+  tickCompanion(dt);tickBombs(dt);
   updateBullets(dt);
   updateHazards(dt);
   updateRings(dt);
-  updateSpawner(dt);
+  if(!G.annex)updateSpawner(dt);
   updateNodes(dt);
   updateDrops(dt);
   updateParts(dt);
@@ -2016,7 +1868,7 @@ function update(dt){
   updateSlashes(dt);
   updateRevives(dt);
   syncWorld(false);
-  updateLandmarks(dt);
+  if(!G.annex)updateLandmarks(dt);
   navUpdate(dt);
   updateCam(dt);
   updateBenchTip();
@@ -2031,11 +1883,52 @@ function update(dt){
   }
 }
 
+// 近战小怪一生只撤退一次。逃跑也走实际碰撞，休整时追近或再打中就会打断恢复。
+const MELEE_FOES=new Set(['brassbug','briar','dog','fox','wolf','boar','ink','charger','splitter','scarab','berserker',
+  'rakshasa','minotaur','valkyrie','xingtian','asura','deepone','salamander','bat','kite']);
+function meleeRetreat(e,dt,d,ux,uy){
+  if(!e.retreat){
+    if(e.retreated||e.hp>e.maxHp*.32||d>125||e.mode!=='walk'||!MELEE_FOES.has(e.type))return false;
+    if(e.ambush)leaveAmbush(e);
+    e.retreated=true;
+    let best=-1,heading=Math.atan2(-uy,-ux);
+    for(const offset of [0,.65,-.65,1.3,-1.3]){
+      const a=Math.atan2(-uy,-ux)+offset;
+      let clear=0;
+      for(let n=16;n<=160;n+=16){
+        if(hitWall(e.x+Math.cos(a)*n,e.y+Math.sin(a)*n,e.r))break;
+        clear=n;
+      }
+      if(clear>best){best=clear;heading=a}
+    }
+    e.retreat={left:.32,heal:3.2,x:Math.cos(heading),y:Math.sin(heading)};
+    e.shieldUp=false;
+    pushText(e.x,e.y-32,0,'撤',12,false);
+  }
+  const a=e.retreat;
+  e.stuckT=0;
+  if(a.left>0){
+    const length=Math.min(a.left,dt)*500;
+    e.x+=a.x*length;e.y+=a.y*length;a.left-=dt;
+    return true;
+  }
+  if(d<110||a.heal<=0||e.hp>=e.maxHp*.52||e.flash>0||e.bleedT>0||e.venomT>0||e.burnT>0){
+    e.retreat=null;e.cd=Math.max(.3,e.cd);return false;
+  }
+  e.hp=Math.min(e.maxHp*.52,e.hp+e.maxHp*.06*Math.min(dt,a.heal));
+  if(Math.ceil(a.heal)!==Math.ceil(a.heal-dt))pushText(e.x,e.y-34,0,'回气',12,false);
+  a.heal-=dt;
+  return true;
+}
 function updateEnemies(dt){
+  const field=shadowField();
   for(var i=0;i<enemies.length;i++){
     var e=enemies[i];
     if(e.dead) continue;
-    e.t+=dt;
+    e.t+=dt;e.recoil=Math.max(0,(e.recoil||0)-dt);
+    e.unhurt=(e.unhurt||0)+dt;
+    e.recovering=e.unhurt>=30&&e.hp<e.maxHp;
+    if(e.recovering)e.hp=Math.min(e.maxHp,e.hp+e.maxHp*dt*.13);
     if(e.appear<1) e.appear=Math.min(1, e.appear+dt*4);
     if(e.flash>0) e.flash-=dt;
     if(e.slowT>0) e.slowT-=dt;
@@ -2085,23 +1978,36 @@ function updateEnemies(dt){
     e.stuckT=(e.stuckT||0)+dt;
     if(e.stuckT>1.1){
       var moved=hyp(e.x-(e.lx||e.x), e.y-(e.ly||e.y));
-      var holding=(e.type==='spitter' && d<300) || e.mode==='wind';
+      var holding=e.retreat||e.ambush?.wait>0 || (e.type==='spitter' && d<300) || e.mode==='wind';
       if(moved<16 && d>e.r+P.r+30 && !holding){ e.stk=(e.stk||0)+1; if(e.stk>=2){ e.breakT=3; e.stk=0; } }
       else e.stk=0;
       e.stuckT=0; e.lx=e.x; e.ly=e.y;
     }
 
-    if(e.type==='bat'||e.type==='geode'||e.type==='crane'||e.type==='kite'||e.type==='wick'||
+    // 伏击中暂停攻击，但仍处理上面的持续伤害和下方的击退、碰撞。
+    const retreat=meleeRetreat(e,dt,d,ux,uy);
+    const hiding=!retreat&&e.type!=='boss'&&useAmbush(e,dt,d,spd,field);
+    if(!retreat&&!hiding&&e.type!=='boss'){
+      const flank=flankDirection(e,d,ux,uy);
+      if(flank){mx=flank.x;my=flank.y}
+    }
+    if(retreat||hiding){
+      if(!retreat||e.retreat.left<=0)e.face=shotAngle(e,P);
+    } else if(e.type==='bat'||e.type==='geode'||e.type==='crane'||e.type==='kite'||e.type==='wick'||
        e.type==='salamander'||e.type==='ray'||e.type==='jelly'||e.type==='moth'||e.type==='thorn'){
       realmFoeAI(e, dt, d, Math.atan2(uy,ux), mx, my, spd);
-    } else if(e.type==='charger' || e.type==='boar' || e.type==='minotaur'){
+    } else if(e.type==='driller'||e.type==='brassbug'||e.type==='charger' || e.type==='boar' || e.type==='minotaur'){
       e.cd-=dt;
       if(e.mode==='walk'){
         e.x+=mx*spd*0.55*dt; e.y+=my*spd*0.55*dt;
-        if(d<360 && e.cd<=0 && e.los!==false){ e.mode='wind'; e.windT=(e.type==='minotaur'?0.52:0.62); }
+        if(d<360 && e.cd<=0 && e.los!==false){ e.mode='wind'; e.windT=(e.type==='minotaur'?.52:.62);
+          e.dashAngle=shotAngle(e,P);e.chargeLength=clamp(d+88,180,420); }
       } else if(e.mode==='wind'){
         e.windT-=dt;
-        if(e.windT<=0){ e.mode='dash'; e.dashT=0.36; var chSpd=(e.type==='minotaur'?640:560); e.dvx=ux*chSpd; e.dvy=uy*chSpd; }
+        if(e.windT<=0){ e.mode='dash'; var chSpd=(e.type==='minotaur'?640:560);
+          e.dashT=(e.chargeLength||215)/chSpd;
+          const heading=e.dashAngle??shotAngle(e,P);
+          e.dvx=Math.cos(heading)*chSpd;e.dvy=Math.sin(heading)*chSpd; }
       } else {
         e.x+=e.dvx*dt; e.y+=e.dvy*dt; e.dashT-=dt;
         if(Math.random()<0.5){
@@ -2115,13 +2021,15 @@ function updateEnemies(dt){
         }
         if(e.dashT<=0){ e.mode='walk'; e.cd=1.5; }
       }
+    } else if(OUTLAND[e.type]){
+      frontierAI(e,dt,d,ux,uy,mx,my,spd);
     } else if(e.type==='spitter' || e.type==='garuda' || e.type==='medusa' || e.type==='cyclops' || e.type==='anubis' || e.type==='nine_fox'){
-      if(d>280 || e.los===false){ e.x+=mx*spd*dt; e.y+=my*spd*dt; }
-      else if(d<200){ e.x-=ux*spd*dt; e.y-=uy*spd*dt; }
+      if(e.los===false&&d>250){e.x+=mx*spd*dt;e.y+=my*spd*dt}
+      else kiteMove(e,dt,d,ux,uy,spd);
       e.shootCd-=dt;
       // 寻路的遮挡只约束走位和冲锋，射弹由飞行途中的防线拦截。
       if(e.shootCd<=0 && d<540){
-        var angE=shotAngle(e,P);
+        var angE=aimedShot(e,d);
         if(e.type==='garuda'){
           e.shootCd=1.8;
           for(var gi=-1;gi<=1;gi++) fireProjectile(e,angE+gi*0.2,260,{r:5, dmg:e.dmg*0.85, life:2.8, foe:true, col:'gold', myth:true});
@@ -2163,7 +2071,7 @@ function updateEnemies(dt){
       } else {
         e.x+=mx*spd*dt; e.y+=my*spd*dt;
         if(d<380 && d>90 && e.cd<=0 && e.los!==false){
-          e.mode='dash'; e.dashT=0.30; e.dvx=ux*660; e.dvy=uy*660;
+          e.mode='dash'; e.dashT=(d+74)/660; e.dvx=ux*660; e.dvy=uy*660;
         }
       }
     } else if(e.type==='xingtian'){
@@ -2207,7 +2115,7 @@ function updateEnemies(dt){
       } else {
         e.x+=mx*spd*dt; e.y+=my*spd*dt;
         if(d<220 && e.cd<=0 && e.los!==false){
-          e.mode='dash'; e.dashT=0.22; var rSpd=(e.type==='rakshasa'?520:410);
+          e.mode='dash'; var rSpd=(e.type==='rakshasa'?520:410); e.dashT=(d+60)/rSpd;
           e.dvx=ux*rSpd; e.dvy=uy*rSpd;
         }
         if(e.type==='asura' && d<130 && e.cd<=0.3){
@@ -2224,7 +2132,7 @@ function updateEnemies(dt){
         if(e.dashT<=0 || hitWall(e.x,e.y,e.r*0.8)){ e.mode='walk'; e.cd=1.8; }
       } else {
         e.x+=mx*spd*dt; e.y+=my*spd*dt;
-        if(d<170 && e.cd<=0 && e.los!==false){ e.mode='dash'; e.dashT=0.24; e.dvx=ux*430; e.dvy=uy*430; }
+        if(d<170 && e.cd<=0 && e.los!==false){ e.mode='dash'; e.dashT=(d+64)/430; e.dvx=ux*430; e.dvy=uy*430; }
       }
     } else if(e.type==='fox'){
       if(e.fleeT>0){ e.fleeT-=dt; e.x-=ux*spd*1.1*dt; e.y-=uy*spd*1.1*dt; }
@@ -2281,6 +2189,13 @@ function updateBullets(dt){
     var target=b.foe?P:(b.homing&&nearestEnemyTo(b.x,b.y,340));
     if(b.bossId){
       steerBossShot(b,dt);
+    }else if(b.arrowAim!==undefined&&target){
+      // 只给玩家的追踪飞刃微调准星。限制相对发射方向的总偏角，帧率不会累加转弯。
+      const cap=Math.PI/36,heading=Math.atan2(b.vy,b.vx);
+      const desired=clamp(normAng(shotAngle(b,target)-b.arrowAim),-cap,cap);
+      const angle=b.arrowAim+lerp(normAng(heading-b.arrowAim),desired,1-Math.exp(-b.homing*dt));
+      const speed=hyp(b.vx,b.vy);
+      b.vx=Math.cos(angle)*speed;b.vy=Math.sin(angle)*speed;
     }else if(b.homing && target){
       var hdx=target.x-b.x, hdy=target.y-b.y, hd=hyp(hdx,hdy)||1;
       var spd0=hyp(b.vx,b.vy)||170;
@@ -2354,17 +2269,19 @@ function realmFoeAI(e,dt,d,a,mx,my,speed){
   }
   var ranged=t==='crane'||t==='jelly'||t==='wick'||t==='thorn';
   var drift=(t==='bat'||t==='ray'||t==='moth'||t==='kite')?sw*0.72:0;
-  var move=ranged&&d<230&&e.los?(d<160?-0.5:0):1;
-  e.x+=(mx*move-my*drift)*speed*dt;
-  e.y+=(my*move+mx*drift)*speed*dt;
+  if(ranged&&(e.los||d<230))kiteMove(e,dt,d,Math.cos(a),Math.sin(a),speed,t==='thorn'?185:235);
+  else{
+    e.x+=(mx-my*drift)*speed*dt;
+    e.y+=(my+mx*drift)*speed*dt;
+  }
   if(e.cd>0 || d>420) return;
   if(t==='kite' || t==='bat'){
     if(!e.los || d>(t==='bat'?180:315)) return;
-    e.mode='dash'; e.dashT=t==='bat'?0.22:0.38;
+    e.mode='dash'; e.dashT=(d+(t==='bat'?42:64))/480;
     e.dvx=Math.cos(a)*480; e.dvy=Math.sin(a)*480;
     return;
   }
-  a=shotAngle(e,P);
+  a=ranged?aimedShot(e,d):shotAngle(e,P);
   if(t==='thorn'||t==='geode'){
     if(d>260) return;
     var n=t==='thorn'?8:6;
@@ -2446,7 +2363,7 @@ function realmBossAI(e,dt,d,a,mx,my,speed,angry){
   if(d<540 && e.cd2<=0){
     e.cd2=angry?3.35:5.2;
     var radius={stonebell:132,stormbird:90,bloodbat:50,sunhart:60,kiln:86,whale:119}[id];
-    var delay=angry?0.64:0.91;
+    var delay=angry?0.56:0.8;
     e.cast={x:P.x,y:P.y,r:radius,time:delay};
     soulWarning(P.x,P.y,radius,delay);
     return;

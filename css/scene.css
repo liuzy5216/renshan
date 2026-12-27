@@ -158,3 +158,42 @@ dialog p{font-size:14px;line-height:1.85;margin:4px 0;color:#dbdfd6}
   #hud:has(#bossHud:not([hidden])) .day-hud{display:none}
   #bossRank{display:none}
 }
+
+#flightMeter[hidden]{display:none}
+#flightFill{background:linear-gradient(90deg,#36aca9,#a3f4d6)}
+#flightMeter.tired #flightFill{background:#f58f52}
+#flightMeter.tired span{color:#ffbf87}
+@media(max-width:700px) and (min-height:551px){
+  #hud:has(#flightMeter:not([hidden])) #bossHud{top:150px}
+}
+#marketNav:not([hidden]){display:flex;gap:9px;align-items:center;margin-bottom:14px}
+#marketNav button{padding:6px 18px;background:none;border:1px solid #82684b;color:var(--ink);cursor:pointer}
+#marketNav button[aria-pressed=true]{background:#273837;color:#fcf1d9}
+#marketNav b{margin-left:auto;color:#80511a;letter-spacing:.08em}
+.market-row .fcost{color:#844612;font-weight:600;white-space:nowrap}
+.market-row:disabled{opacity:.56;cursor:default}
+#purse{color:#835018}
+#omen:not(:empty){margin-top:6px;width:max-content;padding:4px 8px;color:#ffdc92;background:#152738db;font-size:12px;border-left:2px solid #d29a51}
+#manaFill{background:linear-gradient(90deg,#32879a,#95e5fc)}
+#hud #wheelBtn{pointer-events:auto;cursor:pointer;position:absolute;bottom:69px;left:50%;transform:translateX(-50%);font:600 13px var(--serif);border:1px solid #cbb17b;background:#152c39ed;color:#ffe5ae;padding:5px 12px;z-index:9}
+#hud #armWheel:not([hidden]){position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(circle,#0e2227ed 35px,#11282cdf 136px,#f3d28c 137px,#10212b66 139px);z-index:15;pointer-events:auto}
+#armWheel button{position:absolute;left:50%;top:50%;width:103px;height:103px;border:2px solid #b89259;border-radius:50%;background:#1b3845;color:#ffe6ae;font:600 14px var(--serif);display:grid;justify-items:center;align-content:center;cursor:pointer;gap:3px}
+#armWheel button:first-child{transform:translate(-50%,-131%)}
+#armWheel button:nth-child(2){transform:translate(-122%,-5%)}
+#armWheel button:nth-child(3){transform:translate(22%,-5%)}
+#armWheel button:hover,#armWheel button:focus{background:#98432c;border-color:#ffe19b}
+#armWheel small{opacity:.8;font-size:11px}
+.lootArt{width:37px;height:37px;object-fit:contain;vertical-align:middle;pointer-events:none}
+.slot .lootArt{width:85%;height:85%;max-height:43px}
+#loadout{display:flex;gap:6px;justify-content:center;margin:4px auto 16px;flex-wrap:wrap}
+#loadout button{cursor:pointer;background:#f0e4c8;border:1px solid #aa895a;font:14px var(--serif);padding:3px 8px}
+#loadout button:first-child{background:#1c424a;color:#fff2da}
+#techPane,#petPane{max-width:620px;margin:auto}
+.design{border-left:3px solid #ad9e85;margin:14px 0;padding:12px 18px;background:#b4a38026}
+.design.known{border-color:#306b68;background:#588b7521}
+.design summary{cursor:pointer;padding:6px 0}
+.design p,.design small{font-size:13px;color:#675b48}
+.design details div{display:flex;justify-content:space-between;gap:12px;padding:5px;border-bottom:1px dotted #92826061}
+@media(max-width:600px){#loadout button{font-size:11px;padding:2px}#loadout .lootArt{width:21px;height:21px}#bag .bag-tabs button{padding:6px 9px}#hud #wheelBtn{bottom:52px}}
+#chest i .lootArt{width:30px;height:30px;vertical-align:middle}
+.fch .lootArt,.eqc .lootArt{width:100%;max-width:32px;height:30px;object-fit:contain}

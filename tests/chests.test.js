@@ -15,7 +15,7 @@ function visitChest(g){
   g.loadRealmTerrain({...g.snapshot(),seed:7261});
   for(let x=-5;x<=5;x++) for(let y=-5;y<=5;y++){
     const c=g.genChunk(x,y).chest;
-    if(!c || c.lair) continue;
+    if(!c || c.lair || c.seal) continue;
     g.P.x=c.x; g.P.y=c.y;
     g.syncWorld(true);
     assert.equal(g.interactTarget().kind,'ruin');

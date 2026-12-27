@@ -32,7 +32,7 @@ test('每个妖物和首领都有生境、肖像、独有掉落和魄技，AI �
   }
 });
 
-test('满行囊也可收集专属掉落，击杀和拾取都完成后才能得魄', () => {
+test('满行囊也可收集专属掉落，未佩戴引魄铃时击杀和拾取都不会解锁魄', () => {
   const {game, ids, souls} = start();
   game.META.bag = Array.from({length:game.bagCap()}, () => ({id:'tong', n:1}));
   for (const id of ids) {
@@ -49,7 +49,7 @@ test('满行囊也可收集专属掉落，击杀和拾取都完成后才能得�
       }
       for (let j=0; j<90; j++) game.updateDrops(1/30);
       assert.ok(entry.loot > 0, id);
-      assert.equal(!!entry.earned, i+1 >= souls[id].goal, id);
+      assert.equal(!!entry.earned, false, id);
       game.drops.length = game.enemies.length = 0;
     }
     assert.ok(!game.bagCount('trace_'+id));
@@ -147,7 +147,7 @@ test('从图鉴提前收下战利品，存入木箱再取出，不重复结算',
   assert.equal(game.bagCount('trace_stormbird'),1);
   assert.equal(game.bagCount('relicWeapon_stormbird'),1);
   assert.equal(game.soulHunt('stormbird').loot,1);
-  assert.ok(game.soulHunt('stormbird').earned);
+  assert.ok(!game.soulHunt('stormbird').earned);
 });
 
 test('未拾取的首领掉落可重载后从图鉴领取，旧档藏品可取一次', () => {
@@ -166,7 +166,7 @@ test('未拾取的首领掉落可重载后从图鉴领取，旧档藏品可取�
   click({claim:'trace_giant'});
   assert.equal(reload.bagCount('relicWeapon_giant'),1);
   assert.equal(reload.bagCount('trace_giant'),1);
-  assert.ok(reload.soulHunt('giant').earned);
+  assert.ok(!reload.soulHunt('giant').earned);
   assert.equal(Object.keys(reload.codex().pending).length,0);
   reload.META.codex={hunts:{dog:{kills:3,loot:2,earned:true}}};
   assert.ok(reload.claimTrophy('trace_dog'));
@@ -204,7 +204,7 @@ test('全部怪物绝技可作为怒斩绝学施放，无需独立冷却也不�
   assert.equal(game.G.state, 'playing');
 });
 
-test('通过图鉴选择、设为主动怒斩与恢复基础怒斩，未完成的任务不能替换怒斩', () => {
+test('通过图鉴选择、设为主动怒斩与恢复基础怒斩，未获得的魄不能替换怒斩', () => {
   const {game} = start();
   const book = game.codex();
   game.SFX.ult = () => {};
@@ -217,6 +217,7 @@ test('通过图鉴选择、设为主动怒斩与恢复基础怒斩，未完成�
   game.$('codexExit').click();
   for (let i=0; i<3; i++) game.recordHunt({type:'dog',x:0,y:0});
   game.collectTrace('dog',1);
+  game.ownSoul('dog');
   game.$('btnCodex').click();
   click('',{filter:'已解锁'});
   click('',{beast:'dog'});
@@ -237,6 +238,7 @@ test('通过图鉴选择、设为主动怒斩与恢复基础怒斩，未完成�
 test('妖材可在工作台与锻器台秘炼为高阶装备并可正常装备生效', () => {
   const {game} = start();
   game.META.bag = [];
+  game.META.research=18;
   game.bagAdd('trace_wolf', 2);
   game.bagAdd('trace_dog', 2);
   game.bagAdd('yin', 2);

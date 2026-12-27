@@ -17,7 +17,7 @@ function tick(g,e,dt){
 }
 const myths=['asura_king','jormungandr','cthulhu'];
 
-test('15 位首领的 18 招在对应刻度出现，预警锁定玩家原位置，狂暴后回血不降阶段',()=>{
+test('17 位首领的 20 招在对应刻度出现，预警锁定玩家原位置，狂暴后回血不降阶段',()=>{
   const g=battle(),names=new Set(),forms=new Set();
   for(const id in g.BOSSDEF){
     const limits=myths.includes(id)?[.65,.30]:[.5];
@@ -34,7 +34,8 @@ test('15 位首领的 18 招在对应刻度出现，预警锁定玩家原位置�
       const cast=e.pattern;
       names.add(cast.move.name);
       forms.add(JSON.stringify(cast.move.zones));
-      assert.ok(cast.move.zones.every(z=>z.at>=.8));
+      const first=Math.min(...cast.move.zones.map(z=>z.at));
+      assert.ok(first>=.67&&first<=.99,cast.move.name);
       assert.ok(cast.move.zones.some(z=>g.insideBossZone(cast,z,g.P)),id);
       g.syncHUD();
       assert.equal(g.$('castName').textContent,cast.move.name);
@@ -51,8 +52,8 @@ test('15 位首领的 18 招在对应刻度出现，预警锁定玩家原位置�
       g.P.x-=80;
     }
   }
-  assert.equal(names.size,18);
-  assert.equal(forms.size,18);
+  assert.equal(names.size,20);
+  assert.equal(forms.size,20);
 });
 
 test('同一招多重交叠只扣一次血，躲过首拍后仍须躲避后续落点',()=>{
@@ -64,7 +65,9 @@ test('同一招多重交叠只扣一次血，躲过首拍后仍须躲避后续�
   assert.ok(first.move.zones.slice(3).some(z=>g.insideBossZone(first,z,gap)));
   g.P.invuln=0;
   const hp=g.P.hp;
-  tick(g,e,.62);
+  assert.equal(first.move.zones[0].at,.81);
+  assert.equal(first.move.zones[3].at,1.72);
+  tick(g,e,.47);
   assert.equal(g.P.hp,hp);
   tick(g,e,.02);
   const after=g.P.hp;
@@ -116,7 +119,7 @@ test('首领实际掉落与图鉴一致，全员保留必掉兵器和妖材，�
     assert.ok(g.$('codexDetail').innerHTML.includes(g.costText(loot)));
     g.closeBestiary();
   }
-  assert.equal(packs.size,15);
+  assert.equal(packs.size,17);
 });
 
 test('已有击杀的旧角色首次再战可得神话饰品，跨山图不重复发，满包与读档能补领',()=>{
@@ -145,7 +148,7 @@ test('已有击杀的旧角色首次再战可得神话饰品，跨山图不重�
 });
 
 test('三件神话饰品能重铸并同时佩戴，分别联动闪身、挥斩与两类怒斩',()=>{
-  const g=battle();
+  const g=battle();g.META.research=18;
   for(const id of myths){
     const key='relicMyth_'+id;
     const recipe=g.RECIPES.find(r=>r.out===key);

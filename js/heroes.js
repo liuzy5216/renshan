@@ -37,8 +37,17 @@ function heroTraitLine(){
   const t=heroTrait();
   return t?'<p class="hero-skill"><b>'+heroEscape(currentHero().name)+' · '+t.name+'</b>　'+t.desc+'</p>':'';
 }
-function heroPetRecord(p){
-  return {item:p.item,mode:p.mode||'follow',ax:Math.round(p.ax||0),ay:Math.round(p.ay||0)};
+function upgradeKit(meta){
+  if(!meta.reserve)meta.reserve=['pick','hatchet'];
+  if(!meta.equip)meta.equip={};
+  // 旧器灵归还兵器，即使背包暂时超出容量也不销毁装备。
+  for(const p of meta.pets||[]){
+    if(!ITEMS[p.item])continue;
+    const s=meta.bag.find(o=>o.id===p.item);
+    if(s)s.n++;else meta.bag.push({id:p.item,n:1});
+  }
+  delete meta.pets;delete meta.tamed;
+  return meta;
 }
 
 // 旧版的独立山图各有自己的行囊。迁移时每张图都保留一位可命名、可选天赋的人物。
@@ -52,9 +61,9 @@ function heroMeta(src={}){
     else bag.push({id:b.id,n:b.n|0});
   }
   if(src.eqv!==2) migrateEquip(equip,bag);
-  return {soul:Math.max(0,src.soul|0), lv:src.lv||{}, pl:src.pl||null,
+  return upgradeKit({coins:Math.max(0,src.coins|0),soul:Math.max(0,src.soul|0), lv:src.lv||{}, pl:src.pl||null,
     craft:src.craft||{},bag,equip,eqv:2,tamed:src.tamed||{},codex:src.codex||{},
-    pets:(src.pets||[]).filter(p=>p&&ITEMS[p.item]).map(heroPetRecord)};
+    designs:src.designs||{},research:src.research||0,reserve:src.reserve,pets:src.pets});
 }
 
 function selectHero(i){
@@ -87,6 +96,7 @@ function loadMeta(){
     if(saved){
       if(!Array.isArray(saved.heroes)||!Array.isArray(saved.slots)) throw Error('存档格式异常');
       heroes=saved.heroes;
+      for(const hero of heroes)upgradeKit(hero.meta);
       saveSlots=saved.slots;
       selectHero(saved.current);
       return;
@@ -124,8 +134,7 @@ function writeSlots(){
   if(storageBlocked) return;
   try{
     const data={heroes,slots:saveSlots,current:heroIndex};
-    // 器灵寻路时持有实体引用，存档只记录可移植的状态。
-    const json=JSON.stringify(data,(k,v)=>k==='pets' && Array.isArray(v)?v.map(heroPetRecord):v);
+    const json=JSON.stringify(data);
     localStorage.setItem(HERO_STORE,json);
     if($('saveWarning')) $('saveWarning').remove();
   }catch(err){
@@ -137,7 +146,7 @@ function saveNow(){
   if(curSlot<0 || !hero || G.state==='title') return;
   const sv=snapshot();
   sv.name=saveSlots[curSlot].name;
-  hero.visits[curSlot]={p:sv.p,realm:sv.realm};
+  hero.visits[curSlot]={p:sv.p,realm:sv.realm,returnGate:sv.g.returnGate,flight:realmId==='sky'?P.flight:undefined};
   saveSlots[curSlot]=sv;
   writeSlots();
 }
@@ -150,12 +159,11 @@ function enterMountain(i, newName){
   const hero=currentHero(), sv=saveSlots[i];
   if(!heroTrait(hero) || G.state!=='title' || (!sv && !newName)) return;
   saveScreen='';
-  if(hero.last!==i) for(const pet of META.pets) if(pet.mode==='guard') pet.mode='follow';
   curSlot=hero.last=i;
   if(sv){
     const visit=hero.visits[i];
     const world=selectRealmSave(sv,visit?.realm);
-    startRun({load:{...world,p:visit?.p}});
+    startRun({load:{...world,g:{...world.g,returnGate:visit?.returnGate},p:visit?.p,flight:visit?.flight}});
   }else{
     saveSlots[i]={name:newName};
     startRun({});
@@ -223,7 +231,8 @@ function suggestedName(list,names){
   const taken=name=>list.some(x=>x && x.name===name);
   let n=1;
   while(taken('无名'+n)) n++;
-  return names.find(s=>!taken(s))||'无名'+n;
+  const available=names.filter(s=>!taken(s));
+  return available[Math.floor(Math.random()*available.length)]||'无名'+n;
 }
 function renderSaves(mode,legacy=null){
   armKey=null;
@@ -236,7 +245,7 @@ function renderSaves(mode,legacy=null){
     kicker='壹　/　人物';
     tip=legacy?'保留旧山图里的行囊与修行，为这位故人选一门天赋。':'选一门与生俱来的天赋，随人物踏入每一座山。';
     if(heroes.length) back='返回人物';
-    name=legacy?legacy.name:suggestedName(heroes,['归鹤','听澜','知秋','怀朔','白榆','寒川']);
+    name=legacy?legacy.name:suggestedName(heroes,[...'林楚白江柳宋谢方'].flatMap(s=>['归鹤','听澜','知秋','怀朔','若竹','寒川','观月','云岫'].map(t=>s+t)));
     html='<form id="heroForm"><label class="hero-field">姓名<input type="text" id="heroName" maxlength="10" autocomplete="off" spellcheck="false"></label>'+
       '<div class="trait-options" role="group" aria-label="天赋">';
     for(const [key,t] of Object.entries(HERO_TRAITS)){
@@ -247,7 +256,7 @@ function renderSaves(mode,legacy=null){
   }else if(mode==='heroes'){
     title='选择人物';
     kicker='壹　/　人物';
-    tip='行囊、修行、器灵与图鉴都跟随人物。';
+    tip='行囊、修行、科技、宠物与图鉴都跟随人物。';
     heroes.forEach((hero,i)=>{
       const t=heroTrait(hero), level=hero.meta.pl?.lv||1;
       html+=saveRow('hero',i,t?traitEmblem(t):'<i>旧</i>',hero.name,
@@ -266,7 +275,7 @@ function renderSaves(mode,legacy=null){
         '第 '+(g.dc||1)+' 天　·　斩妖 '+(g.kills||0)+'　·　'+(v?REALMS[v.realm].name:'初入'),v?'继续':'入山',i===curSlot);
     });
     if(saveSlots.includes(null)){
-      name=suggestedName(saveSlots,['暮雪山','烟雨峰','霜河谷','朱霞岭','鹤鸣涧','浮云川']);
+      name=suggestedName(saveSlots,['暮雪','烟雨','霜河','朱霞','鹤鸣','浮云','松风','清泉','沉星','落梅'].flatMap(s=>[...'山峰谷岭涧川'].map(t=>s+t)));
       html+='<form id="worldForm"><label class="hero-field">新山图<input type="text" id="worldName" maxlength="10" autocomplete="off" spellcheck="false"></label>'+
         '<button class="hero-submit" type="submit">开山入境</button></form>';
     }else tip+=' 山图已满（6/6）。';
@@ -276,7 +285,7 @@ function renderSaves(mode,legacy=null){
   screen.querySelector('.saves-tip').textContent=tip;
   setText($('savesBack'),back);
   box.innerHTML=html;
-  const field=$('heroName')||$('worldName');
+  const field=mode==='create'?$('heroName'):mode==='worlds'?$('worldName'):null;
   if(field){
     field.value=name;
     field.addEventListener('focus',()=>field.select());
@@ -339,4 +348,74 @@ $('saveList').addEventListener('click',function(e){
     if(curSlot===i) curSlot=-1;
     writeSlots(); renderSaves('worlds');
   }
+});
+
+// 独门修行与通用修行共享特长点。每位山客有一条起点、两条分支和各自的终招。
+Object.assign(HERO_TRAITS,{
+  forge:{name:'铸星',color:'#ffb66a',desc:'开局多 26 点生命，采矿破岩更快。',path:'M6 12L30 4 40 16 26 22 32 41 25 44 18 24 8 26Z',apply(m){m.maxHp+=26;m.chop*=1.6}},
+  moon:{name:'月隐',color:'#afa6ff',desc:'暴击率提高 14%，闪身冷却缩短 15%。',path:'M35 4A21 21 0 1 0 44 33Q12 42 35 4',apply(m){m.crit+=.14;m.dashCd*=.85}},
+  grove:{name:'青萝',color:'#a0e58b',desc:'每次击杀恢复 5 点生命，近战附毒。',path:'M6 40Q2 6 42 4Q45 39 14 38L33 14Z',apply(m){m.drink+=5;m.venom=1}},
+  wave:{name:'沧浪',color:'#5ccee9',desc:'怒斩威力提升 24%，斩敌额外积怒。',path:'M2 32Q12 3 33 12L24 18Q33 32 46 18Q39 49 2 32',apply(m){m.ult*=1.24;m.wrath++}}
+});
+const LINEAGES={
+  storm:['鸣雷','电弧','雷狱','引电','劫光','crit','chain','ult','shock','throwB'],
+  gale:['疾行','凌空','踏云','分影','风切','speed','soar','dashDist','back','echo'],
+  flame:['余烬','烬甲','焚心','火雨','燎原','dmg','maxHp','drink','burn','firefan'],
+  frost:['霜锋','凝雪','冰心','碎晶','万箭','bladeLen','freeze','guard','crit','throwB'],
+  forge:['锻骨','玄甲','回震','重击','崩岳','maxHp','guard','thorns','dmg','quake'],
+  moon:['轻步','藏锋','断影','星芒','逐月','speed','crit','echo','dashDist','back'],
+  grove:['春生','根须','长青','荆棘','千藤','maxHp','drink','lifesteal','thorns','bladeLen'],
+  wave:['潮生','归海','浪涌','破浪','覆舟','ult','guard','wrath','bladeLen','shock']
+};
+const ARTS={
+  speed:[12,'移速 +12'],crit:[.08,'暴击率 +8%'],chain:[1,'增加连锁雷击'],ult:[.16,'怒斩 +16%'],
+  shock:[1,'挥斩带震波'],throwB:[1,'多一道飞刃'],soar:[1,'飞行消耗降低三分之一'],dashDist:[.22,'闪身距离 +22%'],
+  back:[1,'挥刀时追加背斩'],echo:[1,'挥斩追加残影'],dmg:[.09,'兵器伤害 +9%'],maxHp:[25,'生命 +25'],
+  drink:[4,'每次击杀恢复 4 生命'],burn:[1,'增强灼烧'],firefan:[1,'挥斩附带火扇'],bladeLen:[14,'刃长 +14'],
+  freeze:[1,'加强霜冻'],guard:[1,'减伤 6%'],thorns:[1,'受击震退敌人'],quake:[1.2,'落刃震地'],lifesteal:[.055,'近战吸血 5.5%'],wrath:[1,'击杀怒气 +45%']
+};
+function personalSkills(){
+  const key=currentHero()?.trait,t=LINEAGES[key];
+  if(!t)return [];
+  const id=i=>'path_'+key+i;
+  return t.slice(0,5).map((name,i)=>({id:id(i),name,ch:name[0],stat:t[i+5],max:1,req:[2,4,8,4,8][i],
+    parent:i?id([0,0,1,0,3][i]):null,desc:()=>ARTS[t[i+5]][1]}));
+}
+function trainHero(m){
+  const learned=plState().perks;
+  for(const p of personalSkills()){
+    if(!learned[p.id])continue;
+    const k=p.stat,v=ARTS[k][0];
+    if(k==='dmg')m.dmg*=1+v;
+    else if(k==='rangePower'){if(WTYPE[m.wtype].ranged)m.dmg*=1+v}
+    else if(k==='quake')m.quake=Math.max(m.quake,v);
+    else m[k]=(m[k]||0)+v;
+  }
+  m.crit=Math.min(m.crit,.62);m.dmgRed=Math.min(.54,m.dmgRed);
+  m.lifesteal=Math.min(m.lifesteal,.12);m.speed=Math.min(348,m.speed);
+}
+function lineagePanel(){
+  const list=personalSkills();
+  if(!list.length)return '';
+  return '<div class="bag-sub">'+heroTrait().name+' · 独门修行</div><div class="lineage">'+list.map(pk=>{
+    const st=perkState(pk),hint=st.n?'已掌握':!st.parentOk?'先学'+perkById(pk.parent).name:'境 '+pk.req+' · 1 特长点';
+    return '<button class="'+(st.n?'learnt':'')+'" type="button" data-learn="'+pk.id+'" '+(st.can?'':'disabled')+'><b>'+pk.name+'</b><span>'+pk.desc()+'</span><small>'+hint+'</small></button>';
+  }).join('')+'</div>';
+}
+
+// 每种出身的两条修行路线用同一套前置和特长点结算。
+Object.assign(HERO_TRAITS,{
+  yi:{name:'后羿',color:'#d9943d',desc:'弩伤 +25%，瞄准收束快四成。',path:'M8 6Q40 24 8 42L18 24Z M4 24H42L35 18M42 24L35 30',apply(m){if(m.wtype==='bow')m.dmg*=1.25}},
+  freyja:{name:'芙蕾雅',color:'#b593dc',mana:36,desc:'法力 +36，术书伤害提高两成。',path:'M24 42L5 12L18 19L24 4L30 19L43 12Z M14 27H34',apply(m){if(m.wtype==='tome')m.dmg*=1.2}},
+  horus:{name:'荷鲁斯',color:'#449a93',desc:'闪身更远，暴击率 +8%。',path:'M3 21Q24 2 45 21Q24 39 3 21M24 13V29L17 41M30 28L38 37',apply(m){m.crit+=.08;m.dashDist+=.2}},
+  gearborn:{name:'铜芯人',color:'#bd7952',mind:6,desc:'初始智慧 6，减伤 7%，移速降低 5%。',path:'M5 12H43V36H5Z M10 4V12M38 4V12M15 20V26M33 20V26M19 31H29',apply(m){m.dmgRed+=.07;m.speed*=.95}},
+  porcelain:{name:'琉璃机偶',color:'#56bbca',mind:10,mana:24,desc:'初始智慧 10，法力 +24，生命上限降低 15。',path:'M24 2L41 21L24 46L7 21Z M7 21H41M24 2V46M15 21L24 34L33 21',apply(m){m.maxHp-=15}}
+});
+Object.assign(ARTS,{mana:[20,'法力上限 +20'],focus:[.25,'瞄准加速 25%'],rangePower:[.18,'远程伤害 +18%']});
+Object.assign(LINEAGES,{
+  yi:['张弓','逐光','穿日','流星','落乌','focus','rangePower','crit','speed','throwB'],
+  freyja:['灵泉','金泪','春祭','星羽','万花','mana','lifesteal','drink','rangePower','ult'],
+  horus:['鹰视','流沙','天穹','审判','金翼','crit','dashDist','soar','dmg','chain'],
+  gearborn:['铁甲','重轴','碾压','电枢','震雷','guard','maxHp','quake','shock','chain'],
+  porcelain:['蓄流','凝镜','幻影','流火','飞光','mana','freeze','echo','rangePower','focus']
 });

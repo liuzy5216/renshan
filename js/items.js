@@ -28,6 +28,7 @@ var ITEMS = {
   wallstone:{name:'石垒', ch:'垒', kind:'build', desc:'厚石垒，比栅栏更扎实。'},
   campfire:{name:'篝火', ch:'火', kind:'build', desc:'火边缓回血气。'},
   spike:{name:'尖桩', ch:'桩', kind:'build', desc:'尖桩，踩上去见血。'},
+  skyvine:{name:'通天藤种子',ch:'藤',kind:'build',desc:'种在刃山的空地上，按 E 攀往随机空岛。从落脚处的垂云藤可回到原地。'},
   ballista:{name:'弩台', ch:'弩', kind:'build', desc:'自动朝近处的妖射箭。'},
   bench:{name:'工作台', ch:'台', kind:'place', desc:'放下后按 E，打造重物。'},
   whet:{name:'磨刀石', ch:'磨', kind:'use', heal:35, desc:'用一次，回 35 生命。'},
@@ -65,7 +66,7 @@ var ITEMS = {
   spear2:{name:'寒铁枪', ch:'矛', kind:'gear', slot:'blade', wtype:'spear', stats:{dmgMul:1.3, lenAdd:16}, desc:'枪：寒铁枪头，伤 +30%，更长。'},
   hammer1:{name:'石锤', ch:'锤', kind:'gear', slot:'blade', wtype:'hammer', stats:{}, desc:'锤：最沉最慢，落地起一圈震波。'},
   hammer2:{name:'玄铁锤', ch:'椎', kind:'gear', slot:'blade', wtype:'hammer', stats:{dmgMul:1.3}, desc:'锤：玄铁打的锤，伤 +30%，震波更大。'},
-  anvil:{name:'锻器台', ch:'砧', kind:'place', desc:'放下后按 E，锻斧、枪、锤，也能唤器灵。'},
+  anvil:{name:'锻器台', ch:'砧', kind:'place', desc:'放下后按 E，锻斧、枪、锤。'},
   // 旧档兼容：早先的甲与靴
   armor1:{name:'皮护手', ch:'皮', kind:'gear', slot:'guard', stats:{hp:18}, desc:'生命上限 +18'},
   armor2:{name:'骨护手', ch:'骨', kind:'gear', slot:'guard', stats:{hp:34, spd:-0.03}, desc:'生命上限 +34，走位 −3%'},
@@ -95,8 +96,8 @@ var ITEMS = {
   lingzhi:{name:'千年灵芝', ch:'芝', kind:'mat', desc:'山中罕见的灵药，行脚商人极爱的珍材。'},
   pill_high:{name:'九转大还丹', ch:'丹', kind:'use', heal:120, rage:40, desc:'【高级药丸】吞服后瞬间回血 120，并激荡 40 点怒气。'},
   camp_pack:{name:'便携营火', ch:'营', kind:'use', placeCamp:true, desc:'【便携营火】随时随地在脚下支起暖意篝火，无需进入建造模式。'},
-  secret_scroll:{name:'秘境传送符', ch:'券', kind:'use', secretTp:true, desc:'【秘境传送符】撕碎后破空瞬移至远方未知秘境/遗迹附近并附带短暂护体无敌。'},
-  rare_blueprint:{name:'神兵古图', ch:'图', kind:'use', blueprint:true, desc:'【稀有图纸】研习后永久解锁并提升所有锻造威力（锋锐/淬火潜能+1）。'}
+  secret_scroll:{name:'秘境传送符', ch:'券', kind:'use', secretTp:true, desc:'抵达本境一处未开箱的机关遗迹南门，获得 2 秒护体。'},
+  rare_blueprint:{name:'神兵古图', ch:'图', kind:'use', blueprint:true, desc:'每次研习永久提升 8% 兵器伤害，最多三次。'}
 };
 // 保留旧存档的 relic 和 charm 键。铭和法宝现在共用四个饰品格。
 const ACCESSORY_SLOTS=['relic','charm','relic2','relic3'];
@@ -111,6 +112,7 @@ const SKILL_RELICS=[
 ];
 var SLOTNAME = {blade:'刃',guard:'护',grip:'柄',armor:'甲',charm:'饰',relic:'饰',relic2:'饰',relic3:'饰'};
 var BUILDS = {
+  skyvine:{name:'通天藤',ch:'藤',size:46},
   bench:    {name:'工作台', ch:'台', size:76, bench:true},
   anvil:    {name:'锻器台', ch:'砧', size:64, anvil:true},
   fence:    {name:'木栅栏', ch:'栏', size:54, block:true},
@@ -148,7 +150,7 @@ var RECIPES = [
   {id:'gate',     where:'bench', grp:'建造', ch:'阵', name:'传送阵', cost:{gem:1,brick:2,cord:1}, out:'gate'},
 
   {id:'chest',  where:'bench', grp:'建造', ch:'箱', name:'木箱',   cost:{plank:2,nail:2},      out:'chest'},
-  {id:'anvil',  where:'bench', grp:'建造', ch:'砧', name:'锻器台', cost:{brick:2,nail:3,tie:4}, out:'anvil', desc:'锻斧、枪、锤，唤器灵'},
+  {id:'anvil',  where:'bench', grp:'建造', ch:'砧', name:'锻器台', cost:{brick:2,nail:3,tie:4}, out:'anvil', desc:'锻斧、枪、锤'},
 
   {id:'axe1',   where:'anvil', grp:'斧', ch:'斧', name:'樵斧',   cost:{mu:4,tie:5,nail:2},   out:'axe1'},
   {id:'axe2',   where:'anvil', grp:'斧', ch:'钺', name:'开山斧', cost:{han:5,tie:6,gu:4},    out:'axe2'},
@@ -317,9 +319,10 @@ function registerMonsterLoot(souls){
   );
 }
 
-// 以 +x 为刃尖方向画兵器（手里的、器灵的都用它）
+// 以 +x 为刃尖方向画兵器
 function drawWeaponShape(type, L, itemId){
   ctx.lineCap='round'; ctx.lineJoin='round';
+  if(drawOddWeapon(type,L,itemId))return;
   if(type==='blade'){
     bladePath(L); ctx.fillStyle='#191713'; ctx.fill();
     ctx.fillStyle='#A8332A'; ctx.fillRect(6,-8,5,16);

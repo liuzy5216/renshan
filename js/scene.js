@@ -4,6 +4,13 @@ function worldPoint(x,y){
   const z=sceneZoom();
   return {x:cam.x+W/2+(x-W/2)/z,y:cam.y+H/2+(y-H/2)/(z*PITCH)};
 }
+function terrainPoint(x,y){
+  const z=sceneZoom();
+  const wx=cam.x+W/2+(x-W/2)/z,wy=cam.y+H/2+(y-H/2)/(z*PITCH)-groundZ(P.x,P.y);
+  let gy=wy;
+  for(let i=0;i<6;i++)gy=wy+groundZ(wx,gy);
+  return {x:wx,y:gy};
+}
 function pointerAim(){
   const q=worldPoint(input.mx,input.my+ATTACK_HEIGHT*sceneZoom());
   return Math.atan2(q.y-P.y,q.x-P.x);
@@ -39,6 +46,7 @@ function drawTitleScene(){
 }
 const motes=Array.from({length:200},()=>[Math.random(),Math.random(),Math.random(),Math.random()]);
 function drawWeather(title){
+  if(!title)drawConditions();
   const depth=title?'surface':realmId;
   const glow=depth==='ash'||depth==='cave'||depth==='tide';
   const count=Math.min(200,Math.ceil(W*H/(title?7200:12000)));
@@ -86,7 +94,21 @@ function wanderer(color,face,stride,bob,role){
   inkOval(1,-38,8.5,10,'#101821');
   inkShape('#ffd99b',2,-39,9,-39,8,-34,5,-33);
   inkShape('#14212b',3,-37,10,-38,5,-35);
-  if(role==='guide'){
+  const lineage=hero?currentHero()?.trait:null;
+  if(lineage==='gearborn'||lineage==='porcelain'){
+    const enamel=lineage==='gearborn'?'#d59657':'#cee9ed';
+    inkShape(enamel,-11,-45,1,-52,13,-45,11,-32,-8,-32);
+    inkShape('#0b2432',-4,-42,13,-42,11,-36,-4,-37);
+    inkOval(6,-39,3,2,'#82ffda');inkOval(-10,-39,6,6,'#273943');inkOval(-10,-39,3,3,enamel);
+    inkShape(enamel,-15,-28,-6,-28,-3,-20,-13,-19);
+  }else if(lineage==='horus'){
+    inkShape('#275273',-12,-34,-10,-46,1,-51,10,-44,11,-36,-2,-31);
+    inkShape('#eab55a',5,-39,17,-38,15,-31,12,-35,4,-35);
+    inkOval(5,-42,3,1.8,'#ffedbc');
+  }else if(lineage==='freyja'){
+    inkShape('#f3c275',-16,-21,-12,-46,-3,-51,8,-48,11,-39,3,-42,-5,-35,-4,-20);
+    inkShape('#feeac5',-9,-43,-16,-53,-7,-48,3,-53,6,-46,12,-50,8,-42);
+  }else if(role==='guide'){
     inkShape('#fbf1dc',0,-36,8,-35,5,-19,1,-25);
     inkOval(0,-46,7,5,'#eff2dc');
   }else if(role==='smith'){
@@ -140,7 +162,9 @@ function renderPlayer(){
   uprightAt(P.x,P.y);
   ctx.globalAlpha=.44;bloom(0,-16,48,color);
   ctx.globalAlpha=P.invuln>0?.62+.34*Math.abs(Math.sin(G.t*18)):1;
-  wanderer(color,face,Math.sin(G.t*16)*step*4,Math.abs(Math.cos(G.t*16))*step*3+Math.sin(G.t*3)*.9);
+  if(G.companion?.mount){drawMount(G.companion,face,step);ctx.translate(0,-17)}
+  if(codex().equipped&&soulHunt(codex().equipped).earned)drawForm(codex().equipped);
+  else wanderer(color,face,Math.sin(G.t*16)*step*4,Math.abs(Math.cos(G.t*16))*step*3+Math.sin(G.t*3)*.9);
   ctx.restore();
   if(!behind)blade();
   drawYuzuShield();
@@ -193,8 +217,7 @@ function shrine(){
 }
 function conifer(x,y,r,seed,snow){
   ctx.save();ctx.translate(x,y);ctx.scale(r/30,r/30);
-  // 积雪与背光的松针分层，靠地面的树影随树高偏移。
-  inkShape('#0c303638',-6,-5,25,-28,104,-79,75,-42,79,-47,49,-22,54,-25,8,9);
+  // 积雪与背光的松针分层，地面投影统一在 drawSunShadows 绘制。
   inkShape('#18262d',-13,4,-6,-17,-4,-99,3,-97,6,-14,15,4,2,0,-3,5);
   for(let i=0;i<6;i++){
     const v=-18-i*16,b=53-i*6.4,off=Math.sin(seed*14+i*69)*6;
@@ -244,40 +267,42 @@ function drawRelief(w){
     if(magma){ctx.globalAlpha*=.4;bloom(14,-14,28,'#ff8e42')}
     return;
   }
-  if(k==='cavewall'){
-    // 岩腔内的深色断面由几簇凹凸不平的六棱岩柱拼成，裂开的部分可看见晶脉。
-    const base=w.y+w.h, h=58+sj(w,9)*13;
-    ctx.fillStyle='#142738';ctx.fillRect(w.x,w.y-h,w.w,w.h+h);
-    for(let j=0;j<6;j++){
-      const dx=w.w/6, x=w.x+j*dx, top=base-h-19*sj(w,j);
-      inkShape(j%2?'#354859':'#283c50',x,base-4,x,top-6,x+dx,top,x+dx,base-4,x+dx*.25,base);
-      inkShape('#0f2334',x,base-2,x+dx*.28,top,x+dx*.45,top+14,x+dx*.3,base-12);
-      inkShape('#779497',x,top-5,x+dx*.68,top-12,x+dx,top,x+dx*.45,top+5);
-      if(sj(w,j+10)>.52){
-        inkShape('#86ddde',x+4,top+16,x+5,top+28,x+12,top+36,x+6,top+59,x+9,top+36,x+3,top+29);
-      }
-    }
-    inkShape('#3d5564',w.x,w.y-h,w.x+w.w,w.y-h,w.x+w.w,base-h-10,w.x,base-h-10);
-    const left=w.x, top=w.y-h, right=w.x+w.w;
-    const seam=top+34+sj(w,28)*34;
-    inkShape('#516979',left,top,right,top,right-7,seam-22,p.x-4,seam,left,seam+8);
-    inkShape('#263d4c',left,seam+10,p.x+6,seam,right,top+15,right,seam+9,p.x-4,seam+14);
-    for(let n=0;n<22;n++){
-      const x=left+sj(w,67+n)*(w.w-14),y=top+sj(w,92+n)*(w.h-19),r=3+sj(w,130+n)*10;
-      inkShape(n%3?'#132d3c66':'#8eacba55',x,y,x+r*.45,y-5,x+r,y-3,x+r*.28,y+1);
-    }
-    const veinX=p.x-24+sj(w,33)*48,veinY=seam+7;
-    inkOval(veinX,veinY,29,10,'#14374590');
-    ctx.save();ctx.globalAlpha*=.24;bloom(veinX,veinY-13,45,'#7af6cc');ctx.restore();
-    for(let n=0;n<5;n++){
-      const x=veinX+(n-2)*8, y=veinY+sj(w,40+n)*7, dh=13+sj(w,34+n)*39;
-      inkShape('#379499',x-6,y,x-4,y-dh*.6,x+3,y-dh,x+6,y-5);
-      inkShape(n%2?'#aafce4':'#60c7d6',x-4,y-dh*.6,x+3,y-dh,x+1,y-8);
+  if(['obsid','iceblk','pillar','shards'].includes(k)){
+    // 小块晶岩挤在同一条岩床上，外沿和碰撞范围一致，峰顶高度各不相同。
+    const ice=k==='iceblk',dark=k==='obsid';
+    const face=ice?'#6bb4c3':dark?'#443762':'#405865';
+    const light=ice?'#d4fafb':dark?'#bea5eb':'#91aca8';
+    const size=k==='pillar'?86:ice?58:37;
+    const n=Math.max(3,Math.ceil(w.w/24)),span=w.w/n;
+    uprightAt(p.x,w.y+w.h);
+    inkOval(0,-6,w.w*.52,12,'#172935');
+    for(let j=0;j<n;j++){
+      const x=-w.w/2+j*span,y=-sj(w,j+18)*7;
+      const top=-w.h*.4-size*(.46+.54*sj(w,j)),peak=x+span*sj(w,j+8);
+      inkShape('#16293b',x-4,y-5,x,top*.74,peak,top,x+span,top*.78,x+span+3,y-6,x+span*.5,y+2);
+      inkShape(face,x-2,y-5,x,top*.74,peak,top,peak+5,top*.58,x+span*.45,y-1);
+      inkShape(light,x,top*.74,peak,top,x+span,top*.78,peak+3,top*.66);
+      inkShape(light,x+2,top*.67,x+span*.33,top*.4,x+3,top*.26,x+span*.16,top*.4);
     }
     return;
   }
+  if(k==='cavewall'||k==='cliff'||k==='mound'){
+    drawOutcrop(w);return;
+  }
+  if(k==='log'||k==='sunk'){
+    ctx.translate(p.x,p.y);
+    if(w.h>w.w)ctx.rotate(Math.PI/2);
+    const a=Math.max(w.w,w.h)/2,b=Math.min(w.w,w.h)/2;
+    ctx.rotate((sj(w,1)-.5)*.09);
+    inkShape('#213536',-a,0,-a+8,-b,a*.25,-b*.9,a-4,-b,a,4,a-10,b,-a*.5,b*.87,-a+6,b);
+    inkShape('#674635',-a,0,-a+8,-b,a-7,-b*.76,a-4,5,0,b*.43,-a+7,6);
+    inkShape('#a1774b',-a+3,-2,-a+9,-b,-13,-b,-28,-b*2,-6,-b,a-7,-b*.7,3,-4);
+    inkOval(a-6,0,7,b*.86,'#c3945f');inkOval(a-6,0,4,b*.56,'#6f4530');
+    for(let i=1;i<7;i++)inkOval(-a+i*a/4,-b+sj(w,i)*6,9,4,i%2?'#5b7853':'#7e9767');
+    return;
+  }
   if(w.shape==='r'){
-    const h=({pillar:90,lantern:52,ruinwall:40,cliff:55,iceblk:35,obsid:35})[k]||16;
+    const h=wallHeight[k]||16;
     const b=w.y+w.h;
     ctx.fillStyle=k==='iceblk'?'#608ca2':'#1c3039';ctx.fillRect(w.x,b-h/PITCH,w.w,h/PITCH);
     for(let j=2;j<w.w;j+=14){
@@ -345,22 +370,71 @@ function danger(e){
     ctx.fillStyle='#ce331d52';ctx.fill();
     ctx.strokeStyle='#f73f24';ctx.lineWidth=3;ctx.stroke();
   }else{
-    ctx.translate(e.x,e.y);ctx.rotate(e.dashAngle??Math.atan2(P.y-e.y,P.x-e.x));
-    const r=e.r,d=e.type==='boss'?hyp(e.dvx,e.dvy)*e.dashT:205;
+    ctx.translate(e.x,e.y-groundZ(e.x,e.y));ctx.rotate(e.dashAngle??Math.atan2(P.y-e.y,P.x-e.x));
+    const r=e.r,d=e.type==='boss'?hyp(e.dvx,e.dvy)*e.dashT:(e.chargeLength||205);
     inkShape('#ce291b61',0,-r,d,-r,d,r,0,r);
     inkShape('#fef2b2',0,-1,d,-1,d-18,-11,d+5,0,d-18,11,d,1,0,1);
   }
   ctx.restore();
+}
+// 同一套攻击时钟驱动蓄势、发射和收势。兽类压低身形，翼类升空，重型首领抡起双臂。
+function bossGesture(e,pose,side){
+  const r=e.r,k=Math.min(1,pose),s=side<0?-1:1;
+  switch(e.bk){
+    case 'wolfking':case 'flame':case 'sunhart':case 'mandrill':
+      ctx.translate(-s*r*.42*k,r*.2*k);ctx.rotate(-s*.21*k);ctx.scale(1+.2*k,1-.24*k);break;
+    case 'stormbird':case 'bloodbat':case 'whale':
+      ctx.translate(-s*r*.2*k,-r*.8*k);ctx.rotate(s*k*.34);ctx.scale(1-.14*k,1+.17*k);break;
+    case 'jiao':case 'jormungandr':case 'cthulhu':
+      ctx.translate(Math.sin(e.t*7)*r*k*.36,-r*.48*k);ctx.rotate(Math.sin(e.t*5)*.36*k);break;
+    case 'giant':case 'kiln':case 'asura_king':
+      for(let j=0;j<(e.bk==='asura_king'?3:1);j++)for(let sign of [-1,1]){
+        ctx.save();ctx.rotate(sign*(.35+j*.6-k*1.3));
+        inkShape('#2a2326',sign*r*.35,-5,sign*r*1.48,-13,sign*r*1.4,11,sign*r*.55,10);
+        inkOval(sign*r*1.45,0,r*.35,r*.32,BOSS_SHOTS[e.bk].color);
+        ctx.restore();
+      }
+      ctx.translate(-s*r*.21*k,-r*.28*k);ctx.rotate(s*.14*k);break;
+    case 'clocklord':case 'lotus':
+      ctx.rotate(k*(e.bk==='lotus'?-.7:1.1));ctx.scale(1+k*.13,1+k*.13);break;
+    default:
+      ctx.translate(0,-r*.43*k);ctx.rotate(s*.28*k);ctx.scale(1+.16*k,1+.1*k);
+  }
 }
 function beastSprite(e,i){
   const wind=e.mode==='wind'||e.cast, hit=Math.max(0,e.flash||0),r=e.r;
   ctx.save();
   uprightAt(e.x,e.y,r*.51+Math.sin(e.t*6)*1.1);
   if(wind){ctx.translate(Math.sin(e.t*58)*1.5,r*.13);ctx.scale(1.12,.81)}
+  const boss=e.type==='boss';
+  const pulse=e.pattern?Math.max(0,Math.sin(e.pattern.time*Math.PI/e.pattern.end)):0;
+  const kick=(e.recoil||0)/.23,pose=(pulse*.8+kick)*(boss?1:.21);
+  if(pose){
+    const angle=e.face??0,side=Math.cos(angle);
+    if(boss)bossGesture(e,pose,side);
+    else{
+      ctx.translate(-side*pose*r*.3,-pose*r*.28);
+      ctx.rotate(pose*.19*side);
+      ctx.scale(1+pose*.14,1-pose*.09);
+    }
+  }
   if(hit){ctx.scale(1+hit,1-hit)}
   if(e.mode==='dash')ctx.transform(1,0,-Math.sign(e.dvx||0)*.28,1,0,0);
   ctx.translate(-e.x,-e.y);
-  drawEnemies(i);
+  if(e.conceal){
+    ctx.globalAlpha*=1-(inSight(e)?.28:.93)*e.conceal;
+    drawCreature(e);
+    // 小怪伏下时只有一线偶尔闪烁的眼光，不显示名字和血条。
+    ctx.globalAlpha=e.conceal*(.22+.46*Math.pow(Math.max(0,Math.sin(e.t*4)),6));
+    const side=Math.cos(e.face)>=0?1:-1;
+    for(const offset of [-3,3])inkOval(e.x+side*r*.42+offset,e.y-3,1.3,.85,'#fff0ab');
+  }else drawEnemies(i);
+  if(e.carried&&!e.conceal){
+    ctx.save();ctx.translate(e.x,e.y+r*.62);ctx.rotate(e.face||0);ctx.scale(.64,.64);
+    if(e.carried==='bomb')ctx.drawImage(itemPicture('bomb').tile,0,-10,24,24);
+    else drawWeaponShape(ITEMS[e.carried].wtype,39,e.carried);
+    ctx.restore();
+  }
   if(hit){
     ctx.translate(e.x,e.y);ctx.rotate(e.seed||0);ctx.globalAlpha=Math.min(hit*8,1);
     inkShape('#fff6b2',-r*1.6,0,-3,-2,0,-r*.6,3,-2,r*1.6,0,3,2,0,r*.8,-3,2);
@@ -370,29 +444,43 @@ function beastSprite(e,i){
 // 先绘制接触阴影和技能落点，再按脚下的地面深度统一排序。遮住玩家时淡化前景。
 function drawMountain(){
   const sw=W,sh=H,cx=cam.x,cy=cam.y,z=sceneZoom();
-  const ghost=buildMode?worldPoint(input.mx,input.my):null;
+  const ghost=buildMode?terrainPoint(input.mx,input.my):null;
   ctx.save();
   // 沿用地图函数的视口裁剪约定，仅在绘制地面期间换成可见的世界范围。
   try{
     W=sw/z;H=sh/(z*PITCH);
-    cam.x=cx+(sw-W)/2;cam.y=cy+(sh-H)/2;
+    cam.x=cx+(sw-W)/2;cam.y=cy+(sh-H)/2-groundZ(P.x,P.y);
     ctx.scale(z,z*PITCH);ctx.translate(-cam.x,-cam.y);
     drawGroundWorld();drawDecals();
     if(realmId==='cave'||realmId==='tide'){
-      const g=ctx.createRadialGradient(P.x,P.y,65,P.x,P.y,Math.max(W,H)*.66);
+      const g=ctx.createRadialGradient(P.x,P.y,65,P.x,P.y,Math.max(W,H)*(realmId==='cave'?.48:.66));
       g.addColorStop(0,realmId==='cave'?'#9cf4df20':'#89edff20');
-      g.addColorStop(1,realmId==='cave'?'#101632cb':'#06214c80');
+      g.addColorStop(1,realmId==='cave'?'#070c1ee8':'#06214c80');
       ctx.fillStyle=g;ctx.fillRect(cam.x,cam.y,W,H);
     }
-    const queue=[];
+    const queue=[],field=shadowField(),sun=field.sun;
     function visible(x,y,w=100,h=210){
       return x>cam.x-w&&x<cam.x+W+w&&y>cam.y-w&&y<cam.y+H+h;
     }
-    function prop(x,y,r,paint,fade=0,depth=y){
+    function prop(x,y,r,paint,fade=0,depth=y,height=0,conceal=0){
       if(!visible(x,y,Math.max(90,r),Math.max(225,fade)))return;
-      queue.push({x,y,r,paint,fade,depth});
+      const elevation=groundZ(x,y);
+      queue.push({x,y,r,paint,fade,depth,elevation});
+      if(conceal>=1)return;
+      ctx.save();
+      ctx.translate(0,-elevation);ctx.globalAlpha*=1-conceal;
+      if(height&&sun&&!overCloud(x,y)){
+        ctx.save();
+        ctx.globalAlpha*=sun.strength;
+        ctx.translate(x,y);
+        ctx.rotate(Math.atan2(sun.dy,sun.dx));
+        const len=sun.length*height;
+        inkOval(len*.48,0,len*.55+r*.41,r*.65,'#0c233b50');
+        ctx.restore();
+      }
       inkOval(x+r*.19,y+2,r*1.13,r*.68,'#051d2b28');
       inkOval(x,y,r*.75,r*.42,'#08192236');
+      ctx.restore();
     }
     if(realmId==='surface'&&visible(START.x,START.y,530,650)){
       campPath();
@@ -409,11 +497,10 @@ function drawMountain(){
       }
       ctx.restore();
       prop(x,y,100,()=>{uprightAt(x,y);shrine()},220);
+      for(const {x:px,y:py,r} of CAMP_PINES){
+        prop(px,py,r,()=>{uprightAt(px,py);conifer(0,0,r,px,true)},270);
+      }
       for(let side of [-1,1]){
-        for(let [dx,dy,r] of [[166,-249,29],[234,-168,38],[300,-216,24],[236,214,29],[355,162,40],[388,240,34]]){
-          const px=x+side*dx,py=START.y+dy+Math.sin(dx*side)*27;
-          prop(px,py,r,()=>{uprightAt(px,py);conifer(0,0,r,px,true)},270);
-        }
         const post=x+side*78;
         prop(post,START.y+95,12,()=>{
           uprightAt(post,START.y+95);
@@ -423,27 +510,34 @@ function drawMountain(){
         },110);
       }
     }
+    drawSunShadows(field);
+    drawStrike();
+    for(const c of chests)if(c.seal&&visible(c.x,c.y,350,440))drawSeals(c);
     drawHazards();drawLandmarks();drawBuildLights();drawRings();
     walls.forEach((w,i)=>{
       const c=obCenter(w),b=obBox(w);
-      prop(c.x,c.y,b.w/2,()=>drawWalls(i),w.shape==='c'?230:b.h*.5+145,c.y+b.h*.24);
+      prop(c.x,c.y,b.w/2,()=>drawWalls(i),w.shape==='c'?230:b.h*.5+145,c.y+b.h*.24+(w.door?1:0));
     });
-    nodes.forEach((n,i)=>prop(n.x,n.y,14,()=>{uprightAt(n.x,n.y,0);ctx.translate(-n.x,-n.y);drawNodes(i)}));
-    chests.forEach((c,i)=>prop(c.x,c.y,23,()=>{uprightAt(c.x,c.y,15);ctx.translate(-c.x,-c.y);drawChests(i)}));
+    nodes.forEach((n,i)=>prop(n.x,n.y,14,()=>{uprightAt(n.x,n.y,0);ctx.translate(-n.x,-n.y);drawNodes(i)},0,n.y,n.r*1.3));
+    chests.forEach((c,i)=>prop(c.x,c.y,23,()=>{uprightAt(c.x,c.y,15);ctx.translate(-c.x,-c.y);drawChests(i)},0,c.y,22));
     builds.forEach(b=>prop(b.x,b.y,23,()=>drawBuildBody(b,1),65));
-    NPCS.forEach((n,i)=>prop(n.x,n.y,18,()=>pilgrim(n,i)));
+    const guest=vaultGuest();
+    if(guest)prop(guest.x,guest.y,18,()=>pilgrim(guest,3),0,guest.y,45);
+    NPCS.forEach((n,i)=>residentHere(n)&&prop(n.x,n.y,18,()=>pilgrim(n,i),0,n.y,45));
     enemies.forEach((e,i)=>{
       if(e.dead)return;
       danger(e);
-      prop(e.x,e.y,e.r,()=>beastSprite(e,i));
+      prop(e.x,e.y,e.r,()=>beastSprite(e,i),0,e.y,e.r*1.6,e.conceal);
     });
-    (META.pets||[]).forEach((p,i)=>prop(p.x,p.y,10,()=>drawPets(i)));
-    prop(P.x,P.y,17,renderPlayer);
+    const pet=G.companion;
+    if(pet&&!pet.mount)prop(pet.x,pet.y,14,()=>drawCompanion(pet),0,pet.y,20);
+    drawBombs();
+    prop(P.x,P.y,17,renderPlayer,0,P.y,43);
     queue.sort((a,b)=>a.depth-b.depth);
     for(const obj of queue){
       ctx.save();
       if(obj.fade&&Math.abs(P.x-obj.x)<obj.r*1.55+12&&P.y<obj.depth&&P.y>obj.y-obj.fade)ctx.globalAlpha=.32;
-      obj.paint();ctx.restore();
+      ctx.translate(0,-obj.elevation);obj.paint();ctx.restore();
     }
     drawDrops();
     ctx.save();ctx.translate(0,-ATTACK_HEIGHT/PITCH);
@@ -506,6 +600,7 @@ function drawTerrainInk(ch){
         }
       }
     }
+    paintRelief(g,ch);
     groundTiles.set(key,tile);
   }
   ctx.drawImage(tile,x,y);
@@ -513,5 +608,10 @@ function drawTerrainInk(ch){
 
 function terrainCircle(x,y,r){
   ctx.beginPath();
-  ctx.arc(x,y,r,0,TAU);
+  // 将危险范围沿地面投影，脚下的落点与伤害判定一致。
+  for(let i=0;i<48;i++){
+    const a=i*TAU/48,u=x+r*Math.cos(a),v=y+r*Math.sin(a);
+    ctx.lineTo(u,v-groundZ(u,v));
+  }
+  ctx.closePath();
 }

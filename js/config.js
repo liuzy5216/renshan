@@ -221,14 +221,14 @@ var BEASTCOL = {
 // ================= NPC 系统 =================
 var NPCS = [
   {id:'merchant', name:'行脚商人·多宝', ch:'商', role:'游方奇商', ox:-150, oy:-95, x:0, y:0, col:'#7b562e',
-   greet:'「客官，山路迢迢！我这行囊里藏着山外奇珍：稀世古图、九转大还丹、便携营火、秘境传送符……只要你带够了金银玉石、灵芝或兽骨，尽管挑！」',
+   greet:'「山钱买卖，童叟无欺。打妖、开遗迹宝箱都能赚到。只收行囊现货，不碰你的木箱和身上装备。」',
    trades:[
-     {id:'t_pill',   ch:'丹', name:'九转大还丹',   out:'pill_high',      n:1, cost:{cao:3, lingzhi:1},      desc:'瞬间回血 120 + 怒气 40'},
-     {id:'t_camp',   ch:'营', name:'便携营火',     out:'camp_pack',      n:1, cost:{mu:3, song:2},          desc:'随时随地脚下起火回血'},
-     {id:'t_scroll', ch:'券', name:'秘境传送符',   out:'secret_scroll',  n:1, cost:{yin:2, yu:2, mo:2},     desc:'瞬移至未知秘境遗迹'},
-     {id:'t_blue',   ch:'图', name:'神兵古图',     out:'rare_blueprint', n:1, cost:{jin:3, yu:3, gu:4},     desc:'研习后永久全刃伤 +8%'},
-     {id:'t_wind',   ch:'风', name:'风行履（直购）',out:'relic_wind',    n:1, cost:{yin:4, lingzhi:2, yu:2},desc:'移速 +20%，冲刺距离 +35%'},
-     {id:'t_gem',    ch:'髓', name:'纯化玉髓',     out:'gem',            n:1, cost:{yu:4, jin:1},           desc:'高阶打造必备核心灵玉'}
+     {id:'t_pill',   ch:'丹', name:'九转大还丹',   out:'pill_high',      n:1, price:24,      desc:'瞬间回血 120 + 怒气 40'},
+     {id:'t_camp',   ch:'营', name:'便携营火',     out:'camp_pack',      n:1, price:12,          desc:'随时随地脚下起火回血'},
+     {id:'t_scroll', ch:'券', name:'秘境传送符',   out:'secret_scroll',  n:1, price:68,     desc:'瞬移到未开箱的机关遗迹南门'},
+     {id:'t_blue',   ch:'图', name:'神兵古图',     out:'rare_blueprint', n:1, price:180,     desc:'全刃伤 +8%，最多研习三次'},
+     {id:'t_wind',   ch:'风', name:'风行履（直购）',out:'relic_wind',    n:1, price:102,desc:'移速 +20%，冲刺距离 +35%'},
+     {id:'t_gem',    ch:'髓', name:'纯化玉髓',     out:'gem',            n:1, price:26,           desc:'高阶打造必备核心灵玉'}
    ]},
   {id:'smith', name:'铸甲隐士·莫冶', ch:'匠', role:'绝世铸师', ox:155, oy:-95, x:0, y:0, col:'#2f424a',
    greet:'「叮叮当当半生，老夫最瞧不上花架子。要保命、要杀神，就得穿硬甲、佩奇宝！把材料拿来，老夫替你淬炼专属神甲与词条强化！」',
@@ -244,10 +244,11 @@ var NPCS = [
   {id:'guide', name:'引路仙翁', ch:'仙', role:'山中先知', ox:0, oy:-165, x:0, y:0, col:'#5e5642',
    greet:'「少侠入山持刃，切记【昼采夜战】：白昼 90 秒适合挖矿、采集灵芝与打造营地；黑夜 60 秒妖兽成群。点开左上「主线」，就能查到首领的去向和召唤方法。」',
    trades:[
+     {id:'g_camp',ch:'客',name:'打听营地来客',tip:'斩三妖筑师来，五妖商人来，八妖图师来。胜过一位首领，莫冶和牧人入驻。再胜一位，机师入驻。开一座封门遗迹的宝箱，能救出采药人白芷，也能提前请来多宝。',cost:{},desc:'商人、铸师与采药人的入驻条件'},
      {id:'g_yuzu',ch:'星',name:'林间的光球',tip:'南边屋檐下有时会亮起一颗星。去找柚子吧，他一跃而起，就能分你三道星光。若是门灯暗了，等他回来便是。',cost:{},desc:'打听营地南边的孩子'},
-     {id:'g_wind',ch:'风',name:'问路空岛',tip:'叶子打着旋儿往天上飞时，便是起风了。去山图上找「风」字，赶在风停前走进去乘风。岛间的云隙可以直接飞过。回来时顺着原来的垂云藤滑下，哪怕风散了也能到家。',cost:{},desc:'打听起风的地方与回山的路'},
+     {id:'g_wind',ch:'风',name:'问路空岛',tip:'叶子打着旋儿往天上飞时，便是起风了。去山图上找「风」字，赶在风停前走进去乘风。飞过云隙会耗体力，记得落地歇脚。集齐冰火双印后，在岛上打妖能得通天藤种子，带回刃山种下，每次攀爬会落在不同的岛上。回来时顺着原来的垂云藤滑下，哪怕风散了也能到家。',cost:{},desc:'打听起风的地方与回山的路'},
      {id:'g_guide',ch:'魄',name:'集魄之法',tip:'翻开图鉴，查看每种妖物的栖息地。斩够数量，再收一件专属掉落，就可装备它的魄。',cost:{},desc:'了解如何借用妖物的招式'},
-     {id:'g_tip1', ch:'卷', name:'山海密卷·白昼与黑夜', tip:'白昼采矿安全，黑夜妖邪现形；随时可在行囊切换快捷键，或去行脚商人处购置便携营火与传送符！', cost:{}, desc:'免费阅览山中生存法则'},
+     {id:'g_tip1', ch:'卷', name:'山海密卷·白昼与黑夜', tip:'日头越斜，影子越长。留意影子里一闪的眼光，先甩一把飞刃探路。天黑后妖物无影可藏，却会成群袭来。', cost:{}, desc:'免费阅览山中生存法则'},
      {id:'g_tip2', ch:'诀', name:'神兵密卷·防具与法宝', tip:'铭和法宝能混搭四件。先在行囊做飞羽扣、震山铃，等有了工作台，再打个踏雪珮，闪身也能放冰晶。', cost:{}, desc:'免费阅览装备搭配秘诀'},
      {id:'g_gift', ch:'囊', name:'仙翁赠礼·行囊乾坤袋', tip:'老夫看你骨骼清奇，送你一贴缠布条与几枚铜矿防身。', out:'band', n:2, once:'guide_gift', cost:{}, desc:'初入刃山的见面礼（限领一次）'}
    ]}
@@ -336,7 +337,7 @@ var MATS = [
 var MATCH = {tong:'铜', tie:'铁', yin:'银', jin:'金', gu:'骨', mo:'墨', cao:'草', mu:'木', shi:'石', teng:'藤', yu:'玉',
              song:'脂', shui:'精', han:'寒', lingzhi:'芝',
              plank:'板', nail:'钉', brick:'砖', cord:'绳', gem:'髓'};
-var META = { soul:0, lv:{}, craft:{}, bag:[], equip:{}, eqv:2, pl:null, pets:[], tamed:{} };
+var META = { soul:0, lv:{}, craft:{}, bag:[], equip:{}, eqv:2, pl:null, reserve:[null,null] };
 var forgeOpen = false, bagOpen = false, benchOpen = false;
 
 
@@ -350,7 +351,7 @@ var ATTRS = [
 var PERK_BRANCH = [
   {name:'刃 · 攻', sub:'出刀更狠 · 剑气与雷电'},
   {name:'身 · 守', sub:'活得更久 · 气血与身法'},
-  {name:'器 · 巧', sub:'采料、宝箱、器灵'}
+  {name:'器 · 巧', sub:'采料、宝箱、宠物'}
 ];
 // br 分支 · x 在分支里的横向位置(0~1) · row 第几层 · parent 前置特长（学到 1 级才解锁）
 var PERKS = [
@@ -377,23 +378,12 @@ var PERKS = [
 
   {id:'gather',     br:2, x:0.5,  row:0, parent:null,         ch:'采', name:'巧采',       max:2, req:1, desc:function(n){ return '采料时 '+(25*n)+'% 多得一份'; }},
   {id:'luck',       br:2, x:0.25, row:1, parent:'gather',     ch:'寻', name:'寻宝',       max:3, req:3, desc:function(n){ return '宝箱多开出 '+n+' 件，稀有材料概率 +'+(15*n)+'%'; }},
-  {id:'tame',       br:2, x:0.75, row:1, parent:'gather',     ch:'御', name:'御器',       max:3, req:3, desc:function(n){ return '器灵上限 +'+n+'，器灵伤害 +'+(25*n)+'%'; }},
-  {id:'bond',       br:2, x:0.75, row:2, parent:'tame',       ch:'契', name:'灵契',       max:3, req:5, desc:function(n){ return '器灵出手快 '+(15*n)+'%'; }},
-  {id:'spirit_sync',br:2, x:0.75, row:3, parent:'bond',       ch:'合', name:'人器合一',   max:2, req:7, desc:function(n){ return '器灵攻击时有 '+(15*n)+'% 概率协同触发一道本命刀气'; }}
+  {id:'tame',       br:2, x:0.75, row:1, parent:'gather',     ch:'御', name:'驭兽',       max:3, req:3, desc:function(n){ return '宠物伤害 +'+(25*n)+'%'; }},
+  {id:'bond',       br:2, x:0.75, row:2, parent:'tame',       ch:'契', name:'灵契',       max:3, req:5, desc:function(n){ return '宠物出手快 '+(15*n)+'%'; }},
+  {id:'spirit_sync',br:2, x:0.75, row:3, parent:'bond',       ch:'合', name:'同心',   max:2, req:7, desc:function(n){ return '宠物攻击时有 '+(15*n)+'% 概率协同触发一道本命刀气'; }}
 ];
 var perkSel = null;
 
-// ================= 器灵 =================
-var PETDEF = {
-  blade: {spd:330, dmg:0.55, cd:0.45, reach:24, desc:'刀灵：快，贴身连砍'},
-  axe:   {spd:250, dmg:0.80, cd:0.75, reach:26, chop:2, desc:'斧灵：采料、劈障碍翻倍，最适合派去采集'},
-  spear: {spd:300, dmg:0.62, cd:0.55, reach:60, desc:'枪灵：隔着老远就扎，守点最稳'},
-  hammer:{spd:210, dmg:1.00, cd:1.05, reach:30, aoe:66, desc:'锤灵：慢，一锤砸一片'}
-};
-var PETMODE = {follow:'随身', gather:'采集', guard:'守点'};
-function petCap(){ return 2 + ((G.mods && G.mods.tame)|0); }
-
-// ================= 采集点与掉落 =================
 var NODEDEF = {
   tong:{mat:'tong',hp:3, r:23, label:'铜矿脉'},
   tie:{mat:'tie', hp:4, r:25, label:'铁矿脉'},

@@ -11,7 +11,7 @@ function mountain(seed=7261) {
     window:{matchMedia:()=>({matches:false})},
     input:{}, SFX:{wave:noop}
   });
-  for(const name of ['config','hunts','terrain','items','world','entities','ui','realms','yuzu']){
+  for(const name of ['config','hunts','terrain','items','world','flight','ruins','trade','entities','ui','realms','frontier','armory','conditions','journey','illustrations','yuzu']){
     const file=new URL('../js/'+name+'.js', import.meta.url);
     runInContext(readFileSync(file,'utf8'),game,{filename:file.pathname});
   }
@@ -77,6 +77,8 @@ test('五境均可生成八类群系，各群系有怪物和有效祭坛目标',
 
 test('野外往返各境，独立保存木箱、遗迹和祭坛进度，层间不互相嵌套',()=>{
   const game=mountain();
+  game.builds.push({type:'portal_ash',x:429,y:360},{type:'portal_tide',x:295,y:360});
+  game.rebuildSolids();
   for(const id of ['cave','sky','ash','tide']){
     travel(game,id);
     assert.ok(game.altars.length>=2);
@@ -86,7 +88,7 @@ test('野外往返各境，独立保存木箱、遗迹和祭坛进度，层间�
     game.openedKeys['3,2']=1;
     travel(game,'surface');
     assert.equal(game.SEED,7261);
-    assert.equal(game.builds.length,0);
+    assert.deepEqual([...game.builds].map(b=>b.type),['portal_ash','portal_tide']);
     assert.equal(game.bossDone['1,0:l'],undefined);
     assert.equal(game.openedKeys['3,2'],undefined);
     game.initRealms(game.saved);
@@ -129,8 +131,7 @@ test('天然通路随山图变化，营地无固定入口，地面只出现临�
     const cave=nearby(game,'cave');
     shapes.add(cave.name);
     layout.add([cave.x,cave.y].join(','));
-    assert.equal(nearby(game,'ash').name,'火山裂隙');
-    assert.equal(nearby(game,'tide').name,'深泉');
+    assert.ok(game.realmPassages.every(p=>['cave','sky'].includes(p.target)));
     for(const gate of game.realmPassages){
       assert.ok(!game.hitWall(gate.x,gate.y,game.P.r));
       assert.ok(Math.hypot(gate.x-game.P.x,gate.y-game.P.y)>180);
