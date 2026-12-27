@@ -65,7 +65,11 @@ function drawMount(p,face,step){
 }
 function drawForm(id){
   const boss=BOSSDEF[id],r=boss?.r||ETYPES[id]?.r||17;
-  ctx.save();ctx.translate(0,-19);ctx.scale(22/r,22/r);
+  const move=P.formMotion;
+  const pulse=move?Math.sin(move.age/move.duration*Math.PI):0;
+  const kick=move?(FORM_ATTACKS[id].reach?11:-7)*pulse:0;
+  ctx.save();ctx.translate(kick*Math.cos(P.aim),-19+kick*Math.sin(P.aim)*PITCH-4*pulse);
+  const scale=(boss?30:22)/r;ctx.scale(scale,scale);
   drawMonster({x:0,y:0,face:P.aim,type:boss?'boss':id,bk:boss?id:null,r,t:G.t,appear:1,mode:P.dashT?'dash':'walk',seed:.5},ctx);
   ctx.restore();
 }
@@ -145,6 +149,149 @@ function drawPortal(b){
   for(let i=0;i<3;i++){
     ctx.beginPath();ctx.ellipse(0,-34,20+i*5,32+i*6,0,G.t+i*2,G.t+i*2+4.9);
     ctx.strokeStyle=i===1?'#ecd39d':c;ctx.lineWidth=3;ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// 化形以物种为单位定义普通攻击。招式共用命中、元素和首领弹道，不经过兵器出手流程。
+function activeForm(){
+  const id=META.codex?.equipped;
+  return id&&META.codex.hunts?.[id]?.earned&&FORM_ATTACKS[id]?id:null;
+}
+function changeForm(id){
+  if(id&&(!FORM_ATTACKS[id]||!soulHunt(id).earned))return;
+  codex().equipped=id||null;
+  P.focus=P.swing=P.formMotion=null;
+  P.ultT=P.echoPending=0;P.swingCd=Math.max(.12,P.swingCd||0);
+  slashes.length=0;input.mouseDown=input.attack=false;
+  computeMods();P.maxHp=G.mods.maxHp;P.hp=Math.min(P.hp,P.maxHp);
+  syncHUD();saveMeta();
+}
+function claw(name,cd,reach,fx,travel=0){
+  return {name,cd,reach,fx,travel};
+}
+function salvo(name,cd,count,spread,col,fx,speed=400,size=7,pierce=1){
+  return {name,cd,count,spread,col,fx,speed,size,pierce};
+}
+const FORM_ATTACKS={
+  dog:claw('撕咬',.34,76,'push'),fox:claw('掠爪',.39,70,'bleed',28),
+  wolf:claw('扑咬',.55,85,'bleed',63),boar:claw('獠牙冲撞',.78,68,'push',145),
+  ink:salvo('墨滴',.37,1,0,'eldritch'),charger:claw('破阵冲撞',.81,74,'push',166),
+  spitter:salvo('吐墨',.51,1,0,'eldritch',null,360,10),
+  splitter:salvo('裂墨',.53,3,.26,'eldritch'),mini:claw('弹跳撞击',.31,60,'push',25),
+  deepone:claw('潮爪',.52,103,'slow'),color:salvo('异彩',.54,3,.27,'charm','hunt',305),
+  tentacle:salvo('触手喷吐',.38,1,0,'eldritch','pull',350,8),
+  rakshasa:claw('突袭',.56,94,'burn',96),garuda:salvo('三翎',.54,3,.2,'gold',null,510,5),
+  asura:salvo('四方业火',.6,4,Math.PI/2,'ember','burn'),
+  minotaur:claw('蛮牛冲顶',.87,89,'push',174),medusa:salvo('石化毒珠',.56,1,0,'poison','slow'),
+  cyclops:salvo('掷石',.75,1,0,'gold','push',315,13,2),
+  anubis:salvo('金砂穿刺',.47,1,0,'gold',null,539,6,3),scarab:claw('甲壳撞击',.55,88,'push',55),
+  berserker:claw('狂烈爪击',.3,98,'bleed'),valkyrie:claw('翼突',.56,118,'push',76),
+  xingtian:claw('盾震',.72,114,'push'),nine_fox:salvo('狐火扇',.68,5,.22,'charm','hunt',307),
+  bat:claw('汲血扑咬',.58,68,'drain',85),geode:salvo('晶甲裂片',.7,6,TAU/6,'frost','slow',296,6),
+  crane:salvo('三重纸羽',.5,3,.22,'gold',null,478,5),kite:salvo('破风羽',.6,3,.4,'gold','push'),
+  wick:salvo('双焰',.54,2,.27,'ember','burn'),salamander:salvo('吐火',.54,4,.17,'ember','burn',295),
+  ray:salvo('寒潮',.47,1,0,'water','slow',355,10,2),jelly:salvo('追潮',.67,2,.7,'water','hunt',282),
+  moth:salvo('月粉',.49,1,0,'charm','slow',308,10),thorn:salvo('八方刺',.78,8,TAU/8,'poison','venom',310,5),
+  driller:claw('钻岩',.76,85,'push',124),mortar:{name:'定点轰击',cd:1.03,shell:true},
+  prism:salvo('五棱折光',.72,5,.22,'eldritch','slow'),harvester:salvo('刃轮旋切',.84,9,TAU/9,'water','bleed',325,6),
+  brassbug:claw('螯轮冲击',.65,81,'push',113),needle:salvo('蜂针三连',.45,3,.135,'gold',null,515,5),
+  coil:salvo('双轨寒磁',.66,2,.38,'frost','slow',411,10,2),mender:salvo('织补丝',.52,1,0,'poison','slow'),
+  briar:salvo('飞棘',.67,5,.46,'poison','venom',341,6),wisp:salvo('游火',.69,3,.6,'eldritch','hunt',294),
+  wolfking:claw('狼王扑杀',.53,114,'bleed',83),giant:claw('巨拳裂地',.76,154,'push'),
+  mandrill:claw('山魈飞扑',.65,114,'push',106),
+  stonebell:salvo('钟鸣',.77,8,TAU/8,'gold','push'),stormbird:salvo('雷羽',.49,3,.25,'gold',null,480),
+  jiao:salvo('潮息',.62,3,.24,'water','slow'),sunhart:salvo('日轮',.65,5,.22,'gold','burn'),
+  bloodbat:salvo('血翼',.55,3,.34,'charm','bleed'),lotus:salvo('回旋镜瓣',.59,5,.21,'charm','slow'),
+  flame:salvo('炎息',.54,5,.19,'ember','burn'),frost:salvo('冰棱',.58,3,.23,'frost','slow',454,8,2),
+  kiln:salvo('炉渣爆射',.79,6,.19,'ember','burn',318,11),
+  whale:salvo('巨浪',.75,5,.24,'water','push',361,12,2),
+  clocklord:salvo('交错棘轮',.64,6,TAU/6,'gold',null,390,9,2),
+  asura_king:salvo('六臂火轮',.68,6,.24,'ember','burn'),
+  jormungandr:salvo('环世毒息',.59,3,.24,'poison','venom',441,9,3),
+  cthulhu:salvo('深空灵弹',.64,5,.2,'eldritch','pull',382,9,2)
+};
+function tickForm(dt,id,want){
+  P.focus=null;
+  const a=FORM_ATTACKS[id],m=P.formMotion;
+  if(m){
+    m.age+=dt;
+    if(m.id!==id||m.age>=m.duration)P.formMotion=null;
+    if(m.id===id&&m.travel>0){
+      const step=Math.min(m.travel,dt*a.travel/.16);
+      m.travel-=step;
+      for(let i=0;i<step;i+=6){
+        const d=Math.min(6,step-i),dx=d*Math.cos(m.angle),dy=d*Math.sin(m.angle);
+        if(hitWall(P.x+dx,P.y+dy,P.r)||groundZ(P.x+dx,P.y+dy)-groundZ(P.x,P.y)>d*.68){m.travel=0;break}
+        P.x+=dx;P.y+=dy;
+      }
+      hitFormArc(m,a);
+    }
+  }
+  if(!want||P.swingCd>0||P.dashT>0||P.ultT>0)return;
+  const angle=P.aim, boss=BOSSDEF[id];
+  const power=G.mods.dmg*(boss?1.63+.14*boss.tier:1.41+ETYPES[id].tier*.11);
+  const native=(boss||ETYPES[id]).dmg*(boss?1+.075*bossPressure():1.36*(1+Math.min(12,G.threat)*.04)*(1+.07*bossPressure()));
+  const damage=Math.max(power*a.cd*2.45,native*1.2/(a.count>1&&a.count*a.spread<TAU-.01?.69:1));
+  const motion=P.formMotion={id,angle,age:0,duration:Math.min(a.cd,.28),travel:a.travel,damage,hits:new Set()};
+  P.swings++;P.swingCd=a.cd*clamp(G.mods.swingCd/.44,.6,1.3);
+  if(a.reach){
+    hitFormArc(motion,a);
+    if(a.travel)soulGuard(.14);
+    SFX.swing();
+  }else if(a.shell){
+    const q=terrainPoint(input.mx,input.my);
+    const range=input.hasMouse?clamp(hyp(q.x-P.x,q.y-P.y),40,445):208;
+    G.shells.push({x:P.x+range*Math.cos(angle),y:P.y+range*Math.sin(angle),life:.42,damage:damage*1.25});
+    SFX.wave();
+  }else{
+    const volley=new Map();
+    const ring=a.count*a.spread>=TAU-.01;
+    for(let i=0;i<a.count;i++){
+      const heading=angle+(ring?i:i-(a.count-1)/2)*a.spread;
+      const shot={form:id,foe:false,col:a.col,dmg:damage*(ring?1:a.count>1?.69:1),
+        r:a.size,life:ring?1:1.45,hit:new Set(),pierce:a.pierce,volley,soulEffect:a.fx,homing:a.fx==='hunt'?2.5:0};
+      if(boss)Object.assign(shot,{bossId:id,age:0,heading,speed:a.speed});
+      fireProjectile(P,heading,a.speed,shot,16);
+    }
+    SFX.swing();
+  }
+}
+function hitFormArc(m,a){
+  for(const e of enemies){
+    if(e.dead||m.hits.has(e.id)||hyp(e.x-P.x,e.y-P.y)>a.reach+e.r)continue;
+    if(hyp(e.x-P.x,e.y-P.y)>e.r+P.r&&Math.abs(normAng(shotAngle(P,e)-m.angle))>1.12)continue;
+    m.hits.add(e.id);hitEnemy(e,m.damage,{angle:m.angle,quiet:true});
+    if(a.fx==='drain'){if(m.hits.size===1)soulHeal(2)}
+    else applySoulEffect(e,a.fx);
+  }
+  if(m.id==='driller'||m.id==='brassbug'||m.id==='giant'){
+    const w=walls.find(w=>!m.hits.has(w)&&obHit(w,P.x+Math.cos(m.angle)*49,P.y+Math.sin(m.angle)*49,34));
+    if(w){m.hits.add(w);hurtObstacle(w,m.id==='driller'?195:92,w.x,w.y,false)}
+  }
+}
+function updateShells(dt){
+  const list=G.shells||[];
+  for(let i=list.length-1;i>=0;i--){
+    const s=list[i];
+    if((s.life-=dt)>0)continue;
+    list.splice(i,1);soulBlast(s.damage,86,1,'push',s.x,s.y);G.shake=6;SFX.wave();
+  }
+}
+function drawFormEffects(){
+  for(const s of G.shells||[]){
+    ctx.save();ctx.translate(s.x,s.y-groundZ(s.x,s.y));
+    inkOval(0,0,86,86,'#e1803a60');
+    ctx.strokeStyle='#ffd984';ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,0,86*(1-s.life/.42),0,TAU);ctx.stroke();
+    inkOval(0,-s.life*456,11,13,'#fff4b7');ctx.restore();
+  }
+  const m=P.formMotion;
+  if(!m||!FORM_ATTACKS[m.id].reach)return;
+  const f=m.age/m.duration,l=FORM_ATTACKS[m.id].reach;
+  ctx.save();ctx.translate(P.x,P.y-groundZ(P.x,P.y)-17);ctx.rotate(m.angle);
+  ctx.globalAlpha=1-f;
+  for(const side of [-1,0,1]){
+    const y=side*14;inkShape('#ffdfa1',l*.36,y-9,l*.80,y-6,l*(.85+f*.29),y+6,l*.7,y);
   }
   ctx.restore();
 }

@@ -146,7 +146,7 @@ function saveNow(){
   if(curSlot<0 || !hero || G.state==='title') return;
   const sv=snapshot();
   sv.name=saveSlots[curSlot].name;
-  hero.visits[curSlot]={p:sv.p,realm:sv.realm,returnGate:sv.g.returnGate,flight:realmId==='sky'?P.flight:undefined};
+  hero.visits[curSlot]={arena:arenaRecord(),p:sv.p,realm:sv.realm,caveFrom:sv.caveFrom,returnGate:sv.g.returnGate,flight:realmId==='sky'?P.flight:undefined};
   saveSlots[curSlot]=sv;
   writeSlots();
 }
@@ -162,8 +162,9 @@ function enterMountain(i, newName){
   curSlot=hero.last=i;
   if(sv){
     const visit=hero.visits[i];
-    const world=selectRealmSave(sv,visit?.realm);
-    startRun({load:{...world,g:{...world.g,returnGate:visit?.returnGate},p:visit?.p,flight:visit?.flight}});
+    const world=selectRealmSave(sv,visit?.realm,visit?.caveFrom);
+    const arena=visit?.arena;
+    startRun({load:{...world,arena,g:{...world.g,returnGate:visit?.returnGate},p:visit?.p,flight:visit?.flight}});
   }else{
     saveSlots[i]={name:newName};
     startRun({});

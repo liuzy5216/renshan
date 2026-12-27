@@ -125,6 +125,7 @@ cv.addEventListener('pointerdown', function(ev){
       P.aim = pointerAim();
       input.attack=true;
       input.mouseDown=true;
+      if(activeForm())tickForm(0,activeForm(),true);
     }
     return;
   }
@@ -350,7 +351,7 @@ function drawWalls(i){
   else drawStoneWall(w,i);
   ctx.restore();
   // 挨过刀的才露血条
-  if(w.hp<w.maxHp && w.hp>0){
+  if(!w.strata&&w.hp<w.maxHp && w.hp>0){
     var bw=Math.min(70, Math.max(30, bb.w*0.6)), bx=bb.x+bb.w/2-bw/2;
     var by=bb.y-(w.ridge?56:({cavewall:91,ruinwall:76,cliff:98}[w.k]||10));
     ctx.fillStyle='#0b222bea';ctx.fillRect(bx-2,by-2,bw+4,8);
@@ -1438,7 +1439,7 @@ function drawBullets(){
       drawBossShot(b);
     }else if(b.relicShape){
       drawRelicShot(b);
-    }else if(b.foe){
+    }else if(b.foe||b.form){
       var bc={ember:'214,96,40', water:'48,112,120', frost:'110,160,196', eldritch:'124,72,170', poison:'58,150,86', gold:'216,164,52', charm:'235,112,186'}[b.col]||'168,51,42';
       ctx.beginPath();
       ctx.arc(b.x,b.y,b.r,0,TAU);
@@ -1772,6 +1773,21 @@ function drawVignette(){
   }
 }
 
+function drawNotices(){
+  const notes=G.notices;
+  if(!notes?.length)return;
+  ctx.save();ctx.font='600 13px sans-serif';ctx.textBaseline='middle';ctx.textAlign='left';
+  let y=H-(isTouch?186:104);
+  for(let i=notes.length-1;i>=0;i--){
+    const n=notes[i],left=n.until-G.t;
+    if(left<=0){notes.splice(i,1);continue}
+    const w=Math.min(W*.48,ctx.measureText(n.txt).width+20);
+    ctx.globalAlpha=Math.min(1,left*3);ctx.fillStyle='#0b1b29d9';ctx.fillRect(15,y-11,w,23);
+    ctx.fillStyle=n.hurt?'#ffac87':'#ffe8b2';ctx.fillRect(15,y-11,2,23);
+    ctx.fillText(n.txt,25,y,w-19);y-=26;
+  }
+  ctx.restore();
+}
 function render(){
   ctx.setTransform(DPR,0,0,DPR,0,0);
   ctx.clearRect(0,0,W,H);
@@ -1784,6 +1800,7 @@ function render(){
     drawMountain();
     drawWeather(false);
     drawSight();
+    if(G.state==='playing'){drawAimLines();drawNotices()}
     if(!isTouch && G.state==='playing') drawReticle();
   }
   ctx.restore();

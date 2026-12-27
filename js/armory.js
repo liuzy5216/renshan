@@ -6,6 +6,7 @@ const TECH=[
   [18,'天工','神话装备、跃迁杖与机关坐骑']
 ];
 Object.assign(WTYPE,{
+  form:{name:'魄',dmg:1,len:1,cd:1},
   pick:{name:'镐',dmg:.84,len:1.03,cd:.92,arc:1.62},
   glaive:{name:'戟',dmg:1.33,len:1.45,cd:1.25,arc:2.76},
   bow:{name:'弩',dmg:1.52,len:.88,cd:1.17,arc:.24,ranged:true},
@@ -15,7 +16,7 @@ Object.assign(WTYPE,{
 const ARMORY=[
  ['pick','凿山镐','镐','pick',0,{mu:2,shi:1},'破岩采矿，矿脉产量提高'],
  ['hatchet','松脂斧','斧','axe',0,{mu:2,shi:1},'砍伐树木与藤蔓'],
- ['woodbow','竹簧弩','弩','bow',4,{mu:6,cord:2,tong:3},'按住瞄准，松开发射一枚穿透弩矢'],
+ ['woodbow','竹簧弩','弩','bow',4,{mu:6,cord:2,tong:3},'按住收束准线，满蓄力可贯穿四个目标'],
  ['volley','连星匣弩','匣','bow',10,{cog:5,tie:6,precision:1},'五度追踪，三箭齐发，同一目标受到递减伤害'],
  ['glacier','霜简','霜','tome',10,{shui:4,mo:4,silk:1},'消耗 14 法力，霜弹贯穿减速'],
  ['thunderbook','鸣雷录','雷','tome',10,{gem:1,cog:3,mo:5},'消耗 14 法力，闪电跃向附近目标'],
@@ -46,7 +47,10 @@ for(const [id,[name,ch,source,desc,,cost]] of Object.entries(COMPANIONS)){
   frontierItem(id,name+'契',ch,{kind:'gear',slot:'pet',stats:{},desc:source+' · '+desc},cost,id==='steedcall'?'anvil':'bench');
 }
 SLOTNAME.pet='宠';SLOTFULL.pet='宠物';
+frontierItem('mazeMap','千扉图','迷',{kind:'use',secretTp:true,vault:'千扉宫',desc:'抵达本境一座未开箱的迷宫南门。'},{plank:3,mo:3,tong:4},'bench');
+frontierItem('courtMap','封王图','殿',{kind:'use',secretTp:true,vault:'封王殿',desc:'寻访封王殿，殿内召唤首领后胜利或死亡才能离开。'},{plank:3,mo:3,tie:4},'bench');
 function techCost(r){
+  if(r.out==='mazeMap'||r.out==='courtMap')return 4;
   const arm=ARMORY.find(row=>row[0]===r.out);
   if(arm)return arm[4];
   if(['sword_tong','axe1','hammer1','spear1'].includes(r.out))return 0;
@@ -72,7 +76,7 @@ function study(n){
 }
 function renderTech(){
   const level=wisdom();
-  let html='<p class="lvl-pts">智慧 <b>'+level+'</b>　首次制作 +2，重复制作 +1，研读机巧残图 +3</p>';
+  let html='<p class="lvl-pts">智慧 <b>'+level+'</b>　首次制作 +2 并获经验，重复制作 +1，研读机巧残图 +3</p>';
   for(const [cost,name,desc] of TECH){
     const learned=level>=cost,rs=RECIPES.filter(r=>techCost(r)===cost&&!r.trace);
     html+='<section class="design '+(learned?'known':'')+'"><b>'+name+' · '+(learned?'已掌握':'智慧 '+cost)+'</b><p>'+desc+'</p>';
@@ -87,6 +91,10 @@ function renderTech(){
 function kit(){return [META.equip.blade||null,...META.reserve]}
 function handName(id){return ITEMS[id]?.name||'本命刀'}
 function switchHand(i){
+  if(G.state==='playing'&&activeForm()&&[0,1,2].includes(i)){
+    changeForm(null);
+    if(!i){toast('恢复人形 · '+handName(META.equip.blade));return}
+  }
   if(![1,2].includes(i)||G.state==='playing'&&(P.swing||P.dashT>0))return;
   const id=META.reserve[i-1];
   eqSel=null;
@@ -104,7 +112,7 @@ function weaponWheel(show){
   if(show&&G.state==='playing'){
     if(P.swing||P.dashT>0){toast('收招后再切换');return}
     G.state='wheel';P.focus=null;input.attack=input.mouseDown=false;
-    $('armWheel').innerHTML=kit().map((id,i)=>'<button data-hand="'+i+'"><span>'+itemArt(id||'starter')+'</span>'+handName(id)+'<small>'+(i?'切换 '+(i+1):'当前 · 关闭')+'</small></button>').join('');
+    $('armWheel').innerHTML=kit().map((id,i)=>'<button data-hand="'+i+'"><span>'+itemArt(id||'starter')+'</span>'+handName(id)+'<small>'+(activeForm()?'还原人形 '+(i+1):i?'切换 '+(i+1):'当前 · 关闭')+'</small></button>').join('');
     $('armWheel').hidden=false;
   }else if(G.state==='wheel'){
     $('armWheel').hidden=true;G.state='playing';
@@ -123,10 +131,28 @@ function toolRate(kind){
   return .12;
 }
 function resetArmory(){
+  G.shells=[];P.formMotion=null;
   P.mp=G.mods.maxMp;P.focus=null;P.recovery=0;G.companion=null;G.bombs=[];
   $('armWheel').hidden=true;
 }
+function shotSpread(focus){
+  return (1-clamp(focus/1.05,0,1))*.21+.006;
+}
+function drawAimLines(){
+  if(!['bow','tome'].includes(G.mods.wtype)||(!input.hasMouse&&P.focus==null))return;
+  const z=sceneZoom(),x=W/2+(P.x-cam.x-W/2)*z;
+  const y=H/2+((P.y-cam.y-H/2)*PITCH-ATTACK_HEIGHT)*z;
+  const span=shotSpread(P.focus||0),length=(G.mods.wtype==='bow'?1016:652)*z;
+  ctx.save();ctx.translate(x,y);ctx.beginPath();
+  for(const sign of [-1,1]){
+    const a=P.aim+sign*span,dx=Math.cos(a),dy=Math.sin(a)*PITCH;
+    ctx.moveTo(24*dx,24*dy);ctx.lineTo(length*dx,length*dy);
+  }
+  ctx.lineWidth=2.6;ctx.strokeStyle='#07152480';ctx.stroke();
+  ctx.lineWidth=1;ctx.strokeStyle=span<.026?'#8dffda':'#fff0bdde';ctx.stroke();ctx.restore();
+}
 function shootHand(){
+  if(activeForm())return;
   const m=G.mods,t=m.wtype,def=WTYPE[t],id=META.equip.blade;
   const focus=P.focus||0;
   P.focus=null;
@@ -144,12 +170,13 @@ function shootHand(){
     if(!travelled)return;
     P.invuln=Math.max(.28,P.invuln);spawnBolt({x:P.x-travelled*Math.cos(P.aim),y:P.y-travelled*Math.sin(P.aim)},P,.25);
   }else{
-    const bow=t==='bow',triple=id==='volley',spread=(1-clamp(focus/1.05,0,1))*.21+.006;
-    const base=P.aim+rand(-spread,spread),volley=new Map();
+    const bow=t==='bow',triple=id==='volley',spread=shotSpread(focus);
+    const spacing=triple?spread*.6:0;
+    const base=P.aim+rand(-spread+spacing,spread-spacing),volley=new Map();
     for(const i of triple?[-1,0,1]:[0]){
-      const a=base+i*.07;
+      const a=base+i*spacing;
       fireProjectile(P,a,bow?635:408,{gearShot:t,r:bow?5:11,life:1.6,dmg:m.dmg*(triple?1.12:bow?1.8:2.45),
-        hit:new Set(),pierce:triple?1:bow?2:3,volley,homing:triple?3:0,arrowAim:triple?a:undefined,
+        hit:new Set(),pierce:triple?1:bow?(focus>=1.04?4:2):3,volley,homing:triple?3:0,arrowAim:triple?a:undefined,
         chainShot:id==='thunderbook',soulEffect:id==='glacier'?'slow':null},16);
     }
   }
@@ -158,6 +185,8 @@ function shootHand(){
 function tickHand(dt,want){
   P.recovery=Math.max(0,(P.recovery||0)-dt);
   if(!P.recovery)P.mp=Math.min(G.mods.maxMp,(P.mp??G.mods.maxMp)+dt*8);
+  const id=activeForm();
+  if(id)return tickForm(dt,id,want);
   if(!WTYPE[G.mods.wtype].ranged){
     P.focus=null;
     if(want&&P.swingCd<=0&&P.swing===null)startSwing(1);
@@ -187,6 +216,7 @@ function drawBombs(){
   }
 }
 function rotateHands(forward){
+  if(activeForm())return;
   if(G.state!=='playing'||P.swing||P.dashT>0)return;
   switchHand(forward?1:2);META.reserve.reverse();saveMeta();
 }

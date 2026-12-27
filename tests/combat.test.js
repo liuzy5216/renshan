@@ -53,7 +53,7 @@ test('普通怪与首领有基础加成，时间成长在十二分凶封顶',()=
     assert.ok(Math.abs(e.dmg-g.ETYPES.dog.dmg*(1+pressure*.04)*1.14*1.36)<1e-6);
     for(const [id,d] of Object.entries(g.BOSSDEF)){
       const boss=g.spawnBoss(id,600,300);
-      assert.equal(boss.hp,Math.round(d.hp*1.98*1.46*(1+pressure*.028)));
+      assert.equal(boss.hp,Math.round(d.hp*2.16*1.46*(1+pressure*.028)));
       assert.equal(boss.hp,boss.maxHp);
     }
   }

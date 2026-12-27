@@ -54,6 +54,19 @@ function summonBlock(id){
 }
 function bossArrival(id,dist){
   const r=BOSSDEF[id].r;
+  if(realmId==='cave'){
+    navUpdate(0);
+    let best=null,score=Infinity;
+    for(let i=0;i<NAV.dist.length;i++){
+      if(NAV.dist[i]===NAV_INF)continue;
+      const x=NAV.ox+(i%NAV.cols+.5)*NAV.cs,y=NAV.oy+(Math.floor(i/NAV.cols)+.5)*NAV.cs;
+      const d=hyp(x-P.x,y-P.y);
+      if(d<r+63||d>dist+198)continue;
+      const weight=Math.abs(d-dist)+.17*NAV.dist[i]*NAV.cs;
+      if(weight<score&&!hitWall(x,y,r+3)){best={x,y};score=weight}
+    }
+    return best;
+  }
   for(let i=0;i<24;i++){
     const angle=P.aim+i*2.4,range=dist+Math.floor(i/8)*48;
     const x=P.x+Math.cos(angle)*range,y=P.y+Math.sin(angle)*range;
@@ -116,7 +129,7 @@ function huntDirection(id){
     if(bagCount(route.token)&&(!route.altar||route.cost))return '在空地打开行囊，使用'+ITEMS[route.token].name;
   }
   if(!here){
-    const dest=realmId==='surface'?route.realm:'surface';
+    const dest=realmId==='cave'?caveFrom:realmId==='surface'||route.realm==='cave'?route.realm:'surface';
     points=realmPassages.filter(p=>p.target===dest);
     label=points[0]?.name||REALMS[dest].name;
     if(!points.length&&['tide','ash'].includes(dest)){

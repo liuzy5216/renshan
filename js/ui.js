@@ -62,7 +62,8 @@ function syncHUD(){
   syncFlightHUD();
   $('manaFill').style.transform='scaleX('+clamp(P.mp/G.mods.maxMp,0,1)+')';
   setText($('manaNum'),Math.floor(P.mp||0));
-  setText($('wheelBtn'),'R · '+handName(META.equip.blade));
+  const form=activeForm();
+  setText($('wheelBtn'),form?FORM_ATTACKS[form].name+' · R 还原':'R · '+handName(META.equip.blade));
   syncHuntButton();
   el.hpFill.style.transform = 'scaleX(' + clamp(P.hp/P.maxHp,0,1).toFixed(3) + ')';
   setText(el.hpText, Math.ceil(Math.max(0,P.hp)));
@@ -311,7 +312,7 @@ function renderEquip(){
     html+='</div>';
   }
   var m=computeMods();
-  html+='<div class="eq-wt"><b>'+WTYPE[m.wtype].name+'</b>'+({blade:'均衡',axe:'宽·重·开山',spear:'长·快·一线',hammer:'慢·沉·震地',bow:'长按瞄准',tome:'耗法施术',blink:'瞬移',glaive:'长柄横扫',pick:'凿岩'})[m.wtype]+'</div>';
+  html+='<div class="eq-wt"><b>'+WTYPE[m.wtype].name+'</b>'+({form:'化形中 · 兵器已收起',blade:'均衡',axe:'宽·重·开山',spear:'长·快·一线',hammer:'慢·沉·震地',bow:'长按瞄准',tome:'耗法施术',blink:'瞬移',glaive:'长柄横扫',pick:'凿岩'})[m.wtype]+'</div>';
   box.innerHTML=html;
   var st=$('eqStats');
   if(st){
@@ -562,6 +563,7 @@ function craft(id){
     bagAdd(r.out, r.n||1);
   }
   const known=META.designs??={};
+  if(!known[id])gainXp(12+techCost(r),true);
   study(known[id]?1:2);known[id]=true;
   saveMeta(); metaDirty=false;
   if(SFX.pick) SFX.pick();
@@ -594,7 +596,7 @@ function useItem(id){
   let landing;
   if(it.secretTp){
     if(!bagCount(id))return;
-    landing=vaultLanding();
+    landing=vaultLanding(it.vault);
     if(!landing){toast('附近没有未开启的机关遗迹，传送符已保留');return}
   }
   if(it.blueprint&&META.craft.blueprint>=3){toast('已研习三次，可将多余古图卖出');return}
@@ -614,7 +616,7 @@ function useItem(id){
     syncWorld(true); resolveWalls(P,P.r); updateCam(1);
     for(var si=0;si<24;si++) parts.push(makePart(P.x+rand(-30,30), P.y+rand(-30,30), rand(-60,60), rand(-100,-10), rand(2,5), 'ink', rand(0.4,0.8)));
     pushText(P.x, P.y-46, 0, '秘境传送', 16, false);
-    banner('机关遗迹', '从南门进入，按门上的次序点亮三印');
+    banner(it.vault||'机关遗迹',it.vault?'从南门进入，靠近地印按 E':'从南门进入，按门上的次序点亮三印');
   } else if(it.blueprint){
     if(!META.craft) META.craft={};
     study(3);
@@ -1053,7 +1055,7 @@ function snapshot(){
     return items.length?[key,copyChestItems(items)]:key;
   });
   return {
-    v:2, ob:3, seed:SEED, caverns:G.caverns, at:Date.now(), realm:realmId, layers:realmLayers, wind:surfaceWind,
+    v:2, ob:3, seed:SEED, caverns:G.caverns, at:Date.now(), realm:realmId, caveFrom, cuts:G.cuts, layers:realmLayers, wind:surfaceWind,
     p:G.annex?[G.annex.x,G.annex.y]:[Math.round(P.x), Math.round(P.y)],
     builds:bv, dead:dead, ndead:ndead, vis:vis, opened:opened,
     g:{elapsed:Math.round(G.elapsed*10)/10, kills:G.kills, foundVault:!!G.foundVault, returnGate:G.returnGate, threat:G.threat,
@@ -1071,7 +1073,7 @@ function loadRealmTerrain(sv){
   actCX=1e9; actCY=1e9;
   bossDone={}; G.seenB={};
   var gsv=sv.g||{};
-  G.caverns=!!sv.caverns;
+  G.cuts=sv.cuts||{};G.caverns=!!sv.caverns;
   G.returnGate=gsv.returnGate;G.foundVault=!!gsv.foundVault;G.skyStrike=null;
   G.bossKills=gsv.bk|0; G.nextHunt=gsv.nextHunt??G.elapsed+20;
   G.killedBosses=(gsv.kb && typeof gsv.kb==='object')?gsv.kb:{};
@@ -1175,7 +1177,7 @@ function startRun(opts){
   el.hud.classList.remove('is-hidden');
 
   var g=(opts.load && opts.load.g)||{};
-  G.caverns=false;G.returnGate=null;G.foundVault=false;G.skyStrike=null;
+  G.notices=[];G.cuts={};G.caverns=false;G.returnGate=null;G.foundVault=false;G.skyStrike=null;
   G.elapsed=g.elapsed||0; G.kills=g.kills||0; G.matsGained=g.matsGained||0;
   G.threat=g.threat||1; G.deaths=g.deaths||0;
   G.spawnTimer=4; G.nextHunt=20; G.nodeTimer=9;
@@ -1200,12 +1202,19 @@ function startRun(opts){
   updateCam(1);
   syncHUD();
   syncSoulButton();
+  if(opts.load?.arena)restoreArena(opts.load.arena);
   if(curSlot>=0) saveNow();
 }
 
 function die(){
   if(G.state==='dead') return;
   G.state='dead';
+  if(G.annex)G.annex.locked=false;
+  for(let j=enemies.length-1;j>=0;j--){
+    const e=enemies[j];
+    if(e.type==='boss'){e.dead=true;enemies.splice(j,1)}
+  }
+  bullets.length=hazards.length=0;G.skyStrike=null;syncBossHUD();
   input.attack=false;
   document.body.classList.remove('running');
   G.deaths=(G.deaths||0)+1;
@@ -1282,6 +1291,7 @@ function closeMap(){
   el.hud.classList.remove('is-hidden');
 }
 function teleportTo(b){
+  if(G.annex)return;
   P.x=b.x; P.y=b.y-26;
   P.vx=0; P.vy=0; P.invuln=Math.max(P.invuln||0, 1.0);
   syncWorld(true);
@@ -1397,7 +1407,7 @@ function drawBigMap(){
   ctx.font='600 13px "Songti SC",serif';
   ctx.fillStyle='#f0c88d';
   var ly=y+vh+19;
-  ctx.fillText(realmId==='surface'?'洞 · 洞天　焚 / 溟 · 建门　'+windStatus():'归 · 返回刃山　　'+REALMS[realmId].hint,W/2,ly,W-22);
+  ctx.fillText(realmId==='surface'?'洞 · 洞天　焚 / 溟 · 建门　'+windStatus():'归 · 返回'+REALMS[caveFrom].name+'　　'+(SUBSOILS[realmId]?'洞 · '+SUBSOILS[realmId]+'　':'')+REALMS[realmId].hint,W/2,ly,W-22);
   ctx.fillStyle='#d8e5df';
   ctx.font='12px "Songti SC",serif';
   ctx.fillText('靠近后按 E 或点提示　　红菱为守卫，金三角为祭坛',W/2,ly+18,W-26);
@@ -1444,6 +1454,7 @@ function drawMinimap(){
     mapWash(MX((cx0+.5)*CHUNK),MY((cy0+.5)*CHUNK),CHUNK*sc*.94,b);
   }
 
+  drawRealmMapEdges(MX,MY,sc,true);
   // 墙
   ctx.fillStyle='rgba(25,23,19,0.62)';
   for(var i=0;i<walls.length;i++){

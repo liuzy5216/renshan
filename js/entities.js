@@ -15,8 +15,8 @@ function spawnBoss(bk, x, y){
   var bkills=bossPressure();
   var sc=(1+.23*bkills)*(1+Math.min(12,G.threat)*.028);
   e.bk=bk; e.name=d.name; e.r=d.r;
-  e.hp=e.maxHp=Math.round(d.hp*1.98*sc);
-  e.speed=d.speed; e.dmg=d.dmg*(1+.075*bkills); e.xp=d.xp;
+  e.hp=e.maxHp=Math.round(d.hp*2.16*sc);
+  e.speed=76+d.speed*1.25+8*d.tier; e.dmg=d.dmg*(1+.075*bkills); e.xp=d.xp;
   e.phase=1; e.appear=0.2; e.mode='walk'; e.cd=1.6; e.cd2=5; e.trail=[]; e.hop=0;
   if(bk==='jormungandr'){
     const a=shotAngle(e,P),dx=Math.cos(a),dy=Math.sin(a);
@@ -107,12 +107,36 @@ function windUp(e,angle,speed,time,delay){
   e.mode='wind';e.windT=delay*.9;e.dashT=time;e.dashAngle=angle;
   e.dvx=Math.cos(angle)*speed;e.dvy=Math.sin(angle)*speed;
 }
+function tickRush(e,dt){
+  const r=e.rush;
+  if(r.wind>0){r.wind-=dt;return}
+  const step=Math.min(r.left,r.speed*dt);
+  for(let moved=0;moved<step;moved+=6){
+    const n=Math.min(6,step-moved),x=e.x+Math.cos(r.angle)*n,y=e.y+Math.sin(r.angle)*n;
+    if(hitWall(x,y,e.r*.84)){r.left=0;G.shake=Math.max(G.shake,4);break}
+    e.x=x;e.y=y;r.left-=n;
+    if(!r.hit&&hyp(x-P.x,y-P.y)<e.r+P.r){
+      r.hit=true;hurtPlayer(e.dmg*1.15,x,y,true);
+    }
+  }
+  if(r.left<.01)e.rush=null;
+}
 function bossAI(e, dt, d, ux, uy, mx, my, spd){
   resolveStrikes(e,dt);
   var bk=e.bk||'giant', a=shotAngle(e,P), k, q;
+  if(e.rush){tickRush(e,dt);return}
   if(updateBossMove(e,dt,d))return;
+  e.rushCd=(e.rushCd??(3.5+.4*BOSSDEF[bk].tier))-dt;
+  if(e.rushCd<=0&&d>140&&d<680&&e.mode==='walk'&&!e.cast&&!e.marks?.length&&navLOS(e.x,e.y,P.x,P.y)){
+    const speed=640+48*BOSSDEF[bk].tier+(e.enraged?92:0);
+    e.rush={left:Math.min(d+118,520),speed,wind:e.enraged?.29:.4,angle:a};
+    e.rushCd=e.enraged?4.4:6.1;
+    SFX.warning?.(e);return;
+  }
   e.cd-=dt; e.cd2-=dt; e.cd3=(e.cd3??3)-dt;
   var enrage=e.enraged;
+  // 远处追击，贴身收速；蓄力和出招的时间轴保持独立。
+  spd*=1+.42*clamp((d-175)/270,0,1);
   if(enrage) spd *= 1.24;
   if(d>900){e.x+=mx*spd*dt;e.y+=my*spd*dt;return}
 
@@ -432,6 +456,7 @@ function bossAI(e, dt, d, ux, uy, mx, my, spd){
 }
 
 function onBossKilled(e){
+  if(e.sealedKing)winArena();
   const previous=huntStage();
   if(G.bossKills===1)toast("机师公输翎已入驻营地");
   G.bossKills=(G.bossKills|0)+1;
@@ -440,7 +465,8 @@ function onBossKilled(e){
   var bk=e.bk||'giant';
   G.killedBosses[bk]=(G.killedBosses[bk]|0)+1;
   if(e.altar){ e.altar.cleared=true; bossDone[e.altar.key]=1; }
-  gainXp((e.xp||40)*3);
+  const first=G.killedBosses[bk]===1;
+  gainXp(Math.round((e.xp||40)*(first?1.2:.32)));
   const stage=huntStage();
   if(stage!==previous){
     banner(stage<0?'五境已定':'主线 · '+HUNTS[stage].name,stage<0?'神话三战已完成，可继续探索五境':HUNTS[stage].goal+' · 按 J 查看');
@@ -1011,6 +1037,7 @@ function computeMods(){
   var bmul=1, blen=0, barc=0, bsw=1;
   var slots=EQUIP_SLOTS, i, k;
   for(i=0;i<slots.length;i++){
+    if(slots[i]==='blade'&&activeForm())continue;
     var it = ITEMS[eq[slots[i]]];
     if(!it || !it.stats) continue;
     for(k in it.stats){
@@ -1067,7 +1094,7 @@ function computeMods(){
   for(const key of ['snowstep','thorns','firefan','stormseal','firewheel','fangs','dreameye'])m[key]=!!bon[key];
   if(m.windwalk > 0) m.speed *= (1 + 0.15*m.windwalk);
   // 兵器种类
-  var wit=ITEMS[eq.blade], wt=(wit&&wit.wtype)||'blade', WD=WTYPE[wt];
+  var wit=ITEMS[eq.blade], wt=activeForm()?'form':(wit&&wit.wtype)||'blade', WD=WTYPE[wt];
   m.wtype=wt;
   m.dmg*=WD.dmg;
   m.bladeLen*=WD.len;
@@ -1078,6 +1105,12 @@ function computeMods(){
   if(wt==='hammer' && wit && wit.stats && wit.stats.dmgMul) m.quake=1.4;
   applyHeroTrait(m);
   trainHero(m);
+  if(wt==='form'){
+    const id=activeForm(),boss=BOSSDEF[id];
+    const pace=boss?76+boss.speed*1.25+8*boss.tier:ETYPES[id].speed*1.31;
+    m.speed=Math.max(m.speed*1.08,pace*1.12);
+    m.dmgRed=1-(1-m.dmgRed)*.90;
+  }
   m.maxMp=80+(m.mana||0)+(bon.mana||0)+4*(A.wis||0)+(heroTrait()?.mana||0);
   if(META.equip.pet==='stagcall')m.speed*=1.32;
   if(META.equip.pet==='steedcall')m.speed*=1.42;
@@ -1116,7 +1149,7 @@ function plState(){
   return p;
 }
 function xpNeed(lv){ return Math.round(24 + lv*12 + lv*lv*1.5); }
-function gainXp(n){
+function gainXp(n,crafting=false){
   var p=plState();
   p.xp+=n*((G.mods&&G.mods.xpGain)||1);
   var up=0;
@@ -1131,7 +1164,7 @@ function gainXp(n){
     P.maxHp=G.mods.maxHp;
     P.hp=Math.min(P.maxHp, P.hp+P.maxHp*0.3);
     banner('境 '+cnNum(p.lv), '属性点 +3'+(p.lv%2===0?' · 特长点 +1':'')+' · 按 I 去修行');
-    rings.push({x:P.x,y:P.y,r:20,maxR:150,life:0.6,max:0.6,dmg:0,hit:new Set(),ink:true});
+    if(!crafting)rings.push({x:P.x,y:P.y,r:20,maxR:150,life:0.6,max:0.6,dmg:0,hit:new Set(),ink:true});
     var fn=SFX.upgrade||SFX.level||SFX.pick; if(fn) fn();
     if(bagOpen) renderBag();
   }
@@ -1188,6 +1221,7 @@ function spawnFromNight(type){
       if(!hitWall(sx,sy,24)) break;
     }
   }
+  if(hitWall(sx,sy,24))return null;
   return spawnEnemy(type, sx, sy);
 }
 
@@ -1199,7 +1233,7 @@ function spawnEnemy(type, x, y){
   var e={
     id:++UID, type:type, x:x, y:y, r:d.r,
     hp:d.hp*hpScale, maxHp:d.hp*hpScale, xp:d.xp,
-    speed:d.speed*(1+G.threat*0.010)*(1+0.04*bkills), dmg:d.dmg*1.36*(1+pressure*.04)*(1+.07*bkills),
+    speed:d.speed*1.31*(1+Math.min(G.threat,12)*.01)*(1+.03*bkills), dmg:d.dmg*1.36*(1+pressure*.04)*(1+.07*bkills),
     kx:0, ky:0, flash:0, slowT:0, burnT:0, burnDps:0,
     t:rand(0,10), seed:rand(0,10), appear:0,
     mode:'walk', cd:rand(0.4,1.5), windT:0, dashT:0, dvx:0, dvy:0,
@@ -1262,6 +1296,7 @@ function updateSpawner(dt){
 
 // ================= 玩家 =================
 function startSwing(power){
+  if(activeForm())return;
   var m=G.mods;
   var dir=(P.swings%2===0)?1:-1;
   P.swings++;
@@ -1331,7 +1366,14 @@ function updateSwing(dt){
     var ang=Math.atan2(dy,dx);
     if(angInSweep(ang, s.prev, a, s.dir, 0.07)){
       s.hits.add(e.id);
-      hitEnemy(e,s.dmg,{melee:true,angle:ang});
+      const weapon=META.equip.blade;
+      const tip=m.wtype==='spear'&&d>m.bladeLen*.76;
+      if(weapon==='spear2'&&tip||weapon==='sword_han')applySoulEffect(e,'slow');
+      if(weapon==='axe2'||weapon==='blade2')applySoulEffect(e,'bleed');
+      if(weapon==='sword_yu'&&s.hits.size===1)soulGuard(.19);
+      if(weapon==='sword_yin'&&s.hits.size===1)P.mp=Math.min(m.maxMp,P.mp+5);
+      if(weapon==='sword_jin'&&s.hits.size===1)G.rage=Math.min(100,G.rage+3);
+      hitEnemy(e,s.dmg,{melee:true,angle:ang,ignoreShield:weapon==='sword_mo',forceCrit:tip});
     }
   }
 
@@ -1347,11 +1389,12 @@ function updateSwing(dt){
     }
   }
 
+  if(!s.mined&&k>=.35&&realmId==='cave'&&!G.annex){s.mined=true;strikeStrata(s)}
   // 刀扫到障碍：一刀只记一次
   for(var w2=walls.length-1;w2>=0;w2--){
     var wo=walls[w2];
     if(!s.obHits) s.obHits=new Set();
-    if(s.obHits.has(wo)) continue;
+    if(wo.strata||s.obHits.has(wo)) continue;
     var np=obNear(wo, P.x, P.y);
     if(np.d>m.bladeLen) continue;
     var oang=Math.atan2(np.y-P.y, np.x-P.x);
@@ -1637,6 +1680,15 @@ function updatePlayer(dt){
 
 // ================= 伤害 =================
 function pushText(x,y,v,txt,size,hurt){
+  // 非伤害消息集中到固定信息区，避免盖住玩家、NPC 与攻击预警。
+  if(txt&&!v){
+    const notes=G.notices??=[];
+    const note=notes.find(n=>n.txt===txt);
+    if(note){note.until=G.t+1.8;return}
+    notes.push({txt,until:G.t+1.8,hurt});
+    if(notes.length>3)notes.shift();
+    return;
+  }
   // 同一文案挨得太近就不重复飘，直接把旧字挪到新位置重来
   for(var i=0;i<texts.length;i++){
     var o=texts[i];
@@ -1708,6 +1760,7 @@ function hitEnemy(e, dmg, opts){
 function killEnemy(e){
   if(e.dead) return;
   e.dead=true;
+  if(e.guardKey)bossDone[e.guardKey]=1;
   if(e.lair){e.lair.state='done';bossDone[e.lair.key]=1}
   G.kills++;
   if(G.kills===3)toast('筑师鲁七已入驻 · 带木石和藤请他盖房');
@@ -1717,7 +1770,7 @@ function killEnemy(e){
   frontierDrop(e);
   if(G.kills===5&&!G.foundVault)toast('多宝已经在刃山营地摆摊');
   earnCoins(enemyCoins(e)*(conditions().event==='金风'?2:1),e.x,e.y);
-  gainXp((e.xp||1)*4);
+  if(e.type!=='boss')gainXp((e.xp||1)*4);
   G.rage=Math.min(100, G.rage + (e.type==='boss'?24:7)*(1+0.45*G.mods.wrath));
   if(G.mods.drink>0) P.hp=Math.min(P.maxHp, P.hp+G.mods.drink);
   var loot;
@@ -1754,7 +1807,7 @@ function killEnemy(e){
   else loot=[['mo',1]];
   for(var li=0;li<loot.length;li++) spawnDrop(e.x, e.y, loot[li][0], loot[li][1]);
   splat(e.x, e.y, e.type==='boss'?'rgba(168,51,42,1)':'rgba(25,23,19,1)', Math.max(0.55, e.r/14));
-  if(!e.lair && e.type!=='boss' && e.type!=='mini' && getDayState().isNight && G.revived + reviveQ.length < G.reviveCap){
+  if(!G.annex&&!e.lair && e.type!=='boss' && e.type!=='mini' && getDayState().isNight && G.revived + reviveQ.length < G.reviveCap){
     reviveQ.push({t:2.2, type:e.type, hp:e.maxHp*0.55});
   }
   var n=Math.min(16, Math.round(e.r));
@@ -1825,7 +1878,7 @@ function updateDayNight(dt){
   }
 }
 function updateHazards(dt){
-  for(var i=hazards.length-1;i>=0;i--){
+  for(var i=hazards.length-1;i>=0&&G.state!=='dead';i--){
     var h=hazards[i];
     h.life-=dt;
     h.tick-=dt;
@@ -1844,29 +1897,34 @@ function update(dt){
   updateSoulSkill(dt);
   updateDayNight(dt);
   updateConditions(dt);
+  if(G.state==='dead')return;
   if(G.shake>0) G.shake=Math.max(0, G.shake-dt*30);
   if(G.flash>0) G.flash=Math.max(0, G.flash-dt*2.0);
   if(P.flash>0) P.flash-=dt;
 
   updatePlayer(dt);
+  if(G.annex)confineHall(P);
   if(!G.annex)updateYuzu(dt);
   updateSwing(dt);
   if(!G.annex)updateNpcs(dt);
   if(G.campGrace && (G.elapsed>=45 || P.swings || realmId!=='surface' || hyp(P.x-START.x,P.y-START.y)>=95)) G.campGrace=false;
   updateEnemies(dt);
+  if(G.state==='dead')return;
   if(!G.annex)updateBuilds(dt);
-  tickCompanion(dt);tickBombs(dt);
+  tickCompanion(dt);tickBombs(dt);updateShells(dt);
   updateBullets(dt);
+  if(G.state==='dead')return;
   updateHazards(dt);
+  if(G.state==='dead')return;
   updateRings(dt);
   if(!G.annex)updateSpawner(dt);
-  updateNodes(dt);
+  if(!G.annex)updateNodes(dt);
   updateDrops(dt);
   updateParts(dt);
   updateTexts(dt);
   updateBolts(dt);
   updateSlashes(dt);
-  updateRevives(dt);
+  if(!G.annex)updateRevives(dt);
   syncWorld(false);
   if(!G.annex)updateLandmarks(dt);
   navUpdate(dt);
@@ -1960,7 +2018,7 @@ function updateEnemies(dt){
       continue;
     }
     var ux=dx/d, uy=dy/d;
-    var spd=e.speed*(e.slowT>0?0.6:1)*(d>520?1.45:1);
+    var spd=e.speed*(e.slowT>0?0.6:1)*(d>520&&e.type!=='boss'?1.45:1);
 
     // 寻路：看得见玩家就直扑；看不见就顺流场绕；无路可走或卡太久就动手拆
     var mx=ux, my=uy, big=e.r>30;
@@ -2146,6 +2204,7 @@ function updateEnemies(dt){
     e.kx-=e.kx*kd; e.ky-=e.ky*kd;
     var ex0=e.x, ey0=e.y;
     if(e.mode!=='leap') resolveWalls(e, e.r*0.84);
+    if(G.annex)confineHall(e);
     var drift=hyp(e.x-ex0, e.y-ey0);
     if(e.wallCd>0) e.wallCd-=dt;
     if(drift>0.5){

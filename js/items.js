@@ -215,6 +215,11 @@ for(const recipe of RECIPES){
 }
 
 // ================= 兵器种类 =================
+for(const [id,effect] of Object.entries({
+  sword_yin:'每挥首次命中回 5 法力',sword_jin:'每挥首次命中回 3 怒气',sword_han:'命中减速',
+  sword_mo:'穿透举盾和机械装甲',sword_yu:'首击命中短暂护体',axe2:'撕裂伤口',blade2:'割伤流血',
+  spear1:'枪尖命中必暴击',spear2:'枪尖必暴击并施加减速',hammer1:'扇形开掘岩层',hammer2:'破岩更快'
+}))ITEMS[id].desc+=' · '+effect;
 // 刀为本：斧宽而重、枪长而窄、锤慢而震
 var WTYPE = {
   blade: {name:'刀', dmg:1,    len:1,    cd:1,    arcAdd:0},

@@ -1,5 +1,10 @@
 // 五境共用无界山块、战斗与建造规则。行囊、昼夜和世界进度跨境延续，地形改动彼此独立。
 var realmId='surface', realmLayers={}, realmPassages=[], realmNpcs=NPCS;
+var caveFrom='surface';
+const SUBSOILS={sky:'云根洞口',ash:'熔脉洞口',tide:'潮窟入口'};
+function terrainKey(id,parent){
+  return id==='cave'&&SUBSOILS[parent]?'cave_'+parent:id;
+}
 var surfaceWind=null, passageMotion=null;
 var REALMS={
   surface:{name:'刃山',ground:'#a0b0ad',glow:'#ffdb97',biomes:BIOME_KEYS,hint:'找洞口下探，乘风登岛 · 智慧 10 后建造跨境门'},
@@ -71,6 +76,7 @@ for(const [key,b] of Object.entries(BIOMES)){
 }
 function initRealms(sv){
   realmId=sv && REALMS[sv.realm]?sv.realm:'surface';
+  caveFrom=realmId==='cave'&&SUBSOILS[sv?.caveFrom]?sv.caveFrom:'surface';
   realmLayers=sv && sv.layers || {};
   realmPassages.length=0;
   surfaceWind=sv?.wind||null;
@@ -88,24 +94,26 @@ function realmDenIndex(cx,cy){
 }
 
 // 把上次活跃的那层收进 layers，展开目的层。只保留地形数据，避免把整份存档套进下一份存档。
-function selectRealmSave(sv, target){
+function selectRealmSave(sv, target, parent='surface'){
   var current=sv.realm||'surface', g=sv.g||{};
   if(!target || !REALMS[target]) target='surface';
-  if(target===current) return sv;
+  if(target!=='cave'||!SUBSOILS[parent])parent='surface';
+  const from=terrainKey(current,sv.caveFrom),dest=terrainKey(target,parent);
+  if(from===dest)return sv;
   var layers=Object.assign({},sv.layers);
-  layers[current]={seed:sv.seed,caverns:sv.caverns,ob:sv.ob,dead:sv.dead,ndead:sv.ndead,builds:sv.builds,vis:sv.vis,
+  layers[from]={cuts:sv.cuts,seed:sv.seed,caverns:sv.caverns,ob:sv.ob,dead:sv.dead,ndead:sv.ndead,builds:sv.builds,vis:sv.vis,
     opened:sv.opened,bd:g.bd};
   var base=layers.surface?layers.surface.seed:sv.seed^REALMS[current].salt;
-  var next=layers[target] || {seed:(base^REALMS[target].salt)||1,ob:3,caverns:target==='cave'};
-  delete layers[target];
-  return Object.assign({},sv,{v:2,realm:target,layers:layers,
+  var next=layers[dest] || {seed:(base^REALMS[target].salt^REALMS[parent].salt)||1,ob:3,caverns:target==='cave'};
+  delete layers[dest];
+  return Object.assign({},sv,{v:2,realm:target,caveFrom:parent,layers:layers,cuts:next.cuts,
     seed:next.seed,caverns:next.caverns,ob:next.ob,dead:next.dead,ndead:next.ndead,builds:next.builds,vis:next.vis,
     opened:next.opened,g:Object.assign({},g,{bd:next.bd||[]})});
 }
 
 function enterPassage(gate){
-  if(G.state!=='playing' || realmPassages.indexOf(gate)===-1) return;
-  var sv=selectRealmSave(snapshot(),gate.target);
+  if(G.annex||G.state!=='playing' || realmPassages.indexOf(gate)===-1) return;
+  var sv=selectRealmSave(snapshot(),gate.target,realmId);
   sv.p=passageLanding(gate);
   if(gate.built){
     const p=routeAt(0,0,gate.kind);
@@ -122,7 +130,7 @@ function enterPassage(gate){
   P.swing=P.dashHits=null;
   P.invuln=Math.max(P.invuln,1.5);
   input.attack=input.mouseDown=false;
-  G.companion=null;G.bombs=[];P.focus=null;
+  G.companion=null;G.bombs=[];G.shells=[];P.formMotion=null;P.focus=null;
   seedWanderers();
   updateCam(1);
   updateBenchTip();
@@ -130,14 +138,15 @@ function enterPassage(gate){
   SFX.wave();
   G.passageAt=G.t;
   var land=REALMS[realmId];
-  const hint=realmId==='sky'&&canGrowVine()&&!META.craft?.skyvine
+  const hint=caveFrom!=='surface'?'按 M 找「归」 · 攀绳返回'+REALMS[caveFrom].name:
+    realmId==='sky'&&canGrowVine()&&!META.craft?.skyvine
     ?'打妖或开遗迹宝箱得通天藤种子 · 回地表种下':land.hint;
   banner(land.name+' · '+BIOMES[biomeAt(P.x,P.y)].name,hint);
   saveNow();
 }
 
 // 以每片 3×3 山块为一组，地面只生成洞口，其他境沿用原先的回程落点。
-// 上下层共享地表种子，回程始终能沿原路走。空岛仅保留向下攀的云藤。
+// 主洞层与地表共用入口坐标。其他三境中央的矿层各自用绳索返回。
 var PASSAGES={
   cave:{ch:'洞',name:'洞口',action:'下探',exit:'天光绳索',back:'攀绳回到',color:'#a2efd3',ink:'#316153'},
   ash:{ch:'焚',name:'火山裂隙',action:'下探',exit:'地热喷口',back:'借热流升回',color:'#ffad69',ink:'#983e26'},
@@ -163,6 +172,12 @@ function routeAt(mx,my,id){
     name:back?d.exit:name,action:back?d.back:d.action};
 }
 function chunkPassages(cx,cy){
+  const back=realmId==='cave'&&caveFrom!=='surface';
+  if(back||(!cx&&!cy&&SUBSOILS[realmId])){
+    if(cx||cy)return [];
+    return [{x:CHUNK/2,y:CHUNK/2,kind:'cave',back,target:back?caveFrom:'cave',
+      name:back?'天光绳索':SUBSOILS[realmId],action:back?'攀绳回到':'下探'}];
+  }
   var mx=routeCenter(cx),my=routeCenter(cy);
   if(Math.abs(mx-cx)+Math.abs(my-cy)!==1) return [];
   var ids=realmId==='surface'?['cave']:[realmId];
@@ -175,7 +190,7 @@ function chunkPassages(cx,cy){
 
 // 每股风持续 18~32 秒，再歇 3~7 秒。计时跟随山图，打开背包和山图不会错过风。
 function windClear(x,y){
-  if(hitWall(x,y,56)||hyp(x-YUZU_HOME.kidX,y-YUZU_HOME.kidY)<120) return false;
+  if(hyp(x-START.x,y-START.y)<212||hitWall(x,y,56)||hyp(x-YUZU_HOME.kidX,y-YUZU_HOME.kidY)<120) return false;
   // 营地山门和松树是装饰，不在碰撞表中，也要避开它们的树冠与屋檐。
   var dx=Math.abs(x-START.x),dy=y-START.y;
   if((dx<360&&dy>-365&&dy<-130)||(dx>180&&dx<420&&dy>65&&dy<265)) return false;
@@ -220,7 +235,7 @@ function windStatus(){
 function beginPassage(gate){
   if(G.state!=='playing'||!realmPassages.includes(gate)||hyp(P.x-gate.x,P.y-gate.y)>=PASSAGE_RANGE) return;
   if(gate.end<=G.elapsed) return;
-  var up=gate.kind==='sky'?gate.target==='sky':gate.target==='surface';
+  var up=gate.kind==='sky'?gate.target==='sky':gate.target==='surface'||gate.back;
   passageMotion={gate:gate,x:P.x,y:P.y,up:up,t:0,duration:gate.kind==='sky'?1.15:.85};
   G.state='traversing';
   P.vx=P.vy=0;
@@ -270,6 +285,7 @@ function passageLanding(gate){
 function finishRealmChunk(c){
   reserveYuzuHome(c);
   c.passages=chunkPassages(c.cx,c.cy);
+  if(realmId==='sky')settleSkyChunk(c);
   c.passages.forEach(function(gate){
     c.walls.forEach(function(w){
       if(!w.solidSeal&&w.k!=='ruinwall'&&w.k!=='cavewall'&&obHit(w,gate.x,gate.y,64)) w.dead=true;
@@ -312,28 +328,83 @@ function updateRealmPools(dt){
 // 旧洞天存档仍按原来的岩壁编号还原开凿进度。
 var EDGE_HALF=58, EDGE_ARM=276;
 function hasRealmEdges(){ return realmId==='sky' || realmId==='cave'; }
-// 云隙直接按绘制轮廓判断，不参与走位、寻路和弹道碰撞。
+// 轮廓同时供渲染、飞行、建造和地图使用。岛外只有云海，不给悬崖侧面添加碰撞体。
+function skyIsle(x,y,rx,ry,seed,kind){
+  const steps=kind==='main'?84:36,phase=seed*TAU,points=[];
+  const temple=kind==='temple';
+  for(let j=0;j<steps;j++){
+    const a=j*TAU/steps,u=Math.cos(a),v=Math.sin(a);
+    const fold=.072*Math.sin(3*a+phase)+.061*Math.sin(5*a-2*phase)+.028*Math.cos(13*a+phase);
+    const d=temple?(1+.20*fold)/Math.pow(u**8+v**8,.125):1+fold;
+    points.push([rx*d*u,ry*d*v]);
+  }
+  return {x,y,rx,ry,seed,kind,points};
+}
+function islandMargin(isle,x,y){
+  const {points,rx,ry}=isle,dx=x-isle.x,dy=y-isle.y;
+  if(Math.abs(dx)>rx*1.25||Math.abs(dy)>ry*1.25)return -1e3;
+  if(!dx&&!dy)return Math.min(rx,ry);
+  const step=Math.floor((Math.atan2(dy/ry,dx/rx)/TAU+1)*points.length)%points.length;
+  const a=points[step],b=points[(step+1)%points.length];
+  const ux=b[0]-a[0],uy=b[1]-a[1];
+  return (ux*(dy-a[1])-uy*(dx-a[0]))/hyp(ux,uy);
+}
+function islandLayout(c){
+  const {cx,cy,ruinRect:R}=c,u=cx*CHUNK,v=cy*CHUNK;
+  const r=i=>crand(cx,cy,6031+i),isles=[];
+  if(R)isles.push(skyIsle(R.x+R.w/2,R.y+R.h/2,R.w/2+58,R.h/2+72,r(0),'temple'));
+  else{
+    const central=!!c.altar||!cx&&!cy;
+    const x=u+360+(central?0:(r(1)-.5)*128),y=v+360+(central?0:(r(2)-.5)*124);
+    isles.push(skyIsle(x,y,191+r(3)*81,184+r(4)*85,r(0),'main'));
+    const corner=!cx&&!cy?0:Math.floor(r(5)*4);
+    const dx=corner%2?CHUNK-104:104,dy=corner>=2?CHUNK-104:104;
+    isles.push(skyIsle(u+dx,v+dy,!cx&&!cy?58:67+21*r(6),58+21*r(7),r(8),'garden'));
+  }
+  for(const p of c.passages)if(p.kind==='sky')isles.push(skyIsle(p.x,p.y,99,92,r(9),'vine'));
+  if(cx===0&&cy===0)isles.push(skyIsle(360,0,81,67,r(10),'garden'));
+  // 旧存档里的建筑若悬空，补一座承托它的岛。
+  for(const b of builds){
+    if(Math.floor(b.x/CHUNK)!==cx||Math.floor(b.y/CHUNK)!==cy)continue;
+    if(!isles.some(s=>islandMargin(s,b.x,b.y)>24))isles.push(skyIsle(b.x,b.y,92,82,r(11),'foundation'));
+  }
+  return isles;
+}
+function skyMargin(x,y){
+  let best=-1e3;
+  // 云藤落点可能跨山块边缘。
+  for(let a=Math.floor((x-160)/CHUNK);a<=Math.floor((x+160)/CHUNK);a++)
+    for(let b=Math.floor((y-160)/CHUNK);b<=Math.floor((y+160)/CHUNK);b++){
+      const list=chunks[a+','+b]?.isles;
+      if(list)for(const s of list)best=Math.max(best,islandMargin(s,x,y));
+    }
+  return best;
+}
 function overCloud(x,y,r=0){
-  if(G.annex)return false;
-  if(realmId!=='sky')return false;
-  const dx=Math.abs(x-Math.round(x/CHUNK)*CHUNK),dy=Math.abs(y-Math.round(y/CHUNK)*CHUNK);
-  const a=Math.atan2(y-Math.round(y/CHUNK)*CHUNK,x-Math.round(x/CHUNK)*CHUNK);
-  return hyp(dx,dy)<skyRadius(a,Math.round(x/CHUNK),Math.round(y/CHUNK))+r;
+  return realmId==='sky'&&!G.annex&&skyMargin(x,y)<r;
 }
 function cloudLift(x,y){
-  if(!overCloud(x,y))return 0;
-  const i=Math.round(x/CHUNK),j=Math.round(y/CHUNK),u=x-i*CHUNK,v=y-j*CHUNK;
-  return clamp((skyRadius(Math.atan2(v,u),i,j)-hyp(u,v))/26,0,1)*(12+2*Math.sin(G.t*5));
+  if(realmId!=='sky'||G.annex)return 0;
+  return clamp(-skyMargin(x,y)/18,0,1)*(12+2*Math.sin(G.t*5));
 }
-function skyRadius(a,i,j){
-  const p=crand(i,j,871)*TAU;
-  return 93+125*Math.pow(Math.cos(2*a+.13*Math.sin(p)),6)+14*Math.sin(5*a+p)+9*Math.sin(11*a+p);
-}
-function coast(i,j){
-  return Array.from({length:96},(_,k)=>{
-    const a=k*TAU/96,r=skyRadius(a,i,j);
-    return [Math.cos(a)*r,Math.sin(a)*r];
-  });
+function settleSkyChunk(c){
+  c.isles=islandLayout(c);
+  const main=c.isles[0];
+  for(const w of c.walls){
+    if(w.solidSeal||w.k==='ruinwall')continue;
+    const p=obCenter(w),b=obBox(w);
+    if(islandMargin(main,p.x,p.y)<hyp(b.w,b.h)*.47)w.dead=true;
+  }
+  for(const [i,n] of c.nodes.entries()){
+    if(islandMargin(main,n.x,n.y)>24)continue;
+    const a=i*2.4+main.seed*TAU;
+    n.x=main.x+main.rx*.54*Math.cos(a);n.y=main.y+main.ry*.54*Math.sin(a);
+    if(cwallHit(c.walls,n.x,n.y,26))n.dead=true;
+  }
+  if(c.altar&&!c.ruin&&islandMargin(main,c.altar.x,c.altar.y)<65){
+    c.altar.x=main.x;c.altar.y=main.y;
+    for(const w of c.walls)if(obHit(w,main.x,main.y,99))w.dead=true;
+  }
 }
 function realmPoly(points,color){
   ctx.fillStyle=color;
@@ -349,48 +420,150 @@ function realmAura(x,y,r,color){
   ctx.fillStyle=light;
   ctx.fillRect(x-r,y-r,r*2,r*2);
 }
-function drawRealmEdge(x,y){
-  var depth=40;
-  ctx.save(); ctx.translate(x,y);
-  const rim=coast(x/CHUNK,y/CHUNK);
-  realmPoly(rim,'#64869a');
-  ctx.save(); ctx.clip();
-  // 云层在岛间漂移，山尖随镜头以更慢的速度移动。
-  var skyWash=ctx.createLinearGradient(0,-280,0,280);
-  skyWash.addColorStop(0,'#688aab');skyWash.addColorStop(.46,'#3b647e');
-  skyWash.addColorStop(.86,'#8dbcc6');skyWash.addColorStop(1,'#588194');
-  ctx.fillStyle=skyWash;ctx.fillRect(-280,-280,560,560);
-  for(var j=0;j<10;j++){
-    var px=-265+((j*109+1000000+cam.x*.1)%526+526)%526;
-    var py=100-Math.abs(px)*.27;
-    realmPoly([[px-55,py],[px,py-130-(j%3)*29],[px+38,py]],'#1a405863');
-    realmPoly([[px-27,py-61],[px,py-130-(j%3)*29],[px+12,py-82]],'#cfedee55');
+function skyBackdrop(){
+  const {x,y}=cam;
+  const grad=ctx.createLinearGradient(0,y,0,y+H);
+  grad.addColorStop(0,'#fce6bc');grad.addColorStop(.36,'#9fd2dc');grad.addColorStop(1,'#457fae');
+  ctx.fillStyle=grad;ctx.fillRect(x-10,y-10,W+20,H+20);
+  // 云下远峰比近岛移动得慢，航行时能看出纵深。
+  for(let j=0;j<2;j++)for(let i=0;i<13;i++){
+    const span=W+680;
+    const px=x-340+((i*421+x*(.82-j*.21))%span+span)%span;
+    const py=y+H*(.38+.4*j)+87*Math.sin(i*5.2+y*.001);
+    const h=91+78*Math.sin(i+.8);
+    const veil=ctx.createLinearGradient(px,py-h,px,py+100);
+    veil.addColorStop(0,j?'#31769866':'#4885a752');veil.addColorStop(1,'#31769800');
+    inkShape(veil,px-183,py+100,px-42,py-h*.4,px,py-h,px+31,py-h*.61,px+181,py+100);
+    inkShape('#f0ffff7a',px-42,py-h*.4,px,py-h,px+31,py-h*.61,px+5,py-h*.76,px-7,py-h*.51);
   }
-  for(var j=0;j<24;j++){
-    var step=(G.t*10+j*93)%900;
-    ctx.save();ctx.translate(j%2?step-450:0,(j*191)%570-280);
-    ctx.scale(1,.45);realmAura(0,0,87+j%4*25,'#f1ffff88');ctx.restore();
+  for(let i=0;i<32;i++){
+    const span=W+900,dx=G.t*(8+i%4)+i*353+x*.44,dy=i*227+y*.56;
+    const px=x-450+(dx%span+span)%span,py=y-160+(dy%(H+320)+H+320)%(H+320);
+    ctx.save();ctx.translate(px,py);ctx.scale(1,.34);realmAura(0,0,180+i%4*60,'#fffef1bf');ctx.restore();
   }
-  ctx.restore();
-  for(const [i,a] of rim.entries()){
-    const b=rim[(i+1)%rim.length];
-    if(b[0]<a[0])continue;
-    const drop=depth+10*Math.sin(i*1.4);
-    realmPoly([a,b,[b[0],b[1]+drop],[a[0],a[1]+depth]],['#304862','#4a6279','#395470'][i%3]);
-    realmPoly([a,b,[b[0],b[1]+4],[a[0],a[1]+5]],'#dfefe2');
+}
+function drawIsland(s){
+  const {x,y,rx,ry,points,seed,kind}=s;
+  const half=points.length/2,depth=ry*(.62+seed*.49);
+  ctx.save();ctx.translate(x,y);
+  function root(p,i){
+    const z=Math.sin(Math.PI*i/half);
+    return [p[0]*(.76-.22*z),p[1]+depth*(.38+.57*z+.13*Math.sin(4.8*i+seed))];
+  }
+  for(let i=0;i<half;i++){
+    const a=points[i],b=points[i+1],p=root(a,i),q=root(b,i+1);
+    const col=['#425f69','#53757a','#294858','#395564','#78948c'][(i+Math.floor(seed*5))%5];
+    realmPoly([a,b,q,p],col);
+    realmPoly([a,[b[0],b[1]+10],q],i%2?'#142d463d':'#cba86a36');
+    realmPoly([a,b,[b[0]*.96,b[1]+22],[a[0]*.96,a[1]+18]],'#b99e72');
+    if(i%4===1)inkShape('#425539',a[0]-6,a[1],a[0]+5,a[1],a[0]+3,a[1]+42,a[0]-1,a[1]+69);
+    if(i%5===0){
+      const h=depth*.33;
+      inkShape('#345366',p[0]-8,p[1]+26,p[0]+10,p[1]+21,p[0]+3,p[1]+h+33);
+    }
+  }
+  if(kind==='main'&&seed>.28){
+    const [u,v]=points[Math.floor(half*.27)];
+    const veil=ctx.createLinearGradient(0,v,0,v+depth+124);
+    veil.addColorStop(0,'#eafef4');veil.addColorStop(.37,'#65dddacc');veil.addColorStop(1,'#dbffff00');
+    ctx.fillStyle=veil;ctx.fillRect(u-16,v-4,35,depth+129);
+    for(let j=0;j<8;j++){
+      const t=(G.t*145+57*j)%(depth+70);
+      inkShape('#efffff89',u+j*4-15,v+t,u+j*4-13,v+t+45,u+j*4-11,v+t+6);
+    }
+  }
+  realmPoly(points,'#f9edc2');
+  ctx.clip();
+  realmPoly(points.map(([u,v])=>[u*.97,v*.97]),seed<.42?'#aab878':'#b5bf78');
+  for(let j=0;j<56;j++){
+    const a=j*2.399+seed*TAU,d=Math.sqrt((j+.5)/56);
+    const u=Math.cos(a)*rx*d,v=Math.sin(a)*ry*d;
+    inkOval(u,v,rx*.18,ry*.098,['#ffe29d54','#869e5b52','#ffe29d54','#537e5347'][j%4]);
+    if(j%4===0)for(let f=0;f<4;f++)inkShape(f%2?'#fff3b2':'#718c45',u+f*4,v,u+f*4+4+Math.sin(a)*4,v-5-3*Math.cos(a+f*1.8),u+f*4+2,v);
+  }
+  if(kind==='main'){
+    const t=seed*TAU;
+    for(let j=-9;j<=9;j++){
+      const a=j*.14+t;
+      ctx.save();ctx.translate(rx*.49*Math.cos(a),ry*.48*Math.sin(a));ctx.rotate(a);
+      inkShape('#f6e9bf9e',-22,-6,20,-8,22,6,-22,6);ctx.restore();
+    }
+    if(seed>.28){
+      const px=rx*.32*Math.cos(t),py=ry*.15*Math.sin(t);
+      inkOval(px,py,rx*.34,ry*.22,'#f2dea2');
+      inkOval(px,py,rx*.31,ry*.195,'#4aaca1');
+      for(let j=0;j<9;j++)inkOval(px+Math.sin(3*j+G.t*.25)*rx*.2,py+ry*(j-4)*.033,11,1.7,'#bff5cbba');
+    }
   }
   ctx.restore();
 }
-function drawRealmGround(c0,c1,r0,r1){
-  if(realmId==='surface') return;
-  ctx.save();
-  if(realmId==='sky'){
-    for(var y=r0;y<=r1;y++) for(var x=c0;x<=c1;x++){
-      var gx=x*CHUNK, gy=y*CHUNK;
-      if(gx<cam.x-460 || gx>cam.x+W+310 || gy<cam.y-460 || gy>cam.y+H+330) continue;
-      drawRealmEdge(gx,gy);
+function skyOrnament(s){
+  const {x,y,rx,ry,seed,kind}=s;
+  if(kind==='temple'||kind==='vine'||kind==='foundation')return;
+  const big=kind==='main',sign=seed<.5?1:-1;
+  const u=x-rx*(big?.57:.34)*sign,v=y-ry*(.24+seed*.34);
+  if(!big&&seed<.44){
+    ctx.save();uprightAt(u,v);
+    for(let i=0;i<3;i++){
+      const px=i*17-14,h=[23,46,30][i];
+      inkShape('#967f5a',px-6,0,px-7,-h,px+7,-h+2,px+6,0);
+      inkShape('#fff3c9',px-6,0,px-7,-h,px,-h+2,px,0);
+      inkShape('#e1b763',px-7,-9,px+7,-9,px+7,-5,px-7,-5);
+    }
+    ctx.restore();return;
+  }
+  ctx.save();uprightAt(u,v);
+  if(hyp(P.x-u,P.y-v)<110)ctx.globalAlpha=.38;
+  const scale=(big?.88:.52)+.25*seed;
+  ctx.scale(sign*scale,scale);
+  inkOval(6,1,42,8,'#40543853');
+  inkShape('#573f2c',-14,2,-5,-16,-9,-50,-24,-68,-5,-57,0,-46,17,-78,15,-56,5,-35,7,-9,15,0);
+  inkShape('#b38850',-4,-6,-5,-45,1,-28,5,-4);
+  for(let j=0;j<20;j++){
+    const t=j*2.4+seed,z=Math.sqrt(j/20);
+    const a=Math.cos(t)*45*z+Math.sin(G.t+j)*1.5,b=-65+Math.sin(t)*23*z;
+    inkOval(a,b,19,11,['#a76a21','#d69422','#f4bb30','#ffc344','#ffe677'][j%5]);
+    inkShape('#fff4b3',a-12,b-5,a+6,b-10,a+13,b-6,a+3,b-6);
+  }
+  ctx.restore();
+  if(!big||seed<.26)return;
+  const ax=x+rx*.41*sign,ay=y-ry*(.37+.3*seed);
+  ctx.save();uprightAt(ax,ay);ctx.scale(sign,1);
+  if(hyp(P.x-ax,P.y-ay)<110)ctx.globalAlpha=.3;
+  for(const s of [-1,1]){
+    const h=s<0?35+52*seed:91;
+    ctx.save();ctx.translate(s*37,0);
+    inkShape('#a28f70',-13,0,-13,-h,8,-h-8,15,-h,15,-3);
+    inkShape('#fff1c7',-13,-1,-13,-h,5,-h-7,5,-2);
+    for(const py of [-7,-h+6])inkShape('#d6b467',-17,py,-16,py-6,16,py-6,16,py+1);
+    inkShape('#258575',-6,-23,-4,-45,0,-24,-4,-19);ctx.restore();
+  }
+  inkShape('#e4d9ae',-5,-100,51,-100,57,-89,22,-88,22,-76);
+  inkShape('#fff4d4',-5,-100,51,-100,44,-107,0,-107);ctx.restore();
+}
+function drawSkyRealm(){
+  skyBackdrop();
+  const visible=[];
+  for(const key in activeKeys){
+    const c=chunks[key];
+    for(const s of c.isles){
+      if(s.x+s.rx*1.3<cam.x||s.x-s.rx*1.3>cam.x+W||s.y+3*s.ry+180<cam.y||s.y-s.ry*1.3-200>cam.y+H)continue;
+      visible.push(s);
     }
   }
+  visible.sort((a,b)=>a.y-b.y);
+  for(const s of visible)drawIsland(s);
+  for(const key in activeKeys){
+    const c=chunks[key],s=c.isles[0];
+    ctx.save();ctx.beginPath();
+    for(const [x,y] of s.points)ctx.lineTo(s.x+x,s.y+y);
+    ctx.closePath();ctx.clip();drawTerrainInk(c);drawChunkDeco(c);ctx.restore();
+  }
+  for(const s of visible)skyOrnament(s);
+}
+function drawRealmGround(){
+  if(realmId==='surface')return;
+  ctx.save();
   for(var key in activeKeys){
     var ch=chunks[key], p=ch.pool;
     if(!p || p.x<cam.x-140 || p.x>cam.x+W+140 || p.y<cam.y-140 || p.y>cam.y+H+140) continue;
@@ -462,7 +635,7 @@ function drawRealmPassages(){
   for(var i=0;i<realmPassages.length;i++){
     var gate=realmPassages[i], x=gate.x,y=gate.y;
     if(x<cam.x-125||x>cam.x+W+125||y<cam.y-125||y>cam.y+H+320) continue;
-    var id=gate.kind, back=gate.target==='surface', near=hyp(P.x-x,P.y-y)<PASSAGE_RANGE;
+    var id=gate.kind, back=gate.target==='surface'||gate.back, near=hyp(P.x-x,P.y-y)<PASSAGE_RANGE;
     var tint=back?'#fdcf80':PASSAGES[id].color;
     var moving=passageMotion?.gate===gate;
     ctx.save();
@@ -538,12 +711,24 @@ function drawRealmPassages(){
   }
 }
 
-function drawRealmMapEdges(fx,fy,scale){
-  if(realmId!=='sky') return;
-  ctx.fillStyle='rgba(51,103,139,.28)';
-  for(var k in visitedKeys){
-    var c=k.split(','),x=fx(+c[0]*CHUNK),y=fy(+c[1]*CHUNK);
-    realmPoly(coast(+c[0],+c[1]).map(([u,v])=>[x+u*scale,y+v*scale]),'rgba(51,103,139,.32)');
+function drawRealmMapEdges(fx,fy,scale,mini=false){
+  if(realmId!=='sky')return;
+  for(const key in visitedKeys){
+    const [cx,cy]=key.split(',').map(Number);
+    if(mini&&(Math.abs(cx-actCX)>3||Math.abs(cy-actCY)>3))continue;
+    ctx.fillStyle='#598ea9';ctx.fillRect(fx(cx*CHUNK),fy(cy*CHUNK),CHUNK*scale+1,CHUNK*scale+1);
+  }
+  for(const key in visitedKeys){
+    const [i,j]=key.split(',').map(Number);
+    if(mini&&(Math.abs(i-actCX)>3||Math.abs(j-actCY)>3))continue;
+    const c=chunks[key];
+    let isles=c?.isles;
+    if(!isles){
+      const proxy={cx:i,cy:j,passages:chunkPassages(i,j),altar:realmDenIndex(i,j)!==-1};
+      if(!proxy.altar)planRuin(proxy,i,j,pickBiome(i,j),k=>crand(i,j,k),i*CHUNK,j*CHUNK);
+      isles=islandLayout(proxy);
+    }
+    for(const s of isles)realmPoly(s.points.map(([u,v])=>[fx(s.x+u),fy(s.y+v)]),'#ded797');
   }
 }
 function drawPassageMarks(fx,fy,sc,mini){
@@ -561,7 +746,7 @@ function drawPassageMarks(fx,fy,sc,mini){
     ctx.beginPath();ctx.arc(x,y,radius,0,TAU);ctx.fill();ctx.stroke();
     if(!mini){
       ctx.fillStyle='#fff7d9';
-      ctx.fillText(gate.vine?'藤':gate.target==='surface'?'归':style.ch,x,y+.4);
+      ctx.fillText(gate.vine?'藤':gate.target==='surface'||gate.back?'归':style.ch,x,y+.4);
     }
   }
   if(mini) realmPassages.forEach(dot);

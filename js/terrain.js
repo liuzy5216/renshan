@@ -52,6 +52,7 @@ function makeRelief(c){
     const folds=9+4*Math.sin(x*.018+y*.012)+3*Math.sin(y*.042-x*.009);
     let h=folds+height*clamp((1-d+.33*ramp)/(.15+.87*ramp),0,1);
     if(c.ruinRect||c.altar||c.pool)h=folds;
+    if(c.dense)h=folds+(h-folds)*.47;
     if(c.pool&&hyp(x-c.pool.x,y-c.pool.y)<c.pool.r+32)h=0;
     if(c.ruinRect&&ptInRect(x,y,c.ruinRect,30))h=0;
     if(camp)h*=clamp((hyp(u-360,v-360)-162)/64,0,1);
@@ -156,5 +157,50 @@ function drawOutcrop(w){
       inkShape('#a2f5df',-6,-2,2,-40,0,-14);
     }
     ctx.restore();
+  }
+}
+
+// 岩帽相接，迎光面以青灰断层画出。暗面沿开凿边缘露出晶簇。
+function drawStrata(w){
+  const r=w.r,h=r*(.53+.44*w.seed);
+  ctx.translate(w.x,w.y);
+  if(!w.cap){
+    w.cap=Array.from({length:10},(_,i)=>{
+      const a=i*TAU/10+w.seed*.53,d=r*(1.01+.094*sj(w,i+50));
+      return [Math.cos(a)*d,Math.sin(a)*d];
+    });
+  }
+  const rim=w.cap;
+  realmPoly(rim,'#0d1a29');
+  for(let i=0;i<10;i++){
+    const a=rim[i],b=rim[(i+1)%10];
+    if(a[0]<b[0])continue;
+    const v=sj(w,98+i);
+    realmPoly([a,b,[b[0],b[1]-h],[a[0],a[1]-h]],v>.6?'#264152':v>.25?'#304d5c':'#193246');
+    inkShape('#516974',a[0],a[1]-h,b[0],b[1]-h,b[0],b[1]-h*.83,a[0],a[1]-h*.7);
+    if(v>.8)inkShape('#73e3d1',a[0],a[1]-4,a[0]-6,a[1]-10,a[0]-4,a[1]-27,a[0]+3,a[1]-13);
+  }
+  ctx.translate(0,-h);
+  realmPoly(rim,w.maxHp===6?'#423955':w.maxHp===4?'#214753':'#112636');
+  if(w.maxHp>2){
+    const color=w.maxHp===6?'#cea9ed':'#89ced7';
+    inkShape(color,-r*.6,0,-r*.12,-r*.32,r*.44,-r*.21,-r*.14,-r*.17);
+  }
+  if(w.hp<w.maxHp){
+    ctx.strokeStyle='#ffda98';ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(0,0,r*.68,-Math.PI/2,TAU*w.hp/w.maxHp-Math.PI/2);ctx.stroke();
+  }
+  for(let i=0;i<10;i++){
+    const a=rim[i],b=rim[(i+1)%10];
+    if(a[0]>b[0]){
+      inkShape('#425f6b',a[0],a[1],b[0],b[1],b[0]*.8,b[1]*.77,a[0]*.92,a[1]*.92);
+      inkShape('#627d80',a[0],a[1],b[0],b[1],a[0]*.96,a[1]*.94);
+    }
+  }
+  if(w.seed>.45){
+    ctx.rotate(w.seed*14);
+    const f=sj(w,43);
+    inkShape('#091c29',-r*.63,-r*.45,-r*f,-r*.49,r*.28,-r*.3,r*.54,r*f,r*.12,-r*.19,-r*.13,r*.24);
+    inkShape('#223e4a',r*.12,-r*.19,r*.54,r*f,r*.32,r*.6*f);
   }
 }

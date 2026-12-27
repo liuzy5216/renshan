@@ -43,7 +43,7 @@ function tickFlight(dt){
 }
 function syncFlightHUD(){
   const meter=$('flightMeter');
-  meter.hidden=realmId!=='sky';
+  meter.hidden=realmId!=='sky'||!!G.annex;
   if(meter.hidden)return;
   const energy=P.flight?.energy??100;
   $('flightFill').style.transform='scaleX('+(energy/100)+')';

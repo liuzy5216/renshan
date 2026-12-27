@@ -53,6 +53,8 @@ function genChunk(cx,cy){
   var bo=BIOME_OBST[b]||BIOME_OBST.plain;
   var nw = bo.n[0] + ((r(2)*(bo.n[1]-bo.n[0]+1))|0);
   if(cx===0&&cy===0) nw=Math.min(nw,3);
+  c.dense=realmId==='cave'&&G.caverns&&(!visitedKeys[key]||!!bossDone[key+':dense']);
+  if(c.dense)nw=0;
   for(i=0;i<nw;i++){
     for(t=0;t<16;t++){
       var s0=100+i*23+t*3;
@@ -89,6 +91,7 @@ function genChunk(cx,cy){
   }
 
   buildRuin(c, r);
+  if(c.dense)carveCavern(c,ox,oy,r);
   // 料场
   var pool=BIOMES[b].nodes;
   var nn = (realmId==="cave"?8:3) + ((r(30)*4)|0);
@@ -98,6 +101,7 @@ function genChunk(cx,cy){
       var nx=ox+pad+r(40+i*13+t)*(CHUNK-2*pad), ny=oy+pad+r(41+i*13+t)*(CHUNK-2*pad);
       if(cwallHit(c.walls,nx,ny,44)) continue;
       if(c.vault&&ptInRect(nx,ny,c.ruinRect,5))continue;
+      if(c.dense&&c.nodes.some(n=>hyp(nx-n.x,ny-n.y)<60))continue;
       const kind=realmId==='cave'&&i<2?['tie','tong'][i]:pool[(r(42+i*13+t)*pool.length)|0];
       var ndObj=makeChunkNode(kind,nx,ny);
       ndObj.key=key; ndObj.nidx=c.nodes.length;
@@ -127,7 +131,7 @@ function genChunk(cx,cy){
   }
 
   // 末尾追加，不打乱旧存档中天然障碍和遗迹墙的下标。
-  if(realmId==='cave') appendCaveWalls(c,ox,oy);
+  if(realmId==='cave'&&!c.dense) appendCaveWalls(c,ox,oy);
   var ca=chg[key];
   if(ca){ for(i=0;i<ca.length;i++){ if(c.walls[ca[i]]&&!c.walls[ca[i]].solidSeal) c.walls[ca[i]].dead=true; } }
   var nca=nodeChg[key];
@@ -142,6 +146,18 @@ function genChunk(cx,cy){
     c.altar.cd=c.altar.ritT=0;
     c.altar.key ||= key+':a';
     c.altar.cleared=!!bossDone[c.altar.key];
+  }
+  if(realmId==='cave'&&G.caverns){
+    for(const w of c.walls)if(w.k==='cavewall'&&w.shape==='c'&&!w.strata){
+      w.strata=true;w.hp=w.maxHp=w.seed>.85?6:w.seed>.55?4:2;
+    }
+    for(const n of c.nodes){
+      const hp=G.cuts[key+':ore'+n.nidx];
+      if(hp>0&&!n.dead)n.hp=hp;
+    }
+  }
+  if(realmId==='cave'&&G.caverns)for(const w of c.walls.slice()){
+    if(w.strata&&!w.dead&&G.cuts[key+':'+w.idx])splitStrata(w,c,false);
   }
   markRidge(c);
   finishRealmChunk(c);
@@ -220,6 +236,12 @@ function planRuin(c, cx, cy, b, r, ox, oy){
   const key=cx+','+cy;
   if(r(600)>=ch||r(600)>=ch*.62&&(!visitedKeys[key]||bossDone[key+':plain'])&&!openedKeys[key])return;
   planHall(c,r);
+  if(c.expanded){
+    const w=c.cottage?294+r(601)*55:544+r(601)*32;
+    const h=c.cottage?240+r(602)*46:464+r(602)*48;
+    c.ruinRect={x:ox+(CHUNK-w)/2,y:oy+(CHUNK-h)/2,w,h};
+    c.ruin=true;return;
+  }
   const M=hasRealmEdges()?124:c.grand?90:70;
   const w=c.grand?Math.min(CHUNK-2*M,450+r(601)*90):300+r(601)*90;
   const h=c.grand?360+r(602)*86:230+r(602)*70;
@@ -253,11 +275,12 @@ function buildRuin(c, r){
   c.chest={x:mx, y:my-14, open:false, rich:true, ruinKey:c.cx+','+c.cy};
   var n1=makeChunkNode('bei', R.x+54, R.y+54); n1.key=c.cx+','+c.cy; n1.nidx=c.nodes.length; c.nodes.push(n1);
   var n2=makeChunkNode('bei', R.x+R.w-54, R.y+R.h-54); n2.key=c.cx+','+c.cy; n2.nidx=c.nodes.length; c.nodes.push(n2);
+  if(c.cottage){c.chest.rich=false;return}
   var v=r(620);
   if(v<0.42){
     c.lair={x:mx, y:my+48, guard:({surface:'boar',sky:'kite',cave:'geode',ash:'salamander',tide:'ray'})[realmId], state:'sleep', key:c.cx+','+c.cy+':g', ruin:true};
     c.chest.lair=c.lair;
-  } else if(v<0.64){
+  } else if(v<0.64&&!c.vault){
     c.altar={x:mx+R.w*0.27, y:my+26};
   }
   if(c.vault)buildVault(c,r);
@@ -363,7 +386,7 @@ function interactTarget(){
   cand('ruin', nearRuinChest(), 84);
   cand('npc',vaultGuest(),78);
   for(const c of chests){
-    if(!c.seal||sealStage(c.seal)===3)continue;
+    if(!c.seal||sealStage(c.seal)===3&&c.seal.lock!=='千扉宫')continue;
     for(const p of c.seal.plates)cand('plate',p,62);
   }
   cand('chest', nearChest(), 96);
@@ -377,7 +400,7 @@ function interactTarget(){
 }
 function plateSeal(p){return chests.find(c=>c.seal?.plates.includes(p))?.seal}
 function interactLabel(t){
-  if(t.kind==='annex')return '按 E · '+(t.o.exit?'返回遗迹':'按下'+t.o.ch+'钮')+' · '+annexCount()+'/3';
+  if(t.kind==='annex')return annexLabel(t.o);
   if(t.kind==='plate')return (isTouch?'轻触':'按 E')+(t.o.ch==='验'?' · 验印 · ':' · 点亮「'+t.o.ch+'」 · ')+sealHint(plateSeal(t.o));
   if(t.kind==='passage') return (isTouch?'轻触':'按 E')+' · '+t.o.name+' · '+t.o.action+REALMS[t.o.target].name;
   if(t.kind==='npc') return '按 E · 与 '+t.o.name+' 交谈';
@@ -400,7 +423,10 @@ function interactLabel(t){
   return '';
 }
 function doInteract(t){
-  if(G.annex)return activateAnnex(t);
+  if(G.annex){
+    if(t?.kind==='ruin'&&annexTarget()?.o===t.o)return openRuinChest(t.o);
+    return activateAnnex(t);
+  }
   if(!t) return;
   if(t.kind==='passage') beginPassage(t.o);
   else if(t.kind==='npc') openNpcModal(t.o);
@@ -417,11 +443,28 @@ function doInteract(t){
 function drawRuinFloor(ch){
   var R=ch.ruinRect;
   if(!R || R.x>cam.x+W+40 || R.x+R.w<cam.x-40 || R.y>cam.y+H+40 || R.y+R.h<cam.y-40) return;
-  ctx.fillStyle='rgba(150,140,118,0.20)';
-  ctx.fillRect(R.x, R.y, R.w, R.h);
+  const [ink,edge]=ruinTheme(ch.biome);
+  ctx.fillStyle=ink+'61';ctx.strokeStyle=edge+'b8';ctx.lineWidth=3;
+  ctx.strokeRect(R.x+31,R.y+31,R.w-62,R.h-62);
+  ctx.fillRect(R.x,R.y,R.w,R.h);
+  // 风羽、潮汐、熔火与结晶分别镶在院落四角。
+  for(const a of [-1,1])for(const b of [-1,1]){
+    ctx.save();ctx.translate(R.x+R.w/2+a*(R.w/2-66),R.y+R.h/2+b*(R.h/2-68));
+    ctx.strokeStyle=edge;ctx.fillStyle=edge;ctx.globalAlpha=.6;
+    if(realmId==='tide'||ch.biome==='shoal'||ch.biome==='marsh'){
+      for(let n=-1;n<=1;n++){ctx.beginPath();ctx.arc(0,n*10-13,24,.13*Math.PI,.87*Math.PI);ctx.stroke()}
+    }else{
+      const count=realmId==='sky'?3:realmId==='ash'||ch.biome==='ember'?5:realmId==='cave'||ch.biome==='snow'?6:4;
+      for(let i=0;i<count;i++){
+        ctx.rotate(TAU/count);inkShape(edge,0,-34,7,-10,0,-4,-5,-12);
+      }
+    }
+    ctx.restore();
+  }
   ctx.strokeStyle='rgba(90,82,66,0.16)'; ctx.lineWidth=1;
   for(var gx=R.x+40; gx<R.x+R.w; gx+=40){ ctx.beginPath(); ctx.moveTo(gx, R.y+20); ctx.lineTo(gx, R.y+R.h-20); ctx.stroke(); }
   for(var gy=R.y+40; gy<R.y+R.h; gy+=40){ ctx.beginPath(); ctx.moveTo(R.x+20, gy); ctx.lineTo(R.x+R.w-20, gy); ctx.stroke(); }
+  if(ch.cottage)drawCottage(R,ch.biome);
   // 裂缝与苔
   ctx.strokeStyle='rgba(60,54,42,0.22)'; ctx.lineWidth=1.3;
   ctx.beginPath(); ctx.moveTo(R.x+R.w*0.2, R.y+R.h*0.7); ctx.lineTo(R.x+R.w*0.35, R.y+R.h*0.55); ctx.lineTo(R.x+R.w*0.32, R.y+R.h*0.4); ctx.stroke();
@@ -530,7 +573,9 @@ function syncWorld(force){
     c=genChunk(cxx,cyy);
     realmPassages.push.apply(realmPassages,c.passages);
     c.sleep=false; activeKeys[k]=1; visitedKeys[k]=1;
+    if(c.expanded)bossDone[k+':extended']=1;
     if(c.grand)bossDone[k+':hall']=1;
+    if(c.dense)bossDone[k+':dense']=1;
     if(c.spur)bossDone[k+':spur']=1;
     if(c.newLock)bossDone[k+':newlock']=1;
     if(!c.ruin&&crand(cxx,cyy,600)<.3)bossDone[k+':plain']=1;
@@ -560,15 +605,14 @@ function buildWorld(){
 }
 
 function hitWall(x,y,r){
-  for(var i=0;i<solids.length;i++){
-    if(obHit(solids[i],x,y,r)) return true;
+  for(const w of localSolids(x,y,r)){
+    if(obHit(w,x,y,r)) return true;
   }
   return false;
 }
 
 function resolveWalls(o,r){
-  for(var i=0;i<solids.length;i++){
-    var w=solids[i];
+  for(const w of localSolids(o.x,o.y,r)){
     if(w.shape==='c'){
       var cdx=o.x-w.x, cdy=o.y-w.y, R=w.r+r, cd2=cdx*cdx+cdy*cdy;
       if(cd2>=R*R) continue;
@@ -611,6 +655,7 @@ function damageWall(x,y,r,dmg){
 // 障碍挨一下：刀或妖都走这里；拆塌后掉料
 function hurtObstacle(w, dmg, hx, hy, byPlayer){
   if(w.dead) return;
+  if(w.strata)return; // 开掘只走挥击扇面，爆炸、怪物撞击不抹除整片矿层。
   if(w.solidSeal){
     if(byPlayer&&G.t>(G.sealTipAt||0)){toast('封石不可破 · 查看门上的铭文');G.sealTipAt=G.t+3}
     return;
@@ -664,7 +709,8 @@ var NAV = {cs:30, ox:0, oy:0, cols:0, rows:0, block:null, dist:null, q:null, dir
 var NAV_INF = 65535, NAV_PAD = 12;
 function navRebuild(){
   var cs=NAV.cs;
-  NAV.ox=(actCX-2)*CHUNK; NAV.oy=(actCY-2)*CHUNK;
+  NAV.ox=G.annex?HALL_ORIGIN-CHUNK*2.5:(actCX-2)*CHUNK;
+  NAV.oy=G.annex?HALL_ORIGIN-CHUNK*2.5:(actCY-2)*CHUNK;
   NAV.cols=NAV.rows=Math.ceil(CHUNK*5/cs);
   var n=NAV.cols*NAV.rows;
   if(!NAV.block || NAV.block.length!==n){
@@ -931,6 +977,7 @@ function drawChunkDeco(ch){
 
 function drawGroundWorld(){
   if(G.annex)return drawAnnex();
+  if(realmId==='sky')return drawSkyRealm();
   ctx.fillStyle=REALMS[realmId].ground;
   ctx.fillRect(cam.x-4, cam.y-4, W+8, H+8);
 
@@ -965,7 +1012,7 @@ function drawGroundWorld(){
     var ch=chunks[k2];
     if(ch){drawTerrainInk(ch);drawChunkDeco(ch);}
   }
-  drawRealmGround(c0,c1,r0,r1);
+  drawRealmGround();
 }
 
 function drawDecals(){
@@ -983,7 +1030,7 @@ function updateBiomeTag(){
   var n=$('biomeTag');
   if(!n) return;
   var bkey=biomeAt(P.x,P.y), b=BIOMES[bkey];
-  if(b) setText(n,realmId==='surface'?b.name:REALMS[realmId].name+' · '+b.name);
+  if(b)setText(n,realmId==='surface'?b.name:(caveFrom==='surface'?REALMS[realmId].name:REALMS[caveFrom].name+'地下')+' · '+b.name);
   biomeFirstVisit(bkey);
 }
 
@@ -1031,7 +1078,9 @@ function rebuildSolids(){
       shotWalls.push(wall);
     }
   }
+  indexSolids();
   NAV.dirty=true;
+  if(G.annex)shotWalls.push(...walls);
   syncVines();
 }
 
@@ -1219,7 +1268,7 @@ function updateBuilds(dt){
   }
 }
 
-function rollChestLoot(rich){
+function rollChestLoot(rich,biome){
   var pool=['tie','gu','mo','cao','mu','shi','teng','yu','song','shui','han','plank','nail','brick','cord'];
   var out=[], n=2+((Math.random()*3)|0)+(rich?2:0)+((G.mods && G.mods.luck)|0), i;
   if(rich){
@@ -1238,6 +1287,13 @@ function rollChestLoot(rich){
     var gear=['blade1','guard1','grip1','charm1','blade2','guard2','grip2','charm2'];
     out.push({id:gear[(Math.random()*gear.length)|0], n:1});
   }
+  const local=ruinTheme(biome)[2];
+  out.push({id:local,n:rich?4:2});
+  if(rich&&Math.random()<.32){
+    const id=({sky:'relic_feather',ash:'relic_firefan',cave:'precision',tide:'relic_rain'})[realmId]||
+      ({snow:'relic_snowstep',bamboo:'relic_thorn',shoal:'relic_rain',ember:'relic_firefan'})[biome]||'relic_bell';
+    out.push({id,n:1});
+  }
   out.push({id:'plan',n:1});
   if(!META.craft.firstPet||Math.random()<.3){
     out.push({id:Math.random()<.68?'foxcall':'stagcall',n:1});
@@ -1255,7 +1311,7 @@ function openRuinChest(c){
     c.items=[];
     earnCoins(c.seal?48:24,c.x,c.y);
     if(c.seal)rescueHerbalist();
-    const loot=rollChestLoot(c.rich);
+    const loot=rollChestLoot(c.rich,G.annex?.seal.biome||biomeAt(c.x,c.y));
     if(c.seal)loot.push({id:VAULT_RELICS[Math.floor(Math.random()*VAULT_RELICS.length)],n:1});
     if(c.seal)loot.push({id:vaultGear(),n:1});
     if(realmId==='sky'&&canGrowVine())loot.push({id:'skyvine',n:1});
@@ -1315,7 +1371,13 @@ function buildNodes(){
 function hitNode(n, ang){
   var d=NODEDEF[n.type];
   const before=n.hp,rate=toolRate(workTool(d.mat));
-  n.hp-=rate*(currentHero()?.trait==='forge'?1.35:1);
+  const resistance=realmId==='cave'?({han:1.9,yu:1.7,jin:1.5,yin:1.3}[d.mat]||1):1;
+  n.hp-=rate*(currentHero()?.trait==='forge'?1.35:1)/resistance;
+  if(realmId==='cave'&&n.key!==undefined){
+    const key=n.key+':ore'+n.nidx;
+    if(n.hp>0)G.cuts[key]=n.hp;else delete G.cuts[key];
+    metaDirty=true;
+  }
   n.shake=1;
   for(var i=0;i<4;i++){
     parts.push(makePart(n.x+rand(-6,6), n.y+rand(-6,6),
@@ -1450,3 +1512,131 @@ function updateDrops(dt){
 }
 
 
+
+// 每个洞室有四条通往相邻层段的弯道和一处偏室。用到通道中心线的距离裁掉岩层，
+// 同一座山的岩块编号只取决于种子，不因挖掘顺序、建筑或玩家位置改变。
+function carveCavern(c,ox,oy,r){
+  const half=CHUNK/2;
+  const mx=half+174*(r(4140)-.5),my=half+174*(r(4141)-.5);
+  const doors=chunkPassages(c.cx,c.cy);
+  const hall=c.altar?188:104+43*r(4142);
+  const turns=[];
+  function tunnel(x,y,u,v,width){
+    const dx=u-x,dy=v-y;
+    turns.push({x,y,dx,dy,len2:dx*dx+dy*dy,width});
+  }
+  for(let i=0;i<4;i++){
+    const horizontal=i<2,edge=(i%2)*CHUNK;
+    const ax=c.cx+(i===1?1:0),ay=c.cy+(i===3?1:0);
+    const bx=ax-(horizontal?1:0),by=ay-(horizontal?0:1);
+    // 相邻两块按同一条边计算偏移；绳索和出生点附近保留宽口。
+    const fixed=(!ax&&!ay)||(!bx&&!by)||chunkPassages(ax,ay).length||chunkPassages(bx,by).length;
+    const middle=half+(fixed?0:312*(crand(ax,ay,horizontal?4610:4611)-.5));
+    const ex=horizontal?edge:middle,ey=horizontal?middle:edge;
+    const bend=(r(4143+i)-.5)*247;
+    const tx=(mx+ex)*.5+(horizontal?0:bend),ty=(my+ey)*.5+(horizontal?bend:0);
+    const width=36+10*r(4148+i);
+    tunnel(ex,ey,tx,ty,width);tunnel(tx,ty,mx,my,width);
+  }
+  const px=r(4152)<.5?152:568,py=r(4153)<.5?147:573;
+  tunnel(mx,my,px,py,33);
+  const gap=(x,y)=>{
+    let space=Math.min(hyp(x-mx,y-my)-hall,hyp(x-px,y-py)-83,hyp(x-half,y-half)-97);
+    for(const t of turns){
+      const k=clamp(((x-t.x)*t.dx+(y-t.y)*t.dy)/t.len2,0,1);
+      space=Math.min(space,hyp(x-t.x-k*t.dx,y-t.y-k*t.dy)-t.width);
+    }
+    for(const p of doors)space=Math.min(space,hyp(x+ox-p.x,y+oy-p.y)-97);
+    if(c.ruinRect){
+      const a=c.ruinRect;
+      space=Math.min(space,hyp(Math.max(0,Math.abs(x+ox-a.x-a.w/2)-a.w/2),Math.max(0,Math.abs(y+oy-a.y-a.h/2)-a.h/2))-62);
+    }
+    return space;
+  };
+  const pitch=CHUNK/10;
+  for(let i=0;i<100;i++){
+    const n=4200+4*i;
+    const x=pitch*(i%10+.5)+25*(r(n)-.5),y=pitch*(Math.floor(i/10)+.5)+25*(r(n+1)-.5);
+    const radius=Math.min(gap(x,y),58+19*r(n+2));
+    if(radius<17)continue;
+    const hp=r(n+3)>.85?6:r(n+3)>.55?4:2;
+    c.walls.push({k:'cavewall',shape:'c',strata:true,cx:c.cx,cy:c.cy,idx:c.walls.length,
+      x:x+ox,y:y+oy,r:radius,seed:r(n+3),hp,maxHp:hp,dead:false,shake:0});
+  }
+}
+
+// 密集岩层的局部碰撞索引。跨格子的岩块会登记在所覆盖的每一格。
+let rockGrid=null;
+function indexSolids(){
+  rockGrid=null;
+  if(solids.length<300)return;
+  rockGrid=new Map();
+  for(const w of solids){
+    const b=obBox(w),pad=90;
+    for(let i=Math.floor((b.x-pad)/180);i<=Math.floor((b.x+b.w+pad)/180);i++)
+      for(let j=Math.floor((b.y-pad)/180);j<=Math.floor((b.y+b.h+pad)/180);j++){
+        const key=i+','+j;
+        if(!rockGrid.has(key))rockGrid.set(key,[]);
+        rockGrid.get(key).push(w);
+      }
+  }
+}
+function localSolids(x,y,r){
+  return !rockGrid||r>90?solids:rockGrid.get(Math.floor(x/180)+','+Math.floor(y/180))||[];
+}
+
+// 完整岩面只参与一次碰撞。凿到时才替换为同心错缝的岩片，不改变矿点和旧墙下标。
+function splitStrata(w,c,live){
+  const key=w.cx+','+w.cy+':'+w.idx;
+  const cuts=G.cuts[key]??={};
+  const rings=Math.max(1,Math.round((w.r-10)/21)),pitch=w.r/(rings+.6);
+  w.dead=true;
+  if(live)walls.splice(walls.indexOf(w),1);
+  const chips=[];
+  for(let layer=0;layer<=rings;layer++){
+    const count=layer*6||1;
+    for(let j=0;j<count;j++){
+      const a=(j/count+w.seed+layer*.137)*TAU,dist=layer*pitch;
+      const id=chips.length,hp=cuts[id]??w.maxHp;
+      const chip={...w,chip:id,key,cap:null,dead:hp<=0,hp,
+        x:w.x+Math.cos(a)*dist,y:w.y+Math.sin(a)*dist,r:pitch*.62};
+      c.walls.push(chip);chips.push(chip);
+      if(live&&!chip.dead)walls.push(chip);
+    }
+  }
+  return chips;
+}
+function strikeStrata(s){
+  const m=G.mods,hammer=m.wtype==='hammer',pick=m.wtype==='pick';
+  const aim=(s.a0+s.a1)/2,reach=m.bladeLen+(hammer?16:0);
+  const inArc=w=>{
+    const d=hyp(w.x-P.x,w.y-P.y);
+    return d<reach+w.r*.5&&Math.abs(normAng(shotAngle(P,w)-aim))<s.half+.08;
+  };
+  let changed=false,broken=0,hard=0;
+  const strength=hammer?(META.equip.blade==='hammer2'?3:2):pick?1.5:.08;
+  for(const w of walls.slice()){
+    if(!w.strata||w.dead||hyp(w.x-P.x,w.y-P.y)>reach+w.r)continue;
+    if(w.chip==null&&Math.abs(normAng(shotAngle(P,w)-aim))>s.half+Math.asin(Math.min(1,w.r/hyp(w.x-P.x,w.y-P.y))))continue;
+    const group=w.chip==null?splitStrata(w,chunks[w.cx+','+w.cy],true):[w];
+    if(w.chip==null)changed=true;
+    for(const chip of group){
+      if(!inArc(chip))continue;
+      if(!pick&&!hammer)toolRate('岩');
+      chip.shake=.17;
+      chip.hp=G.cuts[chip.key][chip.chip]=Math.max(0,Math.round((chip.hp-strength)*100)/100);
+      hard=Math.max(hard,chip.maxHp);metaDirty=true;
+      if(chip.hp)continue;
+      chip.dead=true;walls.splice(walls.indexOf(chip),1);
+      broken++;changed=true;
+      if(chip.chip%6===0)spawnDrop(chip.x,chip.y,'shi',1);
+      for(let i=0;i<3;i++)parts.push(makePart(chip.x,chip.y,rand(-95,95),rand(-90,15),rand(2,4),'ink',.4));
+    }
+  }
+  if(changed)rebuildSolids();
+  if(hard){
+    G.shake=Math.max(G.shake,broken?4:2);
+    SFX.gather?.('shi');
+    if(hard>2&&(hammer||pick))pushText(P.x,P.y-44,0,hard===6?'玄岩':'青钢岩',13,false);
+  }
+}

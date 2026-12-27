@@ -7,7 +7,7 @@ for(const side of [-1,1]){
 }
 
 function sunlight(){
-  if(realmId==='cave'||realmId==='tide')return null;
+  if(G.annex||realmId==='cave'||realmId==='tide')return null;
   const day=getDayState();
   if(day.isNight)return null;
   const east=-Math.cos(Math.PI*day.prog),low=east*east;
@@ -94,17 +94,15 @@ function drawSunShadows(field){
   if(!sun||!sun.strength)return;
   ctx.save();
   if(realmId==='sky'){
-    // 云隙没有承影的地面，保留栈桥。
-    ctx.beginPath();ctx.rect(cam.x,cam.y,W,H);
-    for(let i=Math.floor(cam.x/CHUNK);i<=Math.ceil((cam.x+W)/CHUNK);i++){
-      for(let j=Math.floor(cam.y/CHUNK);j<=Math.ceil((cam.y+H)/CHUNK);j++){
-        const rim=coast(i,j);
-        ctx.moveTo(i*CHUNK+rim[0][0],j*CHUNK+rim[0][1]);
-        for(const [x,y] of rim)ctx.lineTo(i*CHUNK+x,j*CHUNK+y);
-        ctx.closePath();
-      }
+    // 阴影只落在岛面，跨岛投射也不会盖住云海。
+    ctx.beginPath();
+    for(const key in activeKeys)for(const s of chunks[key].isles){
+      if(Math.abs(s.x-cam.x-W/2)>W/2+450||Math.abs(s.y-cam.y-H/2)>H/2+450)continue;
+      ctx.moveTo(s.x+s.points[0][0],s.y+s.points[0][1]);
+      for(const [x,y] of s.points)ctx.lineTo(s.x+x,s.y+y);
+      ctx.closePath();
     }
-    ctx.clip('evenodd');
+    ctx.clip();
   }
   ctx.lineJoin='round';
   ctx.lineWidth=5;

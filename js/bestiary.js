@@ -449,7 +449,7 @@ function renderBestiary(reveal){
       '<div class="codex-label">连携式势<span>装备化形魄后同时强化招式</span></div>'+
         '<p><b>怒斩 · '+cp.ult.label+'：</b>'+cp.ult.desc+'</p>'+
         '<p><b>闪身 · '+cp.dash.label+'：</b>'+cp.dash.desc+'</p>'+
-        '<p><b>剑气 · '+cp.shot.label+'：</b>'+cp.shot.desc+'</p>':'')+
+        '<p><b>左键 · '+FORM_ATTACKS[id].name+'</b>　化形后收起兵器，按住连续出招。按 R 选回武器恢复人形。</p>':'')+
     (rec.earned?
       '<div class="codex-act"><button type="button" id="equipSoul">'+(equipped?'卸下化形魄':'装备化形魄')+'</button>'+
       '<span>'+(equipped?'当前怒斩已替换为「'+def.skill+'」 · ':'')+'怒气满按右键 / Q 施放</span></div>':
@@ -476,8 +476,8 @@ $('bestiary').addEventListener('click',ev=>{
   }
   if(btn.id==='equipSoul' && soulHunt(codexId).earned){
     const book=codex();
-    book.equipped=book.equipped===codexId?null:codexId;
-    SFX.pick(); saveMeta(); renderBestiary(false);
+    changeForm(book.equipped===codexId?null:codexId);
+    SFX.pick(); renderBestiary(false);
   }
 });
 window.addEventListener('keydown',ev=>{

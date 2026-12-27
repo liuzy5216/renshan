@@ -1,5 +1,5 @@
-// 固定种子、60 Hz、空场单挑。不开弩台、器灵和药物，不计顿帧及捡取时间。
-// 第一轮对静止目标在 68 距离连续挥斩，第二轮追击移动目标，自动瞄准，满怒即放。
+// 固定种子、60 Hz、空场单挑。不开弩台、宠物和药物，不计顿帧及捡取时间。
+// 第一轮对静止目标在 68 距离连续普攻，第二轮追击移动目标，自动瞄准，满怒即放。
 // 第二轮不主动闪身，第三轮看到预警后侧闪。倒地后继续测输出，不能解读为真人通关率。
 import { runInContext } from 'node:vm';
 import { launchScene } from '../tests/launch.js';
@@ -9,7 +9,7 @@ const sets=[
   {name:'进阶',threat:7,kills:2,gear:{blade:'sword_yin',armor:'armor_bronze',relic:'relic_feather',charm:'relic_bell'},skill:'wolfking',str:3},
   {name:'成型',threat:16,kills:5,gear:{blade:'sword_han',armor:'armor_meteor',relic:'relic_feather',charm:'relic_bell',relic2:'relic_firefan',relic3:'relic_rain'},skill:'jiao',str:6},
   {name:'入神话',threat:20,kills:6,gear:{blade:'sword_yu',armor:'armor_jade',relic:'relic_feather',charm:'relic_asura',relic2:'relic_firefan',relic3:'charm_wolf_fang'},skill:'flame',str:8,perks:{edge:1,back:1,throwB:2,sword_qi:1}},
-  {name:'多弹',threat:20,kills:6,gear:{blade:'relicWeapon_cthulhu',armor:'armor_jade',relic:'relic_feather',charm:'relic_asura',relic2:'relic_firefan',relic3:'charm_wolf_fang'},skill:'cthulhu',str:8,perks:{edge:1,back:1,throwB:2,sword_qi:1}}
+  {name:'旧日化形',threat:20,kills:6,gear:{blade:'relicWeapon_cthulhu',armor:'armor_jade',relic:'relic_feather',charm:'relic_asura',relic2:'relic_firefan',relic3:'charm_wolf_fang'},skill:'cthulhu',str:8,perks:{edge:1,back:1,throwB:2,sword_qi:1}}
 ];
 function duel(id,build,moving,evade=false){
   const g=launchScene(),dt=1/60;
@@ -24,7 +24,7 @@ function duel(id,build,moving,evade=false){
     g.codex().equipped=build.skill;
     g.soulHunt(build.skill).earned=true;
   }
-  g.computeMods();
+  g.computeMods();g.resetArmory();
   P.hp=P.maxHp=G.mods.maxHp;
   const boss=g.spawnBoss(id,P.x+(moving?270:68),P.y);
   let down=0,casts=0,t=0;
@@ -44,6 +44,7 @@ function duel(id,build,moving,evade=false){
       pattern?.move.zones.some(z=>z.at>pattern.time&&z.at-pattern.time<.15&&g.insideBossZone(pattern,z,P))||
       (boss.cast&&boss.cast.time<.15&&Math.hypot(P.x-boss.cast.x,P.y-boss.cast.y)<boss.cast.r)||
       (boss.mode==='leap'&&boss.leapT>.72&&Math.hypot(P.x-boss.tx,P.y-boss.ty)<boss.landRadius)||
+      (boss.rush?.wind>0&&boss.rush.wind<.1)||
       (boss.mode==='wind'&&boss.windT<.1)||
       boss.marks?.some(m=>m.left<.15&&Math.hypot(P.x-m.x,P.y-m.y)<m.r)
     );
@@ -53,7 +54,7 @@ function duel(id,build,moving,evade=false){
     }
     g.moveVector=()=>({x:step*dx/d,y:step*dy/d});
     if(moving&&G.rage>=100&&P.ultT<=0&&d<155){g.tryUltimate();casts++}
-    g.updatePlayer(dt);g.updateSwing(dt);g.updateEnemies(dt);
+    g.updatePlayer(dt);g.updateSwing(dt);g.updateShells(dt);g.updateEnemies(dt);
     g.updateBullets(dt);g.updateHazards(dt);g.updateRings(dt);
     g.parts.length=g.texts.length=g.slashes.length=g.bolts.length=0;
   }
