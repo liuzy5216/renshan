@@ -21,6 +21,8 @@ const ARMORY=[
  ['glacier','霜简','霜','tome',10,{shui:4,mo:4,silk:1},'消耗 14 法力，霜弹贯穿减速'],
  ['thunderbook','鸣雷录','雷','tome',10,{gem:1,cog:3,mo:5},'消耗 14 法力，闪电跃向附近目标'],
  ['moonfork','断潮戟','戟','glaive',10,{tie:6,teng:4,yin:3},'长柄横扫，回身补斩'],
+ ['sandbook','流沙卷','沙','tome',4,{mo:3,teng:5,tong:3},'消耗 22 法力，在准星处卷起沙暴，持续牵引和减速。蓄力扩大范围并增伤'],
+ ['cometbook','陨火经','陨','tome',10,{jin:4,mo:6,gem:1},'消耗 28 法力，在目标处落下火球，引燃范围内的敌人。蓄力扩大范围并增伤'],
  ['fold','折径杖','折','blink',18,{gem:2,precision:2,alloy:1},'消耗 26 法力，沿准星瞬移至可通行的位置，无伤害']
 ];
 for(const [id,name,ch,wtype,level,cost,desc] of ARMORY){
@@ -29,6 +31,8 @@ for(const [id,name,ch,wtype,level,cost,desc] of ARMORY){
 frontierItem('precision','精密仪器','仪',{kind:'mat',desc:'精密机械掉落，也能在工作台组装。'},{cog:4,yin:2,tie:3},'bench');
 frontierItem('plan','机巧残图','图',{kind:'use',desc:'研读增加 3 点智慧。遗迹、机械兽和图师处可得。'});
 frontierItem('catcher','引魄铃','铃',{kind:'gear',slot:'relic',stats:{mana:8},desc:'法力 +8。佩戴时击杀妖物才有机会获得化形魄。'},{mo:3,gu:5,tong:2},'bench');
+frontierItem('echoeye','照壁镜','镜',{kind:'gear',slot:'relic',stats:{wallSight:1},desc:'装备时能看穿墙壁，无法穿过实体墙。'},{yu:3,yin:3,gem:1},'bench');
+frontierItem('sight_scroll','洞明符','明',{kind:'use',desc:'施法后 25 秒内看穿墙壁，可隔墙瞄准落点。'},{mo:1,cao:2},'bag');
 frontierItem('flask','蓝露饮','露',{kind:'use',desc:'恢复 55 点法力。'},{cao:2,shui:1},'bag');
 frontierItem('bomb','破阵罐','爆',{kind:'use',desc:'朝准星投掷，爆破岩壁和敌人，无法炸开封门。'},{shi:3,song:1,mo:1},'bench');
 for(const [id,name,ch,mat] of [['ash','烬火门','焚','tong'],['tide','听潮门','溟','teng']]){
@@ -111,7 +115,7 @@ function stowWeapon(id,i){
 function weaponWheel(show){
   if(show&&G.state==='playing'){
     if(P.swing||P.dashT>0){toast('收招后再切换');return}
-    G.state='wheel';P.focus=null;input.attack=input.mouseDown=false;
+    G.state='wheel';cancelHand();input.attack=input.mouseDown=false;
     $('armWheel').innerHTML=kit().map((id,i)=>'<button data-hand="'+i+'"><span>'+itemArt(id||'starter')+'</span>'+handName(id)+'<small>'+(activeForm()?'还原人形 '+(i+1):i?'切换 '+(i+1):'当前 · 关闭')+'</small></button>').join('');
     $('armWheel').hidden=false;
   }else if(G.state==='wheel'){
@@ -131,7 +135,7 @@ function toolRate(kind){
   return .12;
 }
 function resetArmory(){
-  G.shells=[];P.formMotion=null;
+  clearArts();G.visionUntil=0;G.shells=[];P.formMotion=null;
   P.mp=G.mods.maxMp;P.focus=null;P.recovery=0;G.companion=null;G.bombs=[];
   $('armWheel').hidden=true;
 }
@@ -139,7 +143,7 @@ function shotSpread(focus){
   return (1-clamp(focus/1.05,0,1))*.21+.006;
 }
 function drawAimLines(){
-  if(!['bow','tome'].includes(G.mods.wtype)||(!input.hasMouse&&P.focus==null))return;
+  if(GROUND_ARTS[META.equip.blade]||!['bow','tome'].includes(G.mods.wtype)||(!input.hasMouse&&P.focus==null))return;
   const z=sceneZoom(),x=W/2+(P.x-cam.x-W/2)*z;
   const y=H/2+((P.y-cam.y-H/2)*PITCH-ATTACK_HEIGHT)*z;
   const span=shotSpread(P.focus||0),length=(G.mods.wtype==='bow'?1016:652)*z;
@@ -157,6 +161,7 @@ function shootHand(){
   const focus=P.focus||0;
   P.focus=null;
   if(!def.ranged||G.state!=='playing'||P.swingCd>0||P.swing||P.dashT>0)return;
+  if(GROUND_ARTS[id])return castField(id,focus);
   if(def.mana>P.mp){toast('法力不足 · 蓝露饮可补充');return}
   if(t==='blink'){
     const target=terrainPoint(input.mx,input.my);
@@ -187,6 +192,11 @@ function tickHand(dt,want){
   if(!P.recovery)P.mp=Math.min(G.mods.maxMp,(P.mp??G.mods.maxMp)+dt*8);
   const id=activeForm();
   if(id)return tickForm(dt,id,want);
+  if(P.combo)return tickCombo(dt);
+  if(chargeArt()){
+    if(want)holdStrike(dt);else releaseStrike();
+    return;
+  }
   if(!WTYPE[G.mods.wtype].ranged){
     P.focus=null;
     if(want&&P.swingCd<=0&&P.swing===null)startSwing(1);
@@ -210,6 +220,7 @@ function tickBombs(dt){
 }
 function drawBombs(){
   for(const b of G.bombs||[]){
+    if(!canSee(b.x,b.y))continue;
     ctx.save();ctx.translate(b.x,b.y-groundZ(b.x,b.y));
     inkOval(0,0,116,116,'#b73a1c3a');inkOval(0,-28*Math.sin(Math.PI*b.life),12,13,'#332534');
     inkOval(6,-28*Math.sin(Math.PI*b.life)-9,5,5,'#ffb453');ctx.restore();
@@ -267,14 +278,14 @@ function drawOddWeapon(t,L,id){
   if(!['bow','tome','blink','pick','glaive'].includes(t))return false;
   const dark='#22303c',gold='#efbc66',edge='#d8efea';
   if(t==='tome'){
-    const c=id==='glacier'?'#398990':'#94452f';
+    const c=GROUND_ARTS[id]?.color||(id==='glacier'?'#398990':'#94452f');
     inkShape(dark,6,-20,40,-18,37,18,4,17);
     for(const side of [-1,1]){
       inkShape(c,7,0,11,side*18,38,side*16,36,0);
       inkShape('#f9df9e',10,0,14,side*15,35,side*12,33,0);
       inkShape(c,15,side*7,23,side*3,31,side*7,24,side*10);
     }
-    bloom(26,0,17,id==='glacier'?'#72f5fa':gold);
+    bloom(26,0,17,GROUND_ARTS[id]?.color||(id==='glacier'?'#72f5fa':gold));
   }else{
     inkShape(dark,-8,-4,L,-3,L,4,-8,4);inkShape('#b87240',-8,-2,L,0,-8,2);
     ctx.save();ctx.translate(L*.77,0);

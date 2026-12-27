@@ -35,7 +35,7 @@ function vaultGuest(){
 function rescueHerbalist(){
   if(G.foundVault)return;
   G.foundVault=true;
-  toast('白芷重获自由，与多宝在营地等你');
+  toast('白芷重获自由，与多宝在山口等你');
 }
 function updateConditions(dt){
   updateTraps();

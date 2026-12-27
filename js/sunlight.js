@@ -1,11 +1,4 @@
 // 日影以地面世界坐标计算。绘制与伏击共用同一个多边形，镜头、帧率和缩放不参与判定。
-const CAMP_PINES=[];
-for(const side of [-1,1]){
-  for(const [dx,dy,r] of [[166,-249,29],[234,-168,38],[300,-216,24],[236,214,29],[355,162,40],[388,240,34]]){
-    CAMP_PINES.push({shape:'c',k:'snowpine',x:CHUNK/2+side*dx,y:CHUNK/2+dy+Math.sin(dx*side)*27,r});
-  }
-}
-
 function sunlight(){
   if(G.annex||realmId==='cave'||realmId==='tide')return null;
   const day=getDayState();
@@ -75,12 +68,6 @@ function shadowField(){
     shades.push(makeShade(w,p.x,p.y,w.r||w.w/2,w.r?0:w.h/2,height,tree,sun));
   }
   for(const w of walls)project(w);
-  if(realmId==='surface'){
-    for(const w of CAMP_PINES)project(w);
-    const h=YUZU_HOME;
-    shades.push(makeShade(h,h.x,h.y-26,56,34,90,false,sun));
-    shades.push(makeShade(START,START.x,START.y-240,84,12,114,false,sun));
-  }
   for(const b of builds){
     const d=BUILDS[b.type];
     if(!d||d.gate||b.type==='trap')continue;

@@ -75,7 +75,7 @@ function drawWeather(title){
   ctx.restore();
 }
 
-// 披风、斗笠、腰封与随步摆动的衣摆。人物和营地来客共用骨架。
+// 披风、斗笠、腰封与随步摆动的衣摆。人物和山口来客共用骨架。
 function wanderer(color,face,stride,bob,role){
   const hero=!role;
   const coat=hero?({storm:'#162131',gale:'#0a413e',flame:'#752722',frost:'#466385'})[currentHero()?.trait]||'#0d1b26':color;
@@ -185,34 +185,6 @@ function lantern(x,y){
   inkOval(0,23,9,12,'#c2321c');inkOval(0,23,6,11,'#f57424');inkOval(0,23,3,10,'#ffd778');
   ctx.fillStyle='#44242a';ctx.fillRect(-6,10,12,3);ctx.fillRect(-6,33,12,3);ctx.restore();
 }
-function shrine(){
-  for(let s of [-1,1]){
-    ctx.save();ctx.scale(s,1);
-    inkShape('#10222b',56,1,58,-94,72,-94,75,1);
-    ctx.fillStyle='#932e22';ctx.fillRect(59,-86,8,78);
-    ctx.fillStyle='#d8693e';ctx.fillRect(59,-81,2,71);
-    ctx.fillStyle='#1e3138';ctx.fillRect(52,-14,26,14);
-    ctx.fillStyle='#677a77';ctx.fillRect(51,-15,28,4);
-    for(let k=0;k<4;k++){
-      ctx.fillStyle=k%2?'#412328':'#b6683a';
-      ctx.fillRect(49-k*4,-85+k*4,34,4);
-    }
-    ctx.restore();
-  }
-  ctx.fillStyle='#281f22';ctx.fillRect(-85,-90,170,13);
-  ctx.fillStyle='#a93e2e';ctx.fillRect(-80,-84,160,5);
-  inkShape('#0c1d28',-111,-106,-82,-100,-65,-119,65,-119,82,-100,111,-106,90,-87,-90,-87);
-  inkShape('#374d53',-104,-103,-74,-102,-68,-116,68,-116,77,-102,104,-103,81,-93,-80,-93);
-  for(let j=-9;j<=9;j++){
-    inkShape('#132732',j*7-2,-114,j*7+1,-114,j*9+2,-93,j*9-4,-93);
-  }
-  inkShape('#d2dfdb',-82,-124,-55,-121,64,-121,82,-125,68,-116,12,-115,-71,-117);
-  inkShape('#d5e5e3',-111,-108,-69,-97,44,-97,111,-108,88,-98,15,-92,-78,-94);
-  ctx.fillStyle='#ba8849';ctx.fillRect(-20,-97,40,25);
-  ctx.fillStyle='#172631';ctx.fillRect(-18,-95,36,21);
-  ctx.fillStyle='#f7d7a6';ctx.font='bold 14px "Songti SC",serif';ctx.textAlign='center';ctx.fillText('刃山',0,-80);
-  lantern(-87,-91);lantern(87,-91);
-}
 function conifer(x,y,r,seed,snow){
   ctx.save();ctx.translate(x,y);ctx.scale(r/30,r/30);
   // 积雪与背光的松针分层，地面投影统一在 drawSunShadows 绘制。
@@ -315,39 +287,6 @@ function drawRelief(w){
   ctx.translate(p.x,p.y-7);ctx.scale(1,1.38);ctx.translate(-p.x,-p.y);drawObstacle(w);
 }
 
-// 营地以菱形青石铺地，画在站立物体的脚下。
-function campPath(){
-  ctx.save();ctx.translate(START.x,START.y);
-  for(let j=-13;j<4;j++){
-    const width=j<-6?1:5;
-    for(let i=-width;i<=width;i++){
-      const x=(i+(j&1)*.5)*50,y=j*20, u=crand(i,j,91);
-      if((Math.abs(x)>200&&Math.abs(y)>75)||(Math.abs(x)>72&&u<.16))continue;
-      ctx.globalAlpha=clamp(1-hyp(x,y*.6)/275,.12,.88);
-      inkShape('#384950',x-25,y,x,y-20,x+25,y,x,y+23);
-      inkShape(u<.45?'#708389':'#839598',x-24,y-1,x,y-20,x+24,y-1,x,y+18);
-      inkShape('#ccdad8',x-24,y-1,x,y-20,x+17,y-6,x,y-18);
-      if(u<.43)inkShape('#415765',x+16,y+5,x,y-5,x+6,y-9,x-4,y-4);
-    }
-  }
-  // 山门南侧的青石小径。
-  for(let j=0;j<10;j++){
-    const y=68+j*13,r=47-j*.9;
-    ctx.globalAlpha=.82-j*.065;
-    ctx.fillStyle=j%3?'#899da1':'#798f94';ctx.fillRect(-r,y,2*r,11);
-    ctx.fillStyle='#c0ceca';ctx.fillRect(-r,y,2*r,1.6);
-    ctx.fillStyle='#445763';ctx.fillRect(j%2?14:-20,y,1.5,11);
-  }
-  ctx.globalAlpha=.82;
-  for(let r of [60,68,71]){
-    ctx.strokeStyle=r===68?'#f6d49e':'#364957';
-    ctx.lineWidth=r===68?2:1.5;ctx.beginPath();ctx.arc(0,0,r,0,TAU);ctx.stroke();
-  }
-  for(let k=0;k<8;k++){
-    ctx.rotate(TAU/8);inkShape('#ffdfac',0,78,-5,68,0,56,5,68);
-  }
-  ctx.restore();
-}
 function danger(e){
   if(e.rush){
     const rush=e.rush,d=rush.left,r=e.r;
@@ -452,6 +391,7 @@ function beastSprite(e,i){
 // 先绘制接触阴影和技能落点，再按脚下的地面深度统一排序。遮住玩家时淡化前景。
 function drawMountain(){
   const sw=W,sh=H,cx=cam.x,cy=cam.y,z=sceneZoom();
+  const spellPoint=GROUND_ARTS[META.equip.blade]?fieldTarget():null;
   const ghost=buildMode?terrainPoint(input.mx,input.my):null;
   ctx.save();
   // 沿用地图函数的视口裁剪约定，仅在绘制地面期间换成可见的世界范围。
@@ -490,56 +430,38 @@ function drawMountain(){
       inkOval(x,y,r*.75,r*.42,'#08192236');
       ctx.restore();
     }
-    if(realmId==='surface'&&visible(START.x,START.y,530,650)){
-      campPath();
-      const home=YUZU_HOME;
-      prop(home.x,home.y,48,drawYuzuHome);
-      if(!yuzuAway()||yuzuLeaping())prop(home.kidX,home.kidY,12,drawYuzu);
-      const x=START.x,y=START.y-240;
-      // 明暗两面的光晕衬托营地，冷光照雪，暖光来自灯火。
-      ctx.save();
-      ctx.globalAlpha=.34;bloom(x,START.y,230,'#dce5e3');
-      for(let s of [-1,1]){
-        ctx.globalAlpha=.56;bloom(x+s*78,START.y+93,108,'#ef9c52');
-        ctx.globalAlpha=.36;bloom(x+s*89,y,120,'#ff913d');
-      }
-      ctx.restore();
-      prop(x,y,100,()=>{uprightAt(x,y);shrine()},220);
-      for(const {x:px,y:py,r} of CAMP_PINES){
-        prop(px,py,r,()=>{uprightAt(px,py);conifer(0,0,r,px,true)},270);
-      }
-      for(let side of [-1,1]){
-        const post=x+side*78;
-        prop(post,START.y+95,12,()=>{
-          uprightAt(post,START.y+95);
-          ctx.fillStyle='#2b2324';ctx.fillRect(-3,-64,6,64);ctx.fillRect(-15,-64,30,4);
-          ctx.fillStyle='#d7dfda';ctx.fillRect(-17,-67,34,3);
-          lantern(-side*11,-61);
-        },110);
-      }
-    }
+    if(yuzuHere()&&canSee(YUZU_HOME.kidX,YUZU_HOME.kidY)&&(!yuzuAway()||yuzuLeaping()))prop(YUZU_HOME.kidX,YUZU_HOME.kidY,12,drawYuzu);
     drawSunShadows(field);
     drawStrike();
     for(const c of chests)if(c.seal&&visible(c.x,c.y,350,440))drawSeals(c);
     drawHazards();drawLandmarks();drawBuildLights();drawRings();
+    drawBlindSpots();
     walls.forEach((w,i)=>{
       const c=obCenter(w),b=obBox(w);
+      if(!visible(c.x,c.y,Math.max(100,b.w/2,b.h/2),b.h/2+225))return;
+      const near=obNear(w,P.x,P.y);
+      if(!canSee(lerp(near.x,P.x,.001),lerp(near.y,P.y,.001)))return;
       prop(c.x,c.y,w.solidSeal?Math.max(b.w,b.h)/2:b.w/2,()=>drawWalls(i),w.shape==='c'?230:b.h*.5+145,c.y+b.h*.24+(w.door?1:0));
     });
-    nodes.forEach((n,i)=>prop(n.x,n.y,14,()=>{uprightAt(n.x,n.y,0);ctx.translate(-n.x,-n.y);drawNodes(i)},0,n.y,n.r*1.3));
-    chests.forEach((c,i)=>prop(c.x,c.y,23,()=>{uprightAt(c.x,c.y,15);ctx.translate(-c.x,-c.y);drawChests(i)},0,c.y,22));
-    builds.forEach(b=>prop(b.x,b.y,23,()=>drawBuildBody(b,1),65));
+    nodes.forEach((n,i)=>visible(n.x,n.y)&&canSee(n.x,n.y)&&prop(n.x,n.y,14,()=>{uprightAt(n.x,n.y,0);ctx.translate(-n.x,-n.y);drawNodes(i)},0,n.y,n.r*1.3));
+    chests.forEach((c,i)=>visible(c.x,c.y)&&canSee(c.x,c.y)&&prop(c.x,c.y,23,()=>{uprightAt(c.x,c.y,15);ctx.translate(-c.x,-c.y);drawChests(i)},0,c.y,22));
+    builds.forEach(b=>{
+      if(!visible(b.x,b.y))return;
+      const radius=b.type==='lodge'?64:BUILDS[b.type]?.block?BUILDS[b.type].size*.5:0;
+      const ratio=radius?Math.min(1,(radius+1)/(Math.max(Math.abs(P.x-b.x),Math.abs(P.y-b.y))||1)):0;
+      if(canSee(lerp(b.x,P.x,ratio),lerp(b.y,P.y,ratio)))prop(b.x,b.y,23,()=>drawBuildBody(b,1),65);
+    });
     const guest=vaultGuest();
-    if(guest)prop(guest.x,guest.y,18,()=>pilgrim(guest,3),0,guest.y,45);
-    NPCS.forEach((n,i)=>residentHere(n)&&prop(n.x,n.y,18,()=>pilgrim(n,i),0,n.y,45));
+    if(guest&&canSee(guest.x,guest.y))prop(guest.x,guest.y,18,()=>pilgrim(guest,3),0,guest.y,45);
+    NPCS.forEach((n,i)=>residentHere(n)&&visible(n.x,n.y)&&canSee(n.x,n.y)&&prop(n.x,n.y,18,()=>pilgrim(n,i),0,n.y,45));
     enemies.forEach((e,i)=>{
-      if(e.dead)return;
+      if(e.dead||!canSee(e.x,e.y))return;
       danger(e);
       prop(e.x,e.y,e.r,()=>beastSprite(e,i),0,e.y,e.r*1.6,e.conceal);
     });
     const pet=G.companion;
-    if(pet&&!pet.mount)prop(pet.x,pet.y,14,()=>drawCompanion(pet),0,pet.y,20);
-    drawBombs();drawFormEffects();
+    if(pet&&!pet.mount&&canSee(pet.x,pet.y))prop(pet.x,pet.y,14,()=>drawCompanion(pet),0,pet.y,20);
+    drawBombs();drawFormEffects();drawArts(spellPoint);
     prop(P.x,P.y,17,renderPlayer,0,P.y,43);
     queue.sort((a,b)=>a.depth-b.depth);
     for(const obj of queue){

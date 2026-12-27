@@ -1,16 +1,6 @@
-// 营地南边的柚子屋。出门的时刻随山图时间推进，得到的星光则跟着人物。
-const YUZU_HOME = {
-  x:360, y:596, kidX:420, kidY:614,
-  wall:{shape:'r', x:316, y:532, w:88, h:64}
-};
-function reserveYuzuHome(c){
-  if(realmId!=='surface' || c.cx || c.cy) return;
-  // 标记清空以保留山块内固有下标，旧档中其它位置的采集记录仍适用。
-  const h=YUZU_HOME;
-  for(const w of c.walls) if(obHit(w,h.x+12,h.y-12,112)) w.dead=true;
-  for(const n of c.nodes) if(hyp(n.x-h.x-12,n.y-h.y+12)<106) n.dead=true;
-}
-
+// 首场首领战后才会偶遇柚子，不再占用一栋固定建筑。
+const YUZU_HOME={kidX:420,kidY:614};
+function yuzuHere(){return realmId==='surface'&&!G.annex&&G.bossKills>0}
 const YUZU_POWER={duration:45, cooldown:60, hits:3};
 let yuzuLeap=null;
 
@@ -32,7 +22,7 @@ function updateYuzu(dt){
   const {kidX,kidY}=YUZU_HOME;
   if(!yuzuLeaping()){
     yuzuLeap=null;
-    if(realmId!=='surface'||power?.cd>0||yuzuAway()||hyp(P.x-kidX,P.y-kidY)>128) return;
+    if(!yuzuHere()||power?.cd>0||yuzuAway()||hyp(P.x-kidX,P.y-kidY)>128) return;
     yuzuLeap={owner:META,seed:SEED,t:0,face:P.x<kidX?-1:1};
     SFX.pick();
   }
@@ -63,62 +53,8 @@ function yuzuStar(x,y,size,color){
   const a=.23*size;
   inkShape(color,x,y-size,x+a,y-a,x+size*.78,y,x+a,y+a,x,y+size,x-a,y+a,x-size*.78,y,x-a,y-a);
 }
-function yuzuCaption(text,y){
-  ctx.font='600 13px "Songti SC",serif';
-  ctx.textAlign='center';
-  ctx.lineWidth=3.5;
-  ctx.strokeStyle='#122635';
-  ctx.strokeText(text,0,y);
-  ctx.fillStyle='#ffefba';
-  ctx.fillText(text,0,y);
-}
-
-// 雪顶柚子屋，圆窗和果灯会在主人离家时熄灭。
-function drawYuzuHome(){
-  if(realmId!=='surface') return;
-  const {x,y}=YUZU_HOME, away=yuzuLeaping()?0:yuzuAway();
-  ctx.save();
-  uprightAt(x,y);
-  inkOval(4,-9,69,25,'#0b1b3044');
-  const behind=P.y<y && P.y>y-155 && Math.abs(P.x-x)<62;
-  if(behind) ctx.globalAlpha*=.48;
-  for(let j=0;j<3;j++){
-    inkShape(j===0?'#1d3541':'#617375',-39,-11+j*6,40,-11+j*6,45,-5+j*6,-45,-5+j*6);
-  }
-  inkShape('#132535',-44,-9,-44,-57,27,-57,27,-3);
-  inkShape('#493535',27,-3,27,-57,46,-68,46,-16);
-  inkShape('#894d36',-41,-10,-41,-50,23,-50,23,-6);
-  inkShape('#202a37',-9,-7,-9,-44,17,-42,17,-4);
-  ctx.fillStyle='#ae7346';
-  for(let i=0;i<6;i++) ctx.fillRect(-6+4*i,-42,1,35);
-  inkOval(12,-23,2,2,'#f4c45f');
-  inkOval(-25,-27,14,14,'#302633');
-  if(!away) bloom(-25,-27,44,'#ffa053');
-  inkOval(-25,-27,11,11,away?'#243646':'#ffdc84');
-  ctx.fillStyle='#4f3531';
-  ctx.fillRect(-37,-28,24,2);ctx.fillRect(-26,-39,2,24);
-  inkShape('#162736',-58,-60,-37,-77,10,-84,42,-74,60,-53,49,-47,26,-40,-49,-46);
-  inkShape('#29505c',-58,-58,-38,-76,7,-81,26,-47,-47,-50);
-  for(let k=0;k<8;k++){
-    const u=-36+6*k,v=-51+10*k;
-    inkShape('#162e39',u,-77,u+3,-77,v+5,-49,v,-49);
-  }
-  inkShape('#cededa',-58,-61,-44,-72,-32,-73,8,-86,45,-78,53,-66,31,-71,21,-69,13,-74,0,-72,-4,-64,-24,-66,-45,-62);
-  inkShape('#edf2de',-61,-56,-42,-52,24,-50,57,-57,47,-51,30,-49,24,-44,-2,-48,-25,-46,-49,-50);
-  // 悬下来的柚子灯笼。
-  ctx.fillStyle='#252836';ctx.fillRect(39,-50,2,18);
-  if(!away) bloom(40,-27,34,'#ffc457');
-  inkOval(40,-27,11,11,away?'#96552e':'#f59429');
-  inkOval(39,-28,8,9,away?'#af7141':'#ffe989');
-  inkShape('#589874',40,-37,45,-44,55,-41,48,-36);
-  if(!away) yuzuStar(39,-28,7,'#fffde3');
-  ctx.globalAlpha=1;
-  if(!behind) yuzuCaption(away?'柚子出门了 · '+away+' 秒后回家':'柚子的小屋',-95);
-  ctx.restore();
-}
-
 function drawYuzu(){
-  if(realmId!=='surface') return;
+  if(!yuzuHere()) return;
   const jump=yuzuLeaping()?yuzuLeap:null;
   if(!jump && yuzuAway()) return;
   const {kidX:x,kidY:y}=YUZU_HOME, cd=META.yuzu?.cd||0;
@@ -127,7 +63,6 @@ function drawYuzu(){
   ctx.save();
   uprightAt(x,y);
   inkOval(1,0,15-height*.13,4,'#16243060');
-  if(!jump && cd>0 && hyp(P.x-x,P.y-y)<175) yuzuCaption('柚子 · '+Math.ceil(cd)+' 秒',-58);
   ctx.scale(face,1);
   if(jump && jump.eaten){
     const r=(t-.5)*100;

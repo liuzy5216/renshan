@@ -34,9 +34,15 @@ function itemPicture(id){
   }else if(it.wtype||it.slot==='blade'){
     const t=it.wtype||'blade';
     if(t==='tome'){
+      if(GROUND_ARTS[id]){
+        shape(ink,-15,-11,9,-16,17,11,-9,17);shape(GROUND_ARTS[id].color,-13,-10,8,-14,14,10,-8,15);
+        line(ivory,2,-10,-8,-5,12);
+        if(id==='sandbook')for(let j=-1;j<=1;j++)line(ink,2,-4+j,-j*4,7-j,-j*4-2);
+        else shape('#a42b21',-3,4,3,-10,5,-2,9,0,6,6,1,8);
+      }else{
       shape(ink,-16,-11,10,-17,16,10,-9,17);shape(ivory,-16,-11,7,-18,9,-12,-12,-6);
       shape(c,-14,-8,10,-14,15,9,-8,16);line(gold,2,-10,-9,-4,14);
-      shape(ivory,0,-6,8,-1,4,8,-3,2);line(ink,1,4,-3,1,4);
+      shape(ivory,0,-6,8,-1,4,8,-3,2);line(ink,1,4,-3,1,4);}
     }else{
       g.rotate(-.79);line(ink,6,-20,0,13,0);line('#ae6540',3,-19,0,13,0);
       if(t==='bow'){
@@ -151,6 +157,7 @@ function itemArt(id){
 function drawDrops(){
   for(const d of drops){
     if(d.x<cam.x-60||d.x>cam.x+W+60||d.y<cam.y-60||d.y>cam.y+H+150)continue;
+    if(!canSee(d.x,d.y))continue;
     ctx.save();uprightAt(d.x,d.y-groundZ(d.x,d.y),12+2*Math.sin(d.t*4+d.x*.1));
     if(d.trophy)bloom(0,0,30,ITEMS[d.type].soulId?'#80ffda':'#ffe38a');
     ctx.drawImage(itemPicture(d.type).tile,-16,-16,32,32);

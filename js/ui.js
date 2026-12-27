@@ -153,7 +153,7 @@ function banner(main, sub){
   bannerTimer=setTimeout(function(){ el.banner.classList.remove('show'); }, 2000);
 }
 
-function showOverlay(id){ var n=$(id); if(n) n.classList.remove('is-hidden'); }
+function showOverlay(id){ if(G.state==='playing')cancelHand();var n=$(id); if(n) n.classList.remove('is-hidden'); }
 function hideOverlay(id){ var n=$(id); if(n) n.classList.add('is-hidden'); }
 
 
@@ -602,7 +602,11 @@ function useItem(id){
   if(it.blueprint&&META.craft.blueprint>=3){toast('已研习三次，可将多余古图卖出');return}
   if(id==='flask'&&P.mp>=G.mods.maxMp){toast('法力已满');return}
   if(!bagTake(id, 1)) return;
-  if(id==='plan')study(3);
+  if(id==='sight_scroll'){
+    G.visionUntil=G.t+25;
+    if(bagOpen)closeBag();
+    toast('洞明 · 25 秒内看穿墙壁');
+  }else if(id==='plan')study(3);
   else if(id==='flask')P.mp=Math.min(G.mods.maxMp,P.mp+55);
   else if(id==='bomb'){if(bagOpen)closeBag();tossBomb()}
   else if(it.placeCamp){
@@ -677,6 +681,7 @@ function unequip(slot){
   return true;
 }
 function afterEquip(){
+  cancelHand();
   computeMods();
   var before=P.maxHp;
   P.maxHp=G.mods.maxHp;
@@ -1243,6 +1248,7 @@ function die(){
 
 function togglePause(){
   if(G.state==='playing'){
+    cancelHand();
     G.state='paused'; input.attack=input.mouseDown=false; input.keys={};
     stickL.active=stickR.active=false;stickL.id=stickR.id=null;
     updateBenchTip(); showOverlay('paused');
@@ -1278,6 +1284,7 @@ function gateList(){
 
 function openMap(){
   if(G.state!=='playing') return;
+  cancelHand();
   G.state='map';
   mapView.cx=null; mapView.cy=null; mapView.zoom=1; mapView.drag=null;
   tipShown=false; var bt0=$('benchTip'); if(bt0) bt0.classList.add('is-hidden');
@@ -1474,6 +1481,7 @@ function drawMinimap(){
   if(mm>=100){
     ctx.fillStyle='rgba(44,70,82,0.55)';
     for(var nd=0;nd<nodes.length;nd++){
+      if(!canSee(nodes[nd].x,nodes[nd].y))continue;
       ctx.beginPath(); ctx.arc(MX(nodes[nd].x), MY(nodes[nd].y), 1.5, 0, TAU); ctx.fill();
     }
   }

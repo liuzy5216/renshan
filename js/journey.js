@@ -89,8 +89,8 @@ function ownSoul(id){
 BUILDS.lodge={name:'松梁小筑',size:122,r:116,heal:5,ch:'舍'};
 const TOWNSFOLK=[
   {id:'builder',name:'筑师·鲁七',ch:'工',role:'山居木匠',ox:-185,oy:82,col:'#995c39',
-    greet:'「斧子伐木，镐子凿岩。备好材料，我就在营地旁替你起座能休养的屋子。」',
-    trades:[{id:'build_lodge',name:'建造松梁小筑',ch:'舍',desc:'在营地附近自动选址。靠近每秒恢复 5 点生命。',cost:{mu:16,shi:12,teng:6}}]},
+    greet:'「斧子伐木，镐子凿岩。备好材料，我就在山口旁替你起座能休养的屋子。」',
+    trades:[{id:'build_lodge',name:'建造松梁小筑',ch:'舍',desc:'在山口附近自动选址。靠近每秒恢复 5 点生命。',cost:{mu:16,shi:12,teng:6}}]},
   {id:'scribe',name:'图师·墨衡',ch:'图',role:'藏图人',ox:-208,oy:-177,col:'#44568b',
     greet:'「见过机关的活络劲儿，就能看懂我这卷图了。」',
     trades:[{id:'learn_map',name:'机巧残图',ch:'图',out:'plan',cost:{mo:3,cog:2},desc:'在行囊研读，智慧 +3'},
@@ -121,7 +121,7 @@ function orderLodge(cost){
     closeNpcModal();saveNow();renderBag();
     banner('松梁小筑落成',huntBearing({x,y})+' · 靠近休养');return true;
   }
-  toast('营地附近没有空地，未扣材料');return false;
+  toast('山口附近没有空地，未扣材料');return false;
 }
 function drawLodge(b){
   ctx.save();uprightAt(b.x,b.y);
@@ -160,7 +160,7 @@ function activeForm(){
 }
 function changeForm(id){
   if(id&&(!FORM_ATTACKS[id]||!soulHunt(id).earned))return;
-  codex().equipped=id||null;
+  cancelHand();codex().equipped=id||null;
   P.focus=P.swing=P.formMotion=null;
   P.ultT=P.echoPending=0;P.swingCd=Math.max(.12,P.swingCd||0);
   slashes.length=0;input.mouseDown=input.attack=false;
@@ -280,6 +280,7 @@ function updateShells(dt){
 }
 function drawFormEffects(){
   for(const s of G.shells||[]){
+    if(!canSee(s.x,s.y))continue;
     ctx.save();ctx.translate(s.x,s.y-groundZ(s.x,s.y));
     inkOval(0,0,86,86,'#e1803a60');
     ctx.strokeStyle='#ffd984';ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,0,86*(1-s.life/.42),0,TAU);ctx.stroke();

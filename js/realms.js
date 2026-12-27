@@ -130,7 +130,7 @@ function enterPassage(gate){
   P.swing=P.dashHits=null;
   P.invuln=Math.max(P.invuln,1.5);
   input.attack=input.mouseDown=false;
-  G.companion=null;G.bombs=[];G.shells=[];P.formMotion=null;P.focus=null;
+  clearArts();G.companion=null;G.bombs=[];G.shells=[];P.formMotion=null;P.focus=null;
   seedWanderers();
   updateCam(1);
   updateBenchTip();
@@ -191,9 +191,6 @@ function chunkPassages(cx,cy){
 // 每股风持续 18~32 秒，再歇 3~7 秒。计时跟随山图，打开背包和山图不会错过风。
 function windClear(x,y){
   if(hyp(x-START.x,y-START.y)<212||hitWall(x,y,56)||hyp(x-YUZU_HOME.kidX,y-YUZU_HOME.kidY)<120) return false;
-  // 营地山门和松树是装饰，不在碰撞表中，也要避开它们的树冠与屋檐。
-  var dx=Math.abs(x-START.x),dy=y-START.y;
-  if((dx<360&&dy>-365&&dy<-130)||(dx>180&&dx<420&&dy>65&&dy<265)) return false;
   if(NPCS.some(n=>residentHere(n)&&hyp(x-START.x-n.ox,y-START.y-n.oy)<123)) return false;
   if([builds,nodes,altars,chests,lairs].some(list=>list.some(p=>hyp(x-p.x,y-p.y)<90))) return false;
   return !realmPassages.some(p=>p.kind!=='sky'&&hyp(x-p.x,y-p.y)<140);
@@ -283,7 +280,9 @@ function passageLanding(gate){
 
 // 保留旧世界的障碍与采集点下标，只为落点让出位置。
 function finishRealmChunk(c){
-  reserveYuzuHome(c);
+  if(realmId==='surface'&&!c.cx&&!c.cy){
+    for(const w of c.walls)if(obHit(w,YUZU_HOME.kidX,YUZU_HOME.kidY,35))w.dead=true;
+  }
   c.passages=chunkPassages(c.cx,c.cy);
   if(realmId==='sky')settleSkyChunk(c);
   c.passages.forEach(function(gate){

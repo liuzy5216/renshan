@@ -249,3 +249,56 @@ test('矿物硬度、武器特性和首领重复经验分别结算',()=>{
   for(let i=0;i<2;i++)g.killEnemy(g.spawnBoss('giant',320,400));
   assert.equal(gains.length,2);assert.ok(gains[1]<gains[0]);
 });
+
+test('千扉宫重排时保留机关和剩余物品，门闩只能从厅内开，青印可双向传送',()=>{
+  const g=play();
+  const seal={key:'0,0:sigil',lock:'千扉宫',biome:'plain',door:{}};
+  g.enterAnnex(seal,{seed:42});
+  const room=g.G.annex;
+  for(const d of room.latches.slice()){
+    const inside={x:d.x+d.nx*50,y:d.y+d.ny*50};
+    const outside={x:d.x-d.nx*50,y:d.y-d.ny*50};
+    Object.assign(g.P,outside);
+    assert.equal(g.interactTarget().o,d);
+    g.doInteract(g.interactTarget());
+    assert.ok(g.walls.includes(d.wall)&&!g.canSee(inside.x,inside.y));
+    Object.assign(g.P,inside);g.doInteract(g.interactTarget());
+    assert.ok(!g.walls.includes(d.wall)&&g.canSee(outside.x,outside.y));
+  }
+  assert.equal(room.latches.length,0);
+  const [a,b]=room.pads;
+  press(g,a);
+  assert.equal(g.interactTarget().o,b);
+  press(g,b);assert.equal(g.P.y,b.y);
+  g.G.t+=.7;press(g,b);assert.equal(g.interactTarget().o,a);
+  press(g,room.buttons[0]);assert.equal(g.annexCount(),1);
+  press(g,g.chests[0]);assert.ok(g.moveChestStack(false,0,1));
+  const rest=JSON.stringify(g.chests[0].items);
+  const coins=g.META.coins;
+  g.closeChest();press(g,room.exit);
+  g.enterAnnex(seal,{seed:1325});
+  assert.notEqual(g.G.annex.N,room.N);
+  assert.equal(g.annexCount(),1);
+  press(g,g.chests[0]);assert.equal(JSON.stringify(g.chests[0].items),rest);
+  assert.equal(g.META.coins,coins);
+});
+
+test('千扉宫不同尺寸均可从南门步行到所有目标，无需开闩或传送',()=>{
+  const g=play();
+  const seal={key:'0,0:sigil',lock:'千扉宫',biome:'plain',door:{}};
+  const sizes=new Set();
+  for(const seed of [1,420,825,1317,1912,2256,2731,3203,3852]){
+    g.enterAnnex(seal,{seed});
+    const r=g.G.annex;sizes.add(r.N);
+    assert.equal(r.latches.length,r.chambers.length);
+    assert.ok(g.canSee(r.pads[0].x,r.pads[0].y));
+    const points=[r.exit,...r.pads,...g.chests,...r.buttons,...r.traps];
+    assert.equal(new Set(points.map(p=>p.x+','+p.y)).size,points.length);
+    for(const p of points.concat(r.latches.flatMap(d=>[-1,1].map(s=>({x:d.x+d.nx*68*s,y:d.y+d.ny*68*s}))))){
+      const cell=g.navCell(p.x,p.y);
+      assert.ok(cell>=0&&g.NAV.dist[cell]!==g.NAV_INF);
+    }
+    press(g,r.exit);
+  }
+  assert.equal(sizes.size,3);
+});

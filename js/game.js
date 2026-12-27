@@ -114,9 +114,9 @@ cv.addEventListener('pointerdown', function(ev){
       // 如果直接点中了附近的 NPC，则直接触发交互打开对话
       var clicked=terrainPoint(p.x,p.y+20*sceneZoom());
       const guest=vaultGuest();
-      if(guest&&hyp(clicked.x-guest.x,clicked.y-guest.y)<36&&hyp(P.x-guest.x,P.y-guest.y)<100){openNpcModal(guest);return}
+      if(guest&&clearSight(P.x,P.y,guest.x,guest.y)&&hyp(clicked.x-guest.x,clicked.y-guest.y)<36&&hyp(P.x-guest.x,P.y-guest.y)<100){openNpcModal(guest);return}
       for(var nci=0;nci<NPCS.length;nci++){
-        var nc=NPCS[nci];if(!residentHere(nc))continue;
+        var nc=NPCS[nci];if(!residentHere(nc)||!clearSight(P.x,P.y,nc.x,nc.y))continue;
         if(hyp(clicked.x-nc.x, clicked.y-nc.y)<36 && hyp(P.x-nc.x, P.y-nc.y)<180){
           openNpcModal(nc); return;
         }
@@ -126,6 +126,7 @@ cv.addEventListener('pointerdown', function(ev){
       input.attack=true;
       input.mouseDown=true;
       if(activeForm())tickForm(0,activeForm(),true);
+      else if(chargeArt())holdStrike(0);
     }
     return;
   }
@@ -165,9 +166,20 @@ cv.addEventListener('pointermove', function(ev){
 
 function endPointer(ev){
   if(stickL.id===ev.pointerId){ stickL.active=false; stickL.id=null; stickL.dx=0; stickL.dy=0; stickL.mag=0; }
-  if(stickR.id===ev.pointerId){ stickR.active=false; stickR.id=null; stickR.dx=0; stickR.dy=0; stickR.mag=0; }
+  if(stickR.id===ev.pointerId){
+    // 落点距离取决于摇杆幅度，在归零前结算。
+    if(ev.type==='pointercancel'||G.state!=='playing')cancelHand();
+    else if(P.focus!=null)shootHand();
+    else if(P.charge)releaseStrike();
+    stickR.active=false;stickR.id=null;stickR.dx=stickR.dy=stickR.mag=0;
+  }
   if(ev.pointerType==='mouse' && ev.button===0){
-    if(input.mouseDown&&G.state==='playing'&&WTYPE[G.mods.wtype].ranged){P.aim=pointerAim();shootHand()}
+    if(ev.type==='pointercancel'||G.state!=='playing')cancelHand();
+    else if(input.mouseDown){
+      P.aim=pointerAim();
+      if(WTYPE[G.mods.wtype].ranged)shootHand();
+      else if(P.charge)releaseStrike();
+    }
     input.attack=false; input.mouseDown=false; }
 }
 cv.addEventListener('pointerup', endPointer);
@@ -234,7 +246,7 @@ window.addEventListener('keydown', function(e){
 });
 window.addEventListener('keyup', function(e){ input.keys[e.key.toLowerCase()]=false; });
 window.addEventListener('blur', function(){
-  input.keys={}; input.attack=false; input.mouseDown=false;
+  input.keys={}; input.attack=false; input.mouseDown=false;cancelHand();
   stickL.active=false; stickL.id=null; stickR.active=false; stickR.id=null;
 });
 
@@ -1432,6 +1444,7 @@ function drawRelicShot(b){
 function drawBullets(){
   for(var i=0;i<bullets.length;i++){
     var b=bullets[i];
+    if(!canSee(b.x,b.y))continue;
     ctx.save();
     ctx.translate(0,-(b.z||0));
     if(b.gearShot){drawHandShot(b)}
@@ -1473,6 +1486,7 @@ function drawBullets(){
 function drawBolts(){
   for(var i=0;i<bolts.length;i++){
     var b=bolts[i], k=b.life/b.max;
+    if(!canSee(b.x1,b.y1)||!canSee(b.x2,b.y2))continue;
     ctx.beginPath();
     var steps=5;
     var nx=-(b.y2-b.y1), ny=(b.x2-b.x1);
@@ -1565,7 +1579,8 @@ function drawBlade(){
   var m=G.mods;
   if(!m) return;
   var ang = P.ultT>0 ? P.ultA : (P.swing ? P.swing.angle : P.aim);
-  var L=m.bladeLen;
+  var L=P.swing?.reach||m.bladeLen;
+  if(P.charge)ang-=P.charge.level*1.18;
 
   if(P.ultT>0){
     ctx.save();
@@ -1640,6 +1655,7 @@ function drawBlade(){
 function drawParticles(){
   for(var i=0;i<parts.length;i++){
     var p=parts[i];
+    if(!canSee(p.x,p.y))continue;
     var k=Math.max(0,p.life/p.max);
     ctx.beginPath();
     ctx.arc(p.x,p.y,Math.max(0.5,p.r*k),0,TAU);
@@ -1654,6 +1670,7 @@ function drawTexts(){
   ctx.textBaseline='middle';
   for(var i=0;i<texts.length;i++){
     var t=texts[i];
+    if(!canSee(t.x,t.y))continue;
     var k=clamp(t.life/t.max,0,1);
     var a=k>0.7?1:(k/0.7);
     ctx.save();
@@ -1774,10 +1791,15 @@ function drawVignette(){
 }
 
 function drawNotices(){
-  const notes=G.notices;
-  if(!notes?.length)return;
+  const notes=G.notices||[],seconds=Math.ceil(G.visionUntil-G.t);
+  if(!notes.length&&!(seconds>0))return;
   ctx.save();ctx.font='600 13px sans-serif';ctx.textBaseline='middle';ctx.textAlign='left';
   let y=H-(isTouch?186:104);
+  if(seconds>0){
+    ctx.fillStyle='#0b1b29d9';ctx.fillRect(15,y-11,104,23);
+    ctx.fillStyle='#85f4dc';ctx.fillText('洞明 · '+seconds+' 秒',25,y);
+    y-=26;
+  }
   for(let i=notes.length-1;i>=0;i--){
     const n=notes[i],left=n.until-G.t;
     if(left<=0){notes.splice(i,1);continue}

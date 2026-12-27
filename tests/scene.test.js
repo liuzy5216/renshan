@@ -47,7 +47,7 @@ test('原石阶走位无加减速，空地能放置栅栏',()=>{
   g.walls.length=0;
   g.rebuildSolids();
   assert.ok(g.buildOkAt('fence',x,y+120));
-  assert.ok(!g.buildOkAt('fence',x,y+165),'仍须给柚子屋留出空间');
+  assert.ok(g.buildOkAt('fence',x,y+165),'原有小屋已撤，空地可供搭建');
   for(const direction of ['w','s']){
     Object.assign(g.P,{x,y:y+110,vx:0,vy:0});
     g.input.keys={[direction]:true};

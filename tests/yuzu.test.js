@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runInContext } from 'node:vm';
-import { readFileSync } from 'node:fs';
 import { launch } from './launch.js';
 
 function start(store = {}) {
@@ -17,36 +16,19 @@ function visit(game) {
   game.P.y = game.home.kidY;
 }
 
-test('小屋显示归家倒计时，光球只会在跃起后被吃掉', () => {
-  const game = start();
-  game.Image = class {};
-  const scene = new URL('../js/scene.js', import.meta.url);
-  runInContext(readFileSync(scene, 'utf8'), game);
-  const labels = [];
-  game.ctx.fillText = text => labels.push(text);
-  game.G.elapsed = 80;
-  game.drawYuzuHome();
-  assert.match(labels.at(-1), /10 秒后回家/);
-  game.G.elapsed = 90;
-  game.drawYuzuHome();
-  assert.equal(labels.at(-1), '柚子的小屋');
-  const orbs = [];
-  game.ctx.ellipse = (x,y,r) => { if (r === 8 && y < -60) orbs.push(x) };
-  visit(game);
-  game.updateYuzu(.25);
-  game.drawYuzu();
-  assert.equal(orbs.length, 1);
-  game.updateYuzu(.25);
-  game.drawYuzu();
-  assert.equal(orbs.length, 1);
-  game.drawYuzuShield();
+test('开局只有向导，没有小屋阻挡，首领战后才出现柚子',()=>{
+  const g=start();visit(g);g.updateYuzu(1);
+  assert.deepEqual(Array.from(g.NPCS.filter(g.residentHere),n=>n.id),['guide']);
+  assert.equal(g.yuzuHere(),false);
+  assert.ok(!g.META.yuzu);
+  assert.ok(!g.hitWall(360,570,1));
+  g.G.bossKills=1;assert.equal(g.yuzuHere(),true);
+  g.updateYuzu(.25);assert.ok(!g.META.yuzu);
+  g.updateYuzu(.25);assert.equal(g.META.yuzu.hits,3);
 });
 
-test('小屋位于地表，可绕行且不会占住洞口，出门期间不触发护罩', () => {
-  const game = start();
-  const {x, y, wall} = game.home;
-  assert.ok(game.hitWall(x, y - 10, 1));
-  assert.ok(!game.walls.includes(wall));
+test('山口不占住洞口，出门期间不触发护罩', () => {
+  const game=start();game.G.bossKills=1;
   const cave = game.realmPassages.find(p => p.target === 'cave' && p.wild);
   assert.ok(!game.hitWall(cave.x, cave.y, game.P.r));
   game.G.elapsed = 75;
@@ -62,13 +44,13 @@ test('小屋位于地表，可绕行且不会占住洞口，出门期间不触�
   game.updateYuzu(.31);
   assert.equal(game.META.yuzu.hits, 3);
   game.enterPassage(cave);
-  assert.ok(!game.solids.includes(wall));
+  assert.ok(!game.yuzuHere());
 });
 
 test('星光罩跟随人物跨山图，跨维度时正常计时，到期后需等冷却结束', () => {
   const store = {};
   const game = start(store);
-  visit(game);
+  game.G.bossKills=1;visit(game);
   game.updateYuzu(.6);
   game.toTitle();
   game.createHero('听澜', 'flame');
@@ -84,7 +66,7 @@ test('星光罩跟随人物跨山图，跨维度时正常计时，到期后需�
   assert.equal(again.META.yuzu.hits, 0);
   assert.equal(again.META.yuzu.cd, 14);
   again.enterPassage(again.realmPassages.find(p => p.target === 'surface'));
-  again.home = game.home;
+  again.G.bossKills=1;again.home = game.home;
   visit(again);
   again.updateYuzu(1);
   assert.equal(again.META.yuzu.hits, 0);
@@ -94,7 +76,7 @@ test('星光罩跟随人物跨山图，跨维度时正常计时，到期后需�
 
 test('已有无敌帧不消耗星光罩，三次格挡之后恢复扣血', () => {
   const game = start();
-  visit(game);
+  game.G.bossKills=1;visit(game);
   game.updateYuzu(.6);
   const hp = game.P.hp;
   game.P.invuln = 1;

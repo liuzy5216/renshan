@@ -379,7 +379,7 @@ function interactTarget(){
   function cand(kind, o, rad){
     if(!o) return;
     var d=hyp(o.x-P.x, o.y-P.y);
-    if(d<rad && d<bd){ bd=d; best={kind:kind, o:o}; }
+    if(d<rad&&d<bd&&(!['npc','ruin','plate'].includes(kind)||clearSight(P.x,P.y,o.x,o.y))){ bd=d; best={kind:kind, o:o}; }
   }
   cand('bench', nearBench(), 96);
   cand('anvil', nearAnvil(), 96);
@@ -1066,7 +1066,6 @@ function rebuildSolids(){
   sunCache=null;
   solids.length=0;
   shotWalls.length=0;
-  if(realmId==='surface') solids.push(YUZU_HOME.wall);
   for(var i=0;i<walls.length;i++) solids.push(walls[i]);
   for(var j=0;j<builds.length;j++){
     var b=builds[j], d=BUILDS[b.type];
@@ -1096,7 +1095,6 @@ function buildOkAt(type, x, y){
   // 防止隔墙放置传送阵绕过封门，或把机关埋进自建墙中。
   const chunk=chunks[Math.floor(x/CHUNK)+','+Math.floor(y/CHUNK)];
   if(chunk?.vault&&sealStage(chunk.chest.seal)<3&&ptInRect(x,y,chunk.ruinRect,r))return false;
-  if(realmId==='surface' && hyp(x-YUZU_HOME.kidX,y-YUZU_HOME.kidY)<r+32) return false;
   if(realmPassages.some(function(gate){ return hyp(x-gate.x,y-gate.y)<r+70; })) return false;
   if(hyp(P.x-x, P.y-y) < r+16) return false;
   return true;

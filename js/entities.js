@@ -458,9 +458,9 @@ function bossAI(e, dt, d, ux, uy, mx, my, spd){
 function onBossKilled(e){
   if(e.sealedKing)winArena();
   const previous=huntStage();
-  if(G.bossKills===1)toast("机师公输翎已入驻营地");
+  if(G.bossKills===1)toast("机师公输翎已入驻山口");
   G.bossKills=(G.bossKills|0)+1;
-  if(G.bossKills===1)toast('铸甲隐士和牧人已入驻刃山营地');
+  if(G.bossKills===1)toast('铸甲隐士和牧人已入驻刃山山口');
   if(!G.killedBosses) G.killedBosses={};
   var bk=e.bk||'giant';
   G.killedBosses[bk]=(G.killedBosses[bk]|0)+1;
@@ -1095,6 +1095,7 @@ function computeMods(){
   if(m.windwalk > 0) m.speed *= (1 + 0.15*m.windwalk);
   // 兵器种类
   var wit=ITEMS[eq.blade], wt=activeForm()?'form':(wit&&wit.wtype)||'blade', WD=WTYPE[wt];
+  m.wallSight=!!bon.wallSight;
   m.wtype=wt;
   m.dmg*=WD.dmg;
   m.bladeLen*=WD.len;
@@ -1276,7 +1277,7 @@ function seedWanderers(){
 function updateSpawner(dt){
   G.threat = Math.min(20, 1 + Math.floor(G.elapsed/45));
   var ds = getDayState();
-  // 白天在营地附近只出现普通野兽，离开营地后按当地群系生成。
+  // 白天在山口附近只出现普通野兽，离开山口后按当地群系生成。
   var cap = spawnLimit(ds.isNight);
 
   var atCamp=realmId==='surface' && hyp(P.x-START.x,P.y-START.y)<330;
@@ -1295,31 +1296,33 @@ function updateSpawner(dt){
 }
 
 // ================= 玩家 =================
-function startSwing(power){
+function startSwing(power,art={}){
   if(activeForm())return;
   var m=G.mods;
   var dir=(P.swings%2===0)?1:-1;
   P.swings++;
-  var half=m.arc/2;
-  var a0=P.aim-half*dir, a1=P.aim+half*dir;
+  const aim=art.aim??P.aim,reach=m.bladeLen*(art.reach||1);
+  var half=art.spin?Math.PI:m.arc/2;
+  var a0=aim-half*dir, a1=aim+half*dir;
   P.swing={
-    t:0, dur:Math.min(0.16, m.swingCd*0.82),
+    reach,spin:art.spin,aim,t:0, dur:Math.min(0.16, m.swingCd*0.82),
     a0:a0, a1:a1, dir:dir, angle:a0, prev:a0,
     hits:new Set(), nodeHits:new Set(), dmg:m.dmg*power, half:half, echo:false
   };
   P.swingCd=m.swingCd;
-  slashes.push({a0:a0, a1:a1, dir:dir, life:0.26, max:0.26, r:m.bladeLen});
+  slashes.push({a0:a0, a1:a1, dir:dir, life:0.26, max:0.26, r:reach});
   SFX.swing();
+  if(art.follow)return;
 
   if(m.shock>0){
     rings.push({x:P.x,y:P.y,r:24,maxR:m.bladeLen*1.55,life:0.44,max:0.44,
       dmg:m.dmg*(0.30+0.15*m.shock), hit:new Set()});
   }
   if(m.throwB>0){
-    var aim=playerShotAim(),volley=new Map();
+    const bladeAim=playerShotAim(),volley=new Map();
     for(var i=0;i<m.throwB;i++){
       var spread=(i-(m.throwB-1)/2)*0.17;
-      spawnBlade(aim+spread, m.dmg*0.6,volley);
+      spawnBlade(bladeAim+spread, m.dmg*0.6,volley);
     }
   }
   if(m.fangs&&P.swings%4===0)soulShots(m.dmg,3,.21,1.1,'venom',3,8,'fangs');
@@ -1333,7 +1336,7 @@ function startSwing(power){
       var e=enemies[j];
       if(e.dead) continue;
       var dx=e.x-P.x, dy=e.y-P.y, d=hyp(dx,dy);
-      if(d>m.bladeLen*0.9+e.r) continue;
+      if(d>m.bladeLen*0.9+e.r||!clearSight(P.x,P.y,e.x,e.y))continue;
       var ang=Math.atan2(dy,dx);
       if(Math.abs(normAng(ang-(P.aim+Math.PI)))<=bh){
         hitEnemy(e, m.dmg*0.45*m.back, {melee:true,angle:ang});
@@ -1362,12 +1365,13 @@ function updateSwing(dt){
     var e=enemies[i];
     if(e.dead || s.hits.has(e.id)) continue;
     var dx=e.x-P.x, dy=e.y-P.y, d=hyp(dx,dy);
-    if(d>m.bladeLen+e.r*0.85) continue;
+    if(d>s.reach+e.r*0.85||!clearSight(P.x,P.y,e.x,e.y))continue;
     var ang=Math.atan2(dy,dx);
-    if(angInSweep(ang, s.prev, a, s.dir, 0.07)){
+    if(s.spin||angInSweep(ang, s.prev, a, s.dir, 0.07)){
+      if(s.spin)applySoulEffect(e,'push');
       s.hits.add(e.id);
       const weapon=META.equip.blade;
-      const tip=m.wtype==='spear'&&d>m.bladeLen*.76;
+      const tip=m.wtype==='spear'&&d>s.reach*.76;
       if(weapon==='spear2'&&tip||weapon==='sword_han')applySoulEffect(e,'slow');
       if(weapon==='axe2'||weapon==='blade2')applySoulEffect(e,'bleed');
       if(weapon==='sword_yu'&&s.hits.size===1)soulGuard(.19);
@@ -1422,7 +1426,7 @@ function updateSwing(dt){
         var e2=enemies[j];
         if(e2.dead) continue;
         var dx2=e2.x-P.x, dy2=e2.y-P.y, d2=hyp(dx2,dy2);
-        if(d2>m.bladeLen*0.88+e2.r) continue;
+        if(d2>m.bladeLen*0.88+e2.r||!clearSight(P.x,P.y,e2.x,e2.y))continue;
         var ang2=Math.atan2(dy2,dx2);
         if(Math.abs(normAng(ang2-P.aim))<=half) hitEnemy(e2, s.dmg*0.55, {melee:true,angle:ang2});
       }
@@ -1523,6 +1527,7 @@ function chainLightning(){
 
 function tryDash(){
   if(G.state!=='playing' || P.dashCd>0 || P.dashT>0) return;
+  cancelHand();
   var mv=moveVector();
   var dx=mv.x, dy=mv.y;
   if(hyp(dx,dy)<0.1){ dx=Math.cos(P.aim); dy=Math.sin(P.aim); }
@@ -1568,6 +1573,7 @@ function triggerUltimateRelics(){
 function tryUltimate(){
   if(G.state!=='playing') return;
   if(G.rage<100 || P.ultT>0) return;
+  cancelHand();
   var sp = typeof equippedSoulProfile === 'function' ? equippedSoulProfile() : null;
   if(sp && typeof castMonsterUltimate === 'function'){
     if(sp.id==='stormbird' && !nearestEnemyTo(P.x,P.y,435)){ toast('附近没有落雷目标'); return; }
@@ -1764,11 +1770,11 @@ function killEnemy(e){
   if(e.lair){e.lair.state='done';bossDone[e.lair.key]=1}
   G.kills++;
   if(G.kills===3)toast('筑师鲁七已入驻 · 带木石和藤请他盖房');
-  if(G.kills===8)toast('图师墨衡已来到营地');
+  if(G.kills===8)toast('图师墨衡已来到山口');
   recordHunt(e);
   skySeedReward(e);
   frontierDrop(e);
-  if(G.kills===5&&!G.foundVault)toast('多宝已经在刃山营地摆摊');
+  if(G.kills===5&&!G.foundVault)toast('多宝已经在刃山山口摆摊');
   earnCoins(enemyCoins(e)*(conditions().event==='金风'?2:1),e.x,e.y);
   if(e.type!=='boss')gainXp((e.xp||1)*4);
   G.rage=Math.min(100, G.rage + (e.type==='boss'?24:7)*(1+0.45*G.mods.wrath));
@@ -1911,7 +1917,7 @@ function update(dt){
   updateEnemies(dt);
   if(G.state==='dead')return;
   if(!G.annex)updateBuilds(dt);
-  tickCompanion(dt);tickBombs(dt);updateShells(dt);
+  tickCompanion(dt);tickBombs(dt);updateShells(dt);tickFields(dt);
   updateBullets(dt);
   if(G.state==='dead')return;
   updateHazards(dt);
@@ -2012,7 +2018,7 @@ function updateEnemies(dt){
     }
 
     var dx=P.x-e.x, dy=P.y-e.y, d=hyp(dx,dy)||1;
-    // 初入山的白天，让营地里的人能先辨认入口。离开青石圈或挥刀后解除。
+    // 初入山的白天，让山口里的人能先辨认入口。离开出生点或挥刀后解除。
     if(G.campGrace && d<310 && e.hp===e.maxHp && e.type!=='boss'){
       e.face=Math.atan2(dy,dx);
       continue;
