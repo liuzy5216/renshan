@@ -175,3 +175,63 @@ test('三件神话饰品能重铸并同时佩戴，分别联动闪身、挥斩�
     g.drawBullets();
   }
 });
+
+test('全首领增大体型和常速，蓄力、释放、分段落地和图鉴均可绘制',()=>{
+  const g=battle();
+  for(const [id,d] of Object.entries(g.BOSSDEF)){
+    g.enemies.length=0;
+    const e=g.spawnBoss(id,g.P.x+150,g.P.y);
+    assert.ok(e.r>d.r&&e.speed>(76+1.25*d.speed+8*d.tier)*1.2,id);
+    e.appear=1;e.mode='wind';e.windT=.18;e.dashAngle=1;e.windSpan=.4;
+    assert.ok(g.bossMotion(e).wind>.5);g.drawCreature(e);
+    e.mode='dash';g.danger(e);g.drawCreature(e);
+    e.mode='walk';g.codexPortrait(g.cv,id,true);
+    const moves=runInContext('BOSS_MOVES.'+id,g);
+    for(const move of moves){
+      e.pattern={x:g.P.x,y:g.P.y,angle:.1,move,time:0,end:move.end};
+      for(const z of move.zones){
+        e.pattern.time=z.at-.05;assert.ok(g.bossMotion(e).wind>.8);g.drawCreature(e);
+        e.pattern.time=z.at+.05;assert.ok(g.bossMotion(e).hit>.7);g.drawCreature(e);g.danger(e);
+      }
+    }
+  }
+});
+
+test('撤离祭坛即使首领在身旁也结束战斗，不结算奖励，不清除无关怪物与弹道',()=>{
+  const g=battle(),{P}=g;
+  const e=g.spawnBoss('cthulhu',P.x+50,P.y);
+  const outside=g.spawnEnemy('wolf',P.x+80,P.y);
+  const add=g.spawnEnemy('tentacle',e.x,e.y,e);
+  e.altar={x:P.x-300,y:P.y,key:'test:altar'};
+  e.hp=1;e.burnT=2;e.burnDps=100;
+  g.markStrike(e,P.x,P.y,75,.15,2);
+  g.bossShoot(e,0,10,2);g.bossShoot(add,0,20,2);g.bossShoot(outside,0,30,1);
+  g.fireProjectile(add,.5,100,{foe:true,life:1,dmg:11,r:5});
+  g.spawnHazard('eldritch',P.x,P.y,38,2,10,e);
+  g.spawnHazard('fire',P.x,P.y,38,2,10,outside);
+  g.soulWarning(e.x,e.y,42,.6,e);g.spawnBolt(e,P,.3,0,0,e);
+  const before=[g.G.kills,g.G.bossKills,g.META.coins,g.drops.length];
+  P.x=e.altar.x+839;e.x=P.x+40;g.checkBattles();g.drawBattleEdge(e);
+  assert.equal(g.hasBoss(),true);
+  P.x+=2;g.updateEnemies(.05);
+  assert.ok(!g.hasBoss()&&e.dead&&add.dead&&!e.altar.cleared&&!g.bossDone[e.altar.key]);
+  assert.deepEqual([g.G.kills,g.G.bossKills,g.META.coins,g.drops.length],before);
+  assert.ok(!g.bossBusy()&&g.$('bossHud').hidden);
+  assert.ok(g.enemies.includes(outside)&&g.bullets.length===1&&g.hazards.length===1);
+  assert.ok(!g.bolts.length&&!g.rings.length&&!e.marks.length);
+});
+
+test('野外距离和开战场地分别判断，死亡打断阶段技能与祭坛仪式',()=>{
+  const g=battle(),{P}=g;
+  const a=g.spawnBoss('wolfking',P.x+200,P.y);
+  a.x=P.x+961;g.updateEnemies(.01);
+  assert.ok(a.dead&&!g.hasBoss());
+  const b=g.spawnBoss('kiln',P.x+200,P.y);
+  P.y+=841;b.y=P.y;g.update(.01);assert.ok(b.dead&&!g.hasBoss());
+  const e=g.spawnBoss('asura_king',P.x+145,P.y);
+  e.hp=e.maxHp*.2;g.updateBossMove(e,.34,145);
+  g.bossShoot(e,.3,135,9);g.spawnHazard('fire',e.x,e.y,37,5,3,e);
+  g.altars.push({ritT:1});g.die();
+  assert.ok(!g.hasBoss()&&!g.bossBusy()&&!e.pattern&&e.dead&&!g.bullets.length&&!g.hazards.length);
+  assert.equal(g.G.bossKills,0);assert.ok(g.$('bossHud').hidden);
+});

@@ -586,7 +586,7 @@ function useItem(id){
     if(bagOpen)closeBag();
     P.x=landing.x;P.y=landing.y;P.vx=P.vy=P.dashT=0;
     P.invuln=Math.max(P.invuln||0,2);
-    syncWorld(true); resolveWalls(P,P.r); updateCam(1);
+    syncWorld(true); resolveWalls(P,P.r); checkBattles();updateCam(1);
     for(var si=0;si<24;si++) parts.push(makePart(P.x+rand(-30,30), P.y+rand(-30,30), rand(-60,60), rand(-100,-10), rand(2,5), 'ink', rand(0.4,0.8)));
     pushText(P.x, P.y-46, 0, '秘境传送', 16, false);
     banner(it.vault||'机关遗迹',it.vault?'从南门进入，靠近地印按 E':'从南门进入，按门上的次序点亮三印');
@@ -600,11 +600,11 @@ function useItem(id){
   } else if(it.summon){
     var bx=arrival.x,by=arrival.y;
     if(bagOpen)closeBag();
-    spawnBoss(it.summon, bx, by);
+    const summoned=spawnBoss(it.summon, bx, by);
     banner(it.name+' 生效！', (BOSSDEF[it.summon]?BOSSDEF[it.summon].name:'妖王')+'已踏入战场');
     pushText(P.x, P.y-34, 0, '召唤 · '+(BOSSDEF[it.summon]?BOSSDEF[it.summon].name:'妖'), 14, true);
     G.shake=Math.max(G.shake, 12);
-    rings.push({x:bx, y:by, r:15, maxR:220, life:0.6, max:0.6, dmg:0, hit:new Set(), ink:true});
+    rings.push({encounter:summoned.id,x:bx, y:by, r:15, maxR:220, life:0.6, max:0.6, dmg:0, hit:new Set(), ink:true});
   } else {
     P.hp=Math.min(P.maxHp, P.hp+(it.heal||0));
     if(it.rage) G.rage=Math.min(100, (G.rage||0)+it.rage);
@@ -1216,11 +1216,9 @@ function die(){
   if(buildMode)endBuild();
   if(G.state==='dead') return;
   G.state='dead';G.towers=[];
+  checkBattles(true);
   if(G.arena)unsealArena();
-  for(let j=enemies.length-1;j>=0;j--){
-    const e=enemies[j];
-    if(e.type==='boss'){e.dead=true;enemies.splice(j,1)}
-  }
+  for(const a of altars)a.ritT=0;
   bullets.length=hazards.length=0;G.skyStrike=null;G.meteors=[];syncBossHUD();
   input.attack=false;
   document.body.classList.remove('running');
@@ -1339,6 +1337,7 @@ function teleportTo(b){
   P.x=b.x; P.y=b.y-26;
   P.vx=0; P.vy=0; P.invuln=Math.max(P.invuln||0, 1.0);
   syncWorld(true);
+  checkBattles();
   updateCam(1);
   closeMap();
   for(var i=0;i<24;i++){
@@ -1481,8 +1480,8 @@ function drawMinimap(){
   recordSteps();
   var mm=clamp(W*0.17,82,152);
   var x=W-mm-18, y=W<=460?110:(W<=850?72:64);
-  // 窄屏下首领条占用第二行，地图紧跟在血条下方。
-  if(W<=700&&!$('bossHud').hidden)y=(H<=550&&W>460?110:190)+($('bossCast').hidden?0:34);
+  // 狭窄的战场留给弹幕与落点。仍记录足迹，也可以随时打开大地图。
+  if((W<=700||H<500)&&!$('bossHud').hidden)return;
   var half=mm*2.5, sc=mm/(half*2);
   ctx.save();
   ctx.fillStyle='rgba(233,225,206,0.88)';

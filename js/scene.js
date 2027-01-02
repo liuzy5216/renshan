@@ -1,5 +1,8 @@
 // 正交相机：地平面压缩，立面沿屏幕竖轴向上。
-function sceneZoom(){return clamp(Math.min(W/850,H/585),.87,1.36)}
+function sceneZoom(){
+  const scale=clamp(Math.min(W/850,H/585),.87,1.36);
+  return scale*(1-(W<600 ? .21 : .13)*(cam.battle||0));
+}
 function worldPoint(x,y){
   const z=sceneZoom();
   return {x:cam.x+W/2+(x-W/2)/z,y:cam.y+H/2+(y-H/2)/(z*PITCH)};
@@ -307,18 +310,22 @@ function drawRelief(w){
 }
 
 function danger(e){
+  const tint=e.bk?BOSS_SHOTS[e.bk].color:null;
+  if(tint&&(e.mode==='dash'||e.rush?.wind<=0))paintChargeWake(e);
   if(e.rush){
     const rush=e.rush,d=rush.left,r=e.r;
     ctx.save();ctx.translate(e.x,e.y-groundZ(e.x,e.y));ctx.rotate(rush.angle);
     if(rush.wind>0){
-      inkShape('#d7463065',0,-r,d,-r,d,r,0,r);
+      inkShape('#47122484',0,-r,d,-r,d,r,0,r);
+      const fill=d*clamp(1-rush.wind/.4,0,1);
+      inkShape(tint+'70',0,-r,fill,-r,fill,r,0,r);
       inkShape('#ffe5ad',0,-1,d-20,-1,d-24,-13,d,0,d-24,13,d-20,1,0,1);
-    }else inkShape('#ffe4aa99',0,-r,-120,0,0,r);
+    }
     ctx.restore();
   }
   if(e.pattern)drawBossPattern(e);
   if(e.marks)for(const m of e.marks){
-    const color=m.kind==='poison'?'#beef65':m.kind==='eye'?'#e4a0ff':'#ff6137';
+    const color=tint||'#ff6137';
     terrainCircle(m.x,m.y,m.r);
     ctx.fillStyle='#7f20185e';ctx.fill();
     ctx.strokeStyle=color;ctx.lineWidth=3;ctx.stroke();
@@ -334,7 +341,11 @@ function danger(e){
     const a=e.cast||{x:e.tx,y:e.ty,r:e.landRadius||120};
     terrainCircle(a.x,a.y,a.r);
     ctx.fillStyle='#ce331d52';ctx.fill();
-    ctx.strokeStyle='#f73f24';ctx.lineWidth=3;ctx.stroke();
+    ctx.strokeStyle=tint||'#f73f24';ctx.lineWidth=3;ctx.stroke();
+    if(tint&&e.cast){
+      terrainCircle(a.x,a.y,a.r*clamp(1-a.time/a.delay,0,1));
+      ctx.fillStyle=tint+'65';ctx.fill();
+    }
   }else{
     ctx.translate(e.x,e.y-groundZ(e.x,e.y));ctx.rotate(e.dashAngle??Math.atan2(P.y-e.y,P.x-e.x));
     const r=e.r,d=e.type==='boss'?hyp(e.dvx,e.dvy)*e.dashT:(e.chargeLength||205);
@@ -343,30 +354,6 @@ function danger(e){
   }
   ctx.restore();
 }
-// 同一套攻击时钟驱动蓄势、发射和收势。兽类压低身形，翼类升空，重型首领抡起双臂。
-function bossGesture(e,pose,side){
-  const r=e.r,k=Math.min(1,pose),s=side<0?-1:1;
-  switch(e.bk){
-    case 'wolfking':case 'flame':case 'sunhart':case 'mandrill':
-      ctx.translate(-s*r*.42*k,r*.2*k);ctx.rotate(-s*.21*k);ctx.scale(1+.2*k,1-.24*k);break;
-    case 'stormbird':case 'bloodbat':case 'whale':
-      ctx.translate(-s*r*.2*k,-r*.8*k);ctx.rotate(s*k*.34);ctx.scale(1-.14*k,1+.17*k);break;
-    case 'jiao':case 'jormungandr':case 'cthulhu':
-      ctx.translate(Math.sin(e.t*7)*r*k*.36,-r*.48*k);ctx.rotate(Math.sin(e.t*5)*.36*k);break;
-    case 'giant':case 'kiln':case 'asura_king':
-      for(let j=0;j<(e.bk==='asura_king'?3:1);j++)for(let sign of [-1,1]){
-        ctx.save();ctx.rotate(sign*(.35+j*.6-k*1.3));
-        inkShape('#2a2326',sign*r*.35,-5,sign*r*1.48,-13,sign*r*1.4,11,sign*r*.55,10);
-        inkOval(sign*r*1.45,0,r*.35,r*.32,BOSS_SHOTS[e.bk].color);
-        ctx.restore();
-      }
-      ctx.translate(-s*r*.21*k,-r*.28*k);ctx.rotate(s*.14*k);break;
-    case 'clocklord':case 'lotus':
-      ctx.rotate(k*(e.bk==='lotus'?-.7:1.1));ctx.scale(1+k*.13,1+k*.13);break;
-    default:
-      ctx.translate(0,-r*.43*k);ctx.rotate(s*.28*k);ctx.scale(1+.16*k,1+.1*k);
-  }
-}
 function beastSprite(e,i){
   const wind=e.mode==='wind'||e.cast||e.rush?.wind>0, hit=Math.max(0,e.flash||0),r=e.r;
   ctx.save();
@@ -374,23 +361,20 @@ function beastSprite(e,i){
     ctx.beginPath();ctx.arc(e.x,e.y,r+8,0,TAU);
     ctx.strokeStyle='#ffdc77';ctx.lineWidth=2.6;ctx.stroke();
   }
-  uprightAt(e.x,e.y,r*.51+Math.sin(e.t*6)*1.1);
-  if(wind){ctx.translate(Math.sin(e.t*58)*1.5,r*.13);ctx.scale(1.12,.81)}
   const boss=e.type==='boss';
-  const pulse=e.pattern?Math.max(0,Math.sin(e.pattern.time*Math.PI/e.pattern.end)):0;
-  const kick=(e.recoil||0)/.23,pose=(pulse*.8+kick)*(boss?1:.21);
-  if(pose){
-    const angle=e.face??0,side=Math.cos(angle);
-    if(boss)bossGesture(e,pose,side);
-    else{
-      ctx.translate(-side*pose*r*.3,-pose*r*.28);
-      ctx.rotate(pose*.19*side);
-      ctx.scale(1+pose*.14,1-pose*.09);
+  uprightAt(e.x,e.y,(boss?bossLift(e):r*.51)+Math.sin(e.t*6)*1.1);
+  if(!boss){
+    if(wind){ctx.translate(Math.sin(e.t*58)*1.5,r*.13);ctx.scale(1.12,.81)}
+    const pose=(e.recoil||0)/.23*.21;
+    if(pose){
+      ctx.translate(-Math.cos(e.face??0)*pose*r*.3,-pose*r*.28);
+      ctx.rotate(pose*.19);ctx.scale(1+pose*.14,1-pose*.09);
     }
   }
   if(hit){ctx.scale(1+hit,1-hit)}
-  if(e.mode==='dash')ctx.transform(1,0,-Math.sign(e.dvx||0)*.28,1,0,0);
+  if(!boss&&e.mode==='dash')ctx.transform(1,0,-Math.sign(e.dvx||0)*.28,1,0,0);
   ctx.translate(-e.x,-e.y);
+  if(boss&&e.y>P.y&&e.y-P.y<(bossCrown(e)+bossLift(e))/PITCH&&Math.abs(e.x-P.x)<e.r*1.9)ctx.globalAlpha*=.58;
   if(e.conceal&&G.power?.id!=='horus'){
     ctx.globalAlpha*=1-(inSight(e)?.28:.93)*e.conceal;
     drawCreature(e);
@@ -463,6 +447,7 @@ function drawMountain(){
       ctx.restore();
     }
     if(yuzuHere()&&canSee(YUZU_HOME.kidX,YUZU_HOME.kidY)&&(!yuzuAway()||yuzuLeaping()))prop(YUZU_HOME.kidX,YUZU_HOME.kidY,12,drawYuzu);
+    for(const e of enemies)if(e.type==='boss'&&!e.dead)drawBattleEdge(e);
     drawSunShadows(field);
     drawStrike();
     for(const c of chests)if(c.seal&&visible(c.x,c.y,640,660))drawSeals(c);
@@ -492,7 +477,8 @@ function drawMountain(){
     enemies.forEach((e,i)=>{
       if(e.dead||!canSee(e.x,e.y))return;
       danger(e);
-      prop(e.x,e.y,e.r,()=>beastSprite(e,i),0,e.y,e.r*1.6,e.conceal);
+      const size=e.type==='boss'?e.r*1.43:e.r;
+      prop(e.x,e.y,size,()=>beastSprite(e,i),0,e.y,size*1.6,e.conceal);
     });
     const pet=G.companion;
     if(pet&&!pet.mount&&canSee(pet.x,pet.y))prop(pet.x,pet.y,14,()=>drawCompanion(pet),0,pet.y,20);

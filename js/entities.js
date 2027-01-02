@@ -14,13 +14,15 @@ function spawnBoss(bk, x, y){
   var e=spawnEnemy('boss', x, y);
   var bkills=bossPressure();
   var sc=(1+.23*bkills)*(1+Math.min(12,G.threat)*.028);
-  e.bk=bk; e.name=d.name; e.r=d.r;
+  e.bk=bk; e.name=d.name; e.r=bossRadius(bk);
   e.hp=e.maxHp=Math.round(d.hp*2.16*sc);
-  e.speed=76+d.speed*1.25+8*d.tier; e.dmg=d.dmg*(1+.075*bkills); e.xp=d.xp;
+  e.origin={x:P.x,y:P.y};e.encounter=e.id;
+  e.face=shotAngle(e,P);
+  e.speed=bossPace(d); e.dmg=d.dmg*(1+.075*bkills); e.xp=d.xp;
   e.phase=1; e.appear=0.2; e.mode='walk'; e.cd=1.6; e.cd2=5; e.trail=[]; e.hop=0;
-  if(bk==='jormungandr'){
+  if(bk==='jormungandr'||bk==='jiao'){
     const a=shotAngle(e,P),dx=Math.cos(a),dy=Math.sin(a);
-    for(let i=0;i<11;i++){
+    for(let i=0;i<(bk==='jiao'?10:14);i++){
       const bend=e.r*.64*Math.sin(i*.62),back=i*e.r*.35;
       e.trail.push({x:x-dx*back-dy*bend,y:y-dy*back+dx*bend});
     }
@@ -42,14 +44,17 @@ function fireProjectile(from,angle,speed,shot,offset=0){
   shot.y=from.y+dy*offset;
   shot.vx=dx*speed;
   shot.vy=dy*speed;
+  if(shot.foe&&from.encounter)shot.encounter=from.encounter;
   if(from.type)from.recoil=.23;
   bullets.push(shot);
 }
 function bossShoot(e, ang, spd, dmg, opt){
   opt=opt||{};
+  if(e.dead)return;
   if(SFX.volley) SFX.volley(e);
   const shot={r:opt.r||7,dmg,life:opt.life||3.6,foe:true,frost:!!opt.frost,col:opt.col,homing:opt.homing||0};
   // 普通妖物也会调用这个发射函数，只有首领的招式使用专属弹道。
+  shot.encounter=e.encounter;
   if(e.bk){
     shot.bossId=e.bk;
     shot.myth=true;
@@ -72,8 +77,9 @@ function steerBossShot(b,dt){
   b.vy=Math.sin(angle)*speed;
 }
 var hazards = [];
-function spawnHazard(type, x, y, r, dur, dps){
-  hazards.push({type:type, x:x, y:y, r:r, life:dur, max:dur, dps:dps, tick:.42});
+function spawnHazard(type, x, y, r, dur, dps,from){
+  if(from?.dead)return;
+  hazards.push({encounter:from?.encounter,type:type, x:x, y:y, r:r, life:dur, max:dur, dps:dps, tick:.42});
 }
 // 预警留在施法者身上。首领被击败或玩家换境后，不会再有无来源的延迟命中。
 function markStrike(e,x,y,r,delay,mult,kind='impact'){
@@ -82,29 +88,30 @@ function markStrike(e,x,y,r,delay,mult,kind='impact'){
 }
 function resolveStrikes(e,dt){
   if(!e.marks)return;
-  for(let i=e.marks.length-1;i>=0;i--){
+  for(let i=e.marks.length-1;i>=0&&!e.dead;i--){
     const m=e.marks[i];
     m.left-=dt;
     if(m.left>0)continue;
     e.marks.splice(i,1);
     const {x,y,r,kind,mult}=m;
-    soulWarning(x,y,r,.26);
+    e.impact=.27;
+    soulWarning(x,y,r,.26,e);
     if(kind==='poison'){
-      spawnHazard('poison',x,y,r,4.5,e.dmg*mult);
+      spawnHazard('poison',x,y,r,4.5,e.dmg*mult,e);
     }else if(kind==='ice'){
-      spawnHazard('frost',x,y,r,2.2,e.dmg*mult);
+      spawnHazard('frost',x,y,r,2.2,e.dmg*mult,e);
       for(let j=0;j<8;j++)bossShoot(e,j*TAU/8,190,e.dmg*.5,{origin:m,life:2.6,frost:true});
     }else if(kind==='chill'){
       if(P.invuln<=0&&hyp(P.x-x,P.y-y)<r)P.slowT=Math.max(P.slowT||0,1.65);
     }else{
       if(hyp(P.x-x,P.y-y)<r)hurtPlayer(e.dmg*mult,x,y,true);
-      if(kind==='eye')spawnBolt(m,m,.25,220);
+      if(kind==='eye')spawnBolt(m,m,.25,220,0,e);
       G.shake=Math.max(G.shake,5);
     }
   }
 }
 function windUp(e,angle,speed,time,delay){
-  e.mode='wind';e.windT=delay*.9;e.dashT=time;e.dashAngle=angle;
+  e.mode='wind';e.windT=e.windSpan=delay*.9;e.dashT=time;e.dashAngle=angle;
   e.dvx=Math.cos(angle)*speed;e.dvy=Math.sin(angle)*speed;
 }
 function tickRush(e,dt){
@@ -123,6 +130,7 @@ function tickRush(e,dt){
 }
 function bossAI(e, dt, d, ux, uy, mx, my, spd){
   resolveStrikes(e,dt);
+  if(e.dead)return;
   var bk=e.bk||'giant', a=shotAngle(e,P), k, q;
   if(e.rush){tickRush(e,dt);return}
   if(updateBossMove(e,dt,d))return;
@@ -201,10 +209,10 @@ function bossAI(e, dt, d, ux, uy, mx, my, spd){
       e.cd2=enrage?5.5:9.0;
       if(countAlive()<MAX_FOES){
         var spawnN = Math.min(MAX_FOES-countAlive(),enrage?2:1);
-        for(k=0;k<spawnN;k++){ var m=spawnEnemy(Math.random()<0.6?'wolf':'dog', e.x+rand(-55,55), e.y+rand(-55,55)); m.appear=0.4; }
+        for(k=0;k<spawnN;k++){ var m=spawnEnemy(Math.random()<0.6?'wolf':'dog', e.x+rand(-55,55), e.y+rand(-55,55),e); m.appear=0.4; }
       }
       e.hp = Math.min(e.maxHp, e.hp + e.maxHp*0.025); // 月圆狼嚎自愈
-      rings.push({x:e.x, y:e.y, r:18, maxR:180, life:0.5, max:0.5, dmg:0, hit:new Set(), ink:true});
+      rings.push({encounter:e.encounter,x:e.x, y:e.y, r:18, maxR:180, life:0.5, max:0.5, dmg:0, hit:new Set(), ink:true});
       for(k=0;k<(enrage?12:8);k++) bossShoot(e, k/(enrage?12:8)*TAU, 190, e.dmg*0.45);
       pushText(e.x, e.y-e.r-24, 0, enrage?'月啸狂嚎！':'嗷——', 18, true);
     }
@@ -224,7 +232,7 @@ function bossAI(e, dt, d, ux, uy, mx, my, spd){
         e.cd2=enrage?3.8:5.8;
         // 全场地火点燃灼烧
         var fireCnt = enrage ? 5 : 3;
-        for(k=0;k<fireCnt;k++) spawnHazard('fire', P.x+rand(-220,220), P.y+rand(-180,180), 54, 6.0, e.dmg*0.45);
+        for(k=0;k<fireCnt;k++) spawnHazard('fire', P.x+rand(-220,220), P.y+rand(-180,180), 54, 6.0, e.dmg*0.45,e);
       }
     } else if(e.mode==='wind'){
       e.windT-=dt;
@@ -234,7 +242,7 @@ function bossAI(e, dt, d, ux, uy, mx, my, spd){
     } else {
       e.x+=e.dvx*dt; e.y+=e.dvy*dt; e.dashT-=dt;
       // 地狱烈焰冲刺路径留火
-      if((e.fireTick=(e.fireTick||0)-dt)<=0){spawnHazard('fire',e.x,e.y,40,4.5,e.dmg*.4);e.fireTick=.08}
+      if((e.fireTick=(e.fireTick||0)-dt)<=0){spawnHazard('fire',e.x,e.y,40,4.5,e.dmg*.4,e);e.fireTick=.08}
       if(Math.random()<0.7) parts.push(makePart(e.x, e.y, rand(-20,20), rand(-20,20), rand(3,6), 'ember', 0.4));
       if(hitWall(e.x,e.y,e.r*0.8)){ e.dashT=0; damageWall(e.x, e.y, e.r+14, e.dmg*3); }
       if(e.dashT<=0){
@@ -270,7 +278,7 @@ function bossAI(e, dt, d, ux, uy, mx, my, spd){
       if(kk>=1){
         e.mode='walk'; e.cd=enrage?1.7:3.0; e.hop=0;
         var shockR=e.landRadius;
-        rings.push({x:e.x, y:e.y, r:16, maxR:shockR, life:0.48, max:0.48, dmg:0, hit:new Set(), ink:true});
+        rings.push({encounter:e.encounter,x:e.x, y:e.y, r:16, maxR:shockR, life:0.48, max:0.48, dmg:0, hit:new Set(), ink:true});
         if(hyp(P.x-e.x, P.y-e.y)<shockR) hurtPlayer(e.dmg*(enrage?1.35:1.15), e.x, e.y,true);
         damageWall(e.x, e.y, e.r+30, 80);
         resolveWalls(e, e.r*0.84);
@@ -292,7 +300,7 @@ function bossAI(e, dt, d, ux, uy, mx, my, spd){
     if(e.cd2<=0){
       e.cd2=enrage?3.4:5.5;
       // 喷吐毒潭腐蚀地面
-      spawnHazard('poison', P.x+rand(-90,90), P.y+rand(-90,90), enrage?68:54, 7.5, e.dmg*0.42);
+      spawnHazard('poison', P.x+rand(-90,90), P.y+rand(-90,90), enrage?68:54, 7.5, e.dmg*0.42,e);
       var swirlN = enrage ? 20 : 12;
       for(k=0;k<swirlN;k++) bossShoot(e, k/swirlN*TAU+e.t*1.2, 165, e.dmg*0.45, {col:'water'});
     }
@@ -340,11 +348,11 @@ function bossAI(e, dt, d, ux, uy, mx, my, spd){
       var tentCnt = Math.min(MAX_FOES-countAlive(),enrage?2:1);
       if(tentCnt>0){
         for(k=0;k<tentCnt;k++){
-          var tm=spawnEnemy('tentacle', P.x+rand(-190,190), P.y+rand(-160,160));
+          var tm=spawnEnemy('tentacle', P.x+rand(-190,190), P.y+rand(-160,160),e);
           if(tm){ tm.appear=0.2; tm.hp*=0.65; tm.maxHp*=0.65; }
         }
       }
-      for(k=0;k<(enrage?5:3);k++) spawnHazard('eldritch', P.x+rand(-200,200), P.y+rand(-160,160), 56, 5.5, e.dmg*0.48);
+      for(k=0;k<(enrage?5:3);k++) spawnHazard('eldritch', P.x+rand(-200,200), P.y+rand(-160,160), 56, 5.5, e.dmg*0.48,e);
     }
     if(e.cd3<=0 && d<520){
       e.cd3=enrage?3.4:5.4;
@@ -427,31 +435,25 @@ function bossAI(e, dt, d, ux, uy, mx, my, spd){
       if(kj>=1){
         e.mode='walk'; e.cd=enrage?2.0:3.3; e.hop=0;
         var jShock=e.landRadius;
-        rings.push({x:e.x, y:e.y, r:20, maxR:jShock, life:0.55, max:0.55, dmg:0, hit:new Set(), ink:true});
+        rings.push({encounter:e.encounter,x:e.x, y:e.y, r:20, maxR:jShock, life:0.55, max:0.55, dmg:0, hit:new Set(), ink:true});
         if(hyp(P.x-e.x, P.y-e.y)<jShock) hurtPlayer(e.dmg*(enrage?1.3:1.15), e.x, e.y,true);
         damageWall(e.x, e.y, e.r+36, 95);
         resolveWalls(e, e.r*0.84);
         G.shake=Math.max(G.shake, 14);
-        spawnHazard('poison', e.x, e.y, 76, 5.5, e.dmg*0.45);
+        spawnHazard('poison', e.x, e.y, 76, 5.5, e.dmg*0.45,e);
         for(k=0;k<(enrage?16:10);k++) bossShoot(e, k/(enrage?16:10)*TAU, 200, e.dmg*0.5, {col:'poison'});
       }
     }
   }
-  if(bk==='jormungandr'){
-    // 相邻鳞节保持间距，腾跃和急转时仍然连贯。命中判定集中在头部。
-    let prev=e;
-    for(const segment of e.trail){
-      const a=shotAngle(prev,segment);
-      segment.x=prev.x+Math.cos(a)*e.r*.39;
-      segment.y=prev.y+Math.sin(a)*e.r*.39;
-      prev=segment;
-    }
-  }else if(bk==='jiao'){
-    const last=e.trail[0];
-    if(!last||hyp(last.x-e.x,last.y-e.y)>8){
-      e.trail.unshift({x:e.x,y:e.y});
-      if(e.trail.length>10)e.trail.pop();
-    }
+}
+// 在本帧移动和碰撞结束后跟随头部，冲锋和跃击也不会把蛇身留在身后。
+function followSerpent(e){
+  let prev=e;
+  for(const segment of e.trail){
+    const a=shotAngle(prev,segment);
+    segment.x=prev.x+Math.cos(a)*e.r*.43;
+    segment.y=prev.y+Math.sin(a)*e.r*.43;
+    prev=segment;
   }
 }
 
@@ -626,20 +628,7 @@ function doNpcTrade(tid){
   saveMeta(); metaDirty=true;
   renderBag(); renderMats(); syncHUD();
 }
-function drawBlobBoss(e, look, col, r, ctx){
-  var k;
-  if(look==='flame' || look==='frost'){
-    for(k=0;k<10;k++){
-      var aa=k/10*TAU+e.t*(look==='flame'?0.8:0.2);
-      var ln=r*(look==='flame' ? 1.35+0.15*Math.sin(e.t*9+k*1.7) : 1.4);
-      ctx.fillStyle= look==='flame' ? 'rgba(214,96,40,0.85)' : 'rgba(236,244,250,0.95)';
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(aa-0.18)*r*0.9, Math.sin(aa-0.18)*r*0.9);
-      ctx.lineTo(Math.cos(aa)*ln, Math.sin(aa)*ln);
-      ctx.lineTo(Math.cos(aa+0.18)*r*0.9, Math.sin(aa+0.18)*r*0.9);
-      ctx.fill();
-    }
-  }
+function drawInkBody(e, look, col, r, ctx){
   ctx.beginPath();
   for(var s=0;s<=12;s++){
     var ang=s/12*TAU, rr=r*(1+0.1*Math.sin(ang*3+e.seed+e.t*3));
@@ -647,56 +636,14 @@ function drawBlobBoss(e, look, col, r, ctx){
   }
   ctx.closePath();
   ctx.fillStyle=col; ctx.fill();
-  if(look==='flame'){
-    var g=ctx.createRadialGradient(0,0,2,0,0,r*0.8);
-    g.addColorStop(0,'rgba(236,140,60,0.75)'); g.addColorStop(1,'rgba(236,140,60,0)');
-    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(0,0,r*0.8,0,TAU); ctx.fill();
-  }
-  if(look==='frost'){ ctx.strokeStyle='rgba(90,130,160,0.7)'; ctx.lineWidth=1.6; ctx.stroke(); }
-  if(look==='giant'||look==='ink'||look==='mini'||look==='spitter'||look==='splitter'||look==='charger'){
-    drawInkMask(ctx,e,look,r);
-    return;
-  }
-  if(look==='mandrill'){
-    // 臂
-    ctx.strokeStyle=col; ctx.lineWidth=r*0.3; ctx.lineCap='round';
-    var sw=Math.sin(e.t*7)*0.4;
-    ctx.beginPath(); ctx.moveTo(0,-r*0.7); ctx.lineTo(r*0.9, -r*1.1+sw*r); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(0, r*0.7); ctx.lineTo(r*0.9, r*1.1-sw*r); ctx.stroke();
-    ctx.lineCap='butt';
-    // 红脸
-    ctx.fillStyle='#b0402e';
-    ctx.beginPath(); ctx.ellipse(r*0.5, 0, r*0.42, r*0.5, 0, 0, TAU); ctx.fill();
-    ctx.strokeStyle='rgba(60,100,150,0.9)'; ctx.lineWidth=2;
-    ctx.beginPath(); ctx.moveTo(r*0.3, -r*0.2); ctx.lineTo(r*0.3, r*0.2); ctx.moveTo(r*0.45, -r*0.26); ctx.lineTo(r*0.45, r*0.26); ctx.stroke();
-    ctx.fillStyle='#F2EAD8';
-    ctx.beginPath(); ctx.moveTo(r*0.82, -r*0.16); ctx.lineTo(r*0.98, -r*0.08); ctx.lineTo(r*0.82, -r*0.02); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(r*0.82, r*0.16); ctx.lineTo(r*0.98, r*0.08); ctx.lineTo(r*0.82, r*0.02); ctx.fill();
-  }
-  var ec=(look==='frost')?'#1d2a33':(look==='flame'?'#F5C060':'#EFE7D6');
-  ctx.fillStyle=ec;
-  ctx.beginPath(); ctx.arc(r*0.62, -r*0.25, Math.max(2, r*0.09), 0, TAU); ctx.arc(r*0.62, r*0.25, Math.max(2, r*0.09), 0, TAU); ctx.fill();
+  drawInkMask(ctx,e,look,r);
 }
 // 墨妖的面具是墨壳裂开后露出的骨瓷，每个变体都有独立轮廓。
 function drawInkMask(g,e,look,r){
-  const color={giant:'#ee9a63',ink:'#80dfc5',mini:'#b7d9ef',spitter:'#bada69',splitter:'#b49bfe',charger:'#fe6f4b'}[look];
+  const color={ink:'#80dfc5',mini:'#b7d9ef',spitter:'#bada69',splitter:'#b49bfe',charger:'#fe6f4b'}[look];
   const beat=Math.sin(e.t*6+e.seed);
   g.save(); g.scale(r,r);
-  if(look==='giant'){
-    for(let side=-1;side<=1;side+=2){
-      g.save(); g.scale(1,side); g.translate(beat*side*0.14,0);
-      g.fillStyle='#17191b'; g.strokeStyle=color; g.lineWidth=0.04;
-      g.beginPath(); g.moveTo(-0.58,0.55); g.lineTo(0.17,1.34);
-      g.lineTo(0.92,1.22);g.lineTo(0.98,0.78);g.lineTo(0.16,0.59);g.closePath();g.fill();g.stroke();
-      g.fillStyle='#525052';g.fillRect(0.27,0.84,0.47,0.29);
-      g.strokeStyle='#161818';
-      for(let k=0;k<3;k++){
-        g.beginPath(); g.moveTo(0.35,0.92+k*0.09); g.lineTo(0.77,0.92+k*0.09);g.stroke();
-      }
-      g.restore();
-    }
-  }
-  if(look==='charger'||look==='giant'){
+  if(look==='charger'){
     g.fillStyle='#f1c893';
     for(let s=-1;s<=1;s+=2){
       g.beginPath();g.moveTo(0.01,s*0.46);g.quadraticCurveTo(0.72,s*1.21,1.38,s*0.59);
@@ -715,7 +662,7 @@ function drawInkMask(g,e,look,r){
     g.fillStyle='#322430';g.beginPath();g.ellipse(0.26,k*0.25,0.33,0.125,-k*0.39,0,TAU);g.fill();
     g.fillStyle=color;g.beginPath();g.arc(0.34,k*0.23,0.088+beat*0.02,0,TAU);g.fill();
   }
-  if(look==='splitter'||look==='giant'){
+  if(look==='splitter'){
     g.lineWidth=0.08;g.strokeStyle=color;
     g.beginPath();g.moveTo(-0.88,-0.35);g.lineTo(0.06,0.09);g.lineTo(-0.24,-0.13);g.lineTo(0.9,0);g.stroke();
   }
@@ -732,24 +679,10 @@ function drawMonster(e, ctx){
   var col=e.flash>0 ? '#A8332A' : (bk ? BOSSDEF[bk].col : (BEASTCOL[e.type]||'#1a1814'));
   var f=e.face??(e.seesPlayer===false?e.seed:Math.atan2(P.y-e.y,P.x-e.x));
   var hop=(e.hop||0);
-  if((look==='serpent' || look==='jormungandr') && e.trail && e.trail.length){
-    ctx.save(); ctx.globalAlpha*=e.appear;
-    for(var i=e.trail.length-1;i>=1;i--){
-      var tp=e.trail[i], tr=r*(0.88-i*0.055);
-      if(look==='jormungandr'){
-        ctx.save();ctx.translate(tp.x,tp.y);ctx.rotate(shotAngle(tp,e.trail[i-1]));
-        ctx.scale(tr,tr);
-        ctx.fillStyle='#112c29';ctx.beginPath();ctx.arc(0,0,1,0,TAU);ctx.fill();
-        ctx.fillStyle=i%2?col:'#325c47';ctx.beginPath();ctx.arc(.04,0,.9,0,TAU);ctx.fill();
-        ctx.fillStyle=i%2?'#87ba62':'#d3d68b';ctx.beginPath();
-        ctx.moveTo(-1.16,0);ctx.lineTo(0,-.42);ctx.lineTo(-.33,0);ctx.lineTo(0,.42);ctx.fill();
-        ctx.restore();
-      }else{
-        ctx.fillStyle=i%2?col:'#3d6a6c';
-        ctx.beginPath(); ctx.arc(tp.x, tp.y, Math.max(5,tr), 0, TAU); ctx.fill();
-      }
-    }
-    ctx.restore();
+  if(bk){
+    drawSovereign(ctx,e,f);
+    drawAilments(e,ctx,r);
+    return;
   }
   ctx.save();
   ctx.translate(e.x, e.y);
@@ -760,18 +693,10 @@ function drawMonster(e, ctx){
   ctx.translate(0, -hop*34);
   ctx.rotate(f);
   if(e.mode==='crouch') ctx.scale(0.88, 1.12);
-  if(RUSH_BEASTS.has(look)||['dog','fox','wolf','boar','wolfking'].includes(look))paintedAnimal(ctx,e,look,r,f);
+  if(RUSH_BEASTS.has(look)||['dog','fox','wolf','boar'].includes(look))paintedAnimal(ctx,e,look,r,f);
   else if(OUTLAND[look])drawOutlander(ctx,e,look,r);
   else if(REALM_SKINS[look]) drawRealmCreature(ctx,e,look,col,r);
-  else if(look==='serpent'){
-    ctx.fillStyle=col;
-    ctx.beginPath(); ctx.ellipse(0, 0, r*1.15, r*0.78, 0, 0, TAU); ctx.fill();
-    ctx.fillStyle='rgba(220,200,120,0.9)';
-    ctx.beginPath(); ctx.moveTo(-r*0.2, -r*0.6); ctx.lineTo(-r*0.65, -r*1.15); ctx.lineTo(-r*0.05, -r*0.7); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(-r*0.2, r*0.6); ctx.lineTo(-r*0.65, r*1.15); ctx.lineTo(-r*0.05, r*0.7); ctx.fill();
-    ctx.fillStyle='#F2D27A';
-    ctx.beginPath(); ctx.arc(r*0.55, -r*0.3, 3.2, 0, TAU); ctx.arc(r*0.55, r*0.3, 3.2, 0, TAU); ctx.fill();
-  } else if(look==='deepone'){
+  else if(look==='deepone'){
     // 深潜者：水墨触须外圈 + 湿润鳞片躯体 + 幽绿邪眼
     var tN = 5;
     ctx.strokeStyle=col; ctx.lineWidth=3.2; ctx.lineCap='round';
@@ -929,8 +854,11 @@ function drawMonster(e, ctx){
     ctx.fillStyle='#ff94d4'; ctx.beginPath(); ctx.arc(r*0.45,-r*0.2,2.4,0,TAU); ctx.arc(r*0.45,r*0.2,2.4,0,TAU); ctx.fill();
     ctx.lineCap='butt';
   }
-  else drawBlobBoss(e, look, col, r, ctx);
+  else drawInkBody(e, look, col, r, ctx);
   ctx.restore();
+  drawAilments(e,ctx,r);
+}
+function drawAilments(e,ctx,r){
   if(e.venomT>0){
     ctx.strokeStyle='#b1ed63';ctx.lineWidth=2;
     ctx.beginPath();ctx.arc(e.x,e.y,r*1.15,-Math.PI/2,TAU*e.venomT/3-Math.PI/2);ctx.stroke();
@@ -1025,7 +953,7 @@ function computeMods(){
   trainHero(m);
   if(wt==='form'){
     const id=activeForm(),boss=BOSSDEF[id];
-    const pace=boss?76+boss.speed*1.25+8*boss.tier:ETYPES[id].speed*1.31;
+    const pace=boss?bossPace(boss):ETYPES[id].speed*1.31;
     m.speed=Math.max(m.speed*1.08,pace*1.12);
     m.dmgRed=1-(1-m.dmgRed)*.90;
   }
@@ -1140,13 +1068,13 @@ function spawnFromNight(type){
   return spawnEnemy(type, sx, sy);
 }
 
-function spawnEnemy(type, x, y){
+function spawnEnemy(type, x, y, summoner){
   var d=ETYPES[type];
   var bkills=bossPressure();
   var pressure=Math.min(G.threat,12);
   var hpScale=1.68*(1+pressure*.11)*(1+.14*bkills);
   var e={
-    id:++UID, type:type, x:x, y:y, r:d.r,
+    id:++UID, encounter:summoner?.encounter, type:type, x:x, y:y, r:d.r,
     hp:d.hp*hpScale, maxHp:d.hp*hpScale, xp:d.xp,
     speed:d.speed*1.31*(1+Math.min(G.threat,12)*.01)*(1+.03*bkills), dmg:d.dmg*1.36*(1+pressure*.04)*(1+.07*bkills),
     kx:0, ky:0, flash:0, slowT:0, burnT:0, burnDps:0,
@@ -1411,8 +1339,8 @@ function spawnBlade(ang,dmg,volley=new Map()){
 }
 
 // 闪电连接两端，落雷的起点相对施法者或落点升高。
-function spawnBolt(from,to,life,lift=0,dx=0){
-  bolts.push({x1:from.x+dx,y1:from.y-lift,
+function spawnBolt(from,to,life,lift=0,dx=0,owner){
+  bolts.push({encounter:owner?.encounter,x1:from.x+dx,y1:from.y-lift,
               x2:to.x,y2:to.y,life,max:life});
 }
 function chainLightning(){
@@ -1764,7 +1692,7 @@ function killEnemy(e){
   else loot=[['mo',1]];
   for(var li=0;li<loot.length;li++) spawnDrop(e.x, e.y, loot[li][0], loot[li][1]);
   splat(e.x, e.y, e.type==='boss'?'rgba(168,51,42,1)':'rgba(25,23,19,1)', Math.max(0.55, e.r/14));
-  if(!G.arena&&!e.raid&&!e.guardKey&&!e.lair && e.type!=='boss' && e.type!=='mini' && getDayState().isNight && G.revived + reviveQ.length < G.reviveCap){
+  if(!G.arena&&!e.encounter&&!e.raid&&!e.guardKey&&!e.lair && e.type!=='boss' && e.type!=='mini' && getDayState().isNight && G.revived + reviveQ.length < G.reviveCap){
     reviveQ.push({t:2.2, type:e.type, hp:e.maxHp*0.55});
   }
   var n=Math.min(16, Math.round(e.r));
@@ -1848,6 +1776,7 @@ function updateHazards(dt){
   }
 }
 function update(dt){
+  checkBattles();
   G.t+=dt;
   G.elapsed+=dt;
   updateSoulSkill(dt);
@@ -1860,7 +1789,7 @@ function update(dt){
 
   updatePlayer(dt);
   if(G.state!=='playing')return;
-  if(G.arena)confineArena(P);
+  checkBattles();
   updateYuzu(dt);
   updateSwing(dt);
   updateNpcs(dt);
@@ -1937,10 +1866,12 @@ function meleeRetreat(e,dt,d,ux,uy){
   return true;
 }
 function updateEnemies(dt){
+  checkBattles();
   const field=shadowField();
   for(var i=0;i<enemies.length;i++){
     var e=enemies[i];
     if(e.dead) continue;
+    if(e.impact>0)e.impact-=dt;
     e.t+=dt;e.recoil=Math.max(0,(e.recoil||0)-dt);
     e.unhurt=(e.unhurt||0)+dt;
     e.recovering=e.unhurt>=30&&e.hp<e.maxHp;
@@ -2075,7 +2006,7 @@ function updateEnemies(dt){
         } else if(e.type==='cyclops'){
           e.shootCd=2.6;
           fireProjectile(e,angE,210,{r:12, dmg:e.dmg*1.1, life:3.2, foe:true, myth:true});
-          if(d<150){ rings.push({x:e.x, y:e.y, r:10, maxR:120, life:0.4, max:0.4, dmg:0, hit:new Set(), ink:true}); }
+          if(d<150){ rings.push({encounter:e.encounter,x:e.x, y:e.y, r:10, maxR:120, life:0.4, max:0.4, dmg:0, hit:new Set(), ink:true}); }
         } else if(e.type==='anubis'){
           e.shootCd=1.9;
           // 扔掷高速骨矛
@@ -2118,7 +2049,7 @@ function updateEnemies(dt){
       if(e.cd<=0){
         e.cd=2.6;
         if(d<155){
-          rings.push({x:e.x, y:e.y, r:14, maxR:125, life:0.38, max:0.38, dmg:0, hit:new Set(), ink:true});
+          rings.push({encounter:e.encounter,x:e.x, y:e.y, r:14, maxR:125, life:0.38, max:0.38, dmg:0, hit:new Set(), ink:true});
           if(d<115) hurtPlayer(e.dmg*0.9, e.x, e.y, true);
         }
       }
@@ -2127,7 +2058,7 @@ function updateEnemies(dt){
       e.shootCd-=dt;
       if(e.shootCd<=0 && d<220){
         e.shootCd=2.3;
-        rings.push({x:e.x, y:e.y, r:10, maxR:110, life:0.45, max:0.45, dmg:0, hit:new Set(), ink:true});
+        rings.push({encounter:e.encounter,x:e.x, y:e.y, r:10, maxR:110, life:0.45, max:0.45, dmg:0, hit:new Set(), ink:true});
         if(d<110){ P.slowT=Math.max(P.slowT||0, 1.8); }
       }
     } else if(e.type==='color'){
@@ -2177,12 +2108,14 @@ function updateEnemies(dt){
       e.x+=mx*spd*dt; e.y+=my*spd*dt;
     }
 
+    if(G.state==='dead')return;
     e.x+=e.kx*dt; e.y+=e.ky*dt;
     var kd=Math.min(1, 14*dt);
     e.kx-=e.kx*kd; e.ky-=e.ky*kd;
     var ex0=e.x, ey0=e.y;
     if(e.mode!=='leap') resolveWalls(e, e.r*0.84);
     if(e.sealedKing&&G.arena)confineArena(e);
+    if(e.trail?.length)followSerpent(e);
     var drift=hyp(e.x-ex0, e.y-ey0);
     if(e.wallCd>0) e.wallCd-=dt;
     if(drift>0.5){
@@ -2204,16 +2137,18 @@ function updateEnemies(dt){
     }
     e._px=e.x; e._py=e.y;
     // 远离玩家过久就悄悄挪回视野外一点，免得整张地图都堆着怪
-    if(hyp(e.x-P.x, e.y-P.y)>3400){
-      if(e.type==='boss'||e.lair){ e.dead=true; if(e.lair) e.lair.state='sleep'; continue; }
+    if(e.type!=='boss'&&hyp(e.x-P.x, e.y-P.y)>3400){
+      if(e.lair){ e.dead=true; e.lair.state='sleep'; continue; }
       e.x=P.x+rand(-2400,2400); e.y=P.y+rand(-1800,1800);
     }
 
     if(e.mode!=='leap'&&hyp(P.x-e.x,P.y-e.y)<e.r+P.r-1&&clearSight(e.x,e.y,P.x,P.y)){
       var isM = !!(ETYPES[e.type] && ETYPES[e.type].myth) || e.type==='boss' || e.type==='deepone' || e.type==='color' || e.type==='tentacle' || e.type==='rakshasa' || e.type==='garuda' || e.type==='asura' || e.type==='minotaur' || e.type==='medusa' || e.type==='cyclops';
       hurtPlayer(e.dmg, e.x, e.y, isM);
+      if(G.state==='dead')return;
     }
   }
+  checkBattles();
   for(var r=enemies.length-1;r>=0;r--){
     if(enemies[r].dead) enemies.splice(r,1);
   }
@@ -2330,7 +2265,7 @@ function realmFoeAI(e,dt,d,a,mx,my,speed){
     e.cd=2.4;
   } else if(t==='salamander'){
     if(!e.los || d>210) return;
-    spawnHazard('fire',e.x,e.y,38,3.0,e.dmg*0.5);
+    spawnHazard('fire',e.x,e.y,38,3.0,e.dmg*0.5,e);
     e.cd=2.2;
   } else if(t==='wick'){
     foeVolley(e,a,2,0.27,214,'ember',{r:8});
@@ -2346,8 +2281,9 @@ function realmFoeAI(e,dt,d,a,mx,my,speed){
 }
 
 // 蓄力时锁定落点，给玩家预留一次闪身的时间。
-function soulWarning(x,y,r,life){
-  rings.push({x:x,y:y,r:10,maxR:r,life:life,max:life,dmg:0,hit:new Set(),ink:true});
+function soulWarning(x,y,r,life,from){
+  if(from?.dead)return;
+  rings.push({encounter:from?.encounter,x:x,y:y,r:10,maxR:r,life:life,max:life,dmg:0,hit:new Set(),ink:true});
 }
 function realmBossAI(e,dt,d,a,mx,my,speed,angry){
   var id=e.bk, k, angle;
@@ -2357,7 +2293,7 @@ function realmBossAI(e,dt,d,a,mx,my,speed,angry){
     if(e.dashT<=0 || hitWall(e.x,e.y,e.r*0.85)){
       e.mode='walk';
       if(id==='bloodbat'){
-        if(countAlive()<MAX_FOES)spawnEnemy('bat',e.x,e.y+34);
+        if(countAlive()<MAX_FOES)spawnEnemy('bat',e.x,e.y+34,e);
       } else {
         foeVolley(e,a,12,TAU/12,175,'gold',{r:7});
       }
@@ -2368,7 +2304,7 @@ function realmBossAI(e,dt,d,a,mx,my,speed,angry){
     var cast=e.cast;
     cast.time-=dt;
     if(cast.time>0) return;
-    e.cast=null;
+    e.cast=null;e.impact=.27;
     if(id==='bloodbat'||id==='sunhart'){
       angle=Math.atan2(cast.y-e.y,cast.x-e.x);
       e.mode='dash'; e.dashT=0.46;
@@ -2376,23 +2312,23 @@ function realmBossAI(e,dt,d,a,mx,my,speed,angry){
       return;
     }
     if(id==='stonebell'){
-      soulWarning(cast.x,cast.y,cast.r,0.35);
+      soulWarning(cast.x,cast.y,cast.r,0.35,e);
       if(hyp(P.x-cast.x,P.y-cast.y)<cast.r) hurtPlayer(e.dmg,cast.x,cast.y,true);
       damageWall(cast.x,cast.y,cast.r,50);
     } else if(id==='stormbird'){
-      spawnBolt(cast,cast,0.38,340,-15);
+      spawnBolt(cast,cast,0.38,340,-15,e);
       if(hyp(P.x-cast.x,P.y-cast.y)<cast.r){
         hurtPlayer(e.dmg*1.1,cast.x,cast.y,true);
         P.slowT=Math.max(P.slowT||0,1);
       }
     } else if(id==='kiln'){
-      spawnHazard('fire',cast.x,cast.y,cast.r,5.4,e.dmg*0.75);
+      spawnHazard('fire',cast.x,cast.y,cast.r,5.4,e.dmg*0.75,e);
       for(k=0;k<6;k++){
         angle=k*TAU/6+e.t;
-        spawnHazard('fire',cast.x+Math.cos(angle)*185,cast.y+Math.sin(angle)*185,35,3.6,e.dmg*0.54);
+        spawnHazard('fire',cast.x+Math.cos(angle)*185,cast.y+Math.sin(angle)*185,35,3.6,e.dmg*0.54,e);
       }
     } else if(id==='whale'){
-      spawnHazard('frost',cast.x,cast.y,cast.r,4.6,e.dmg*0.65);
+      spawnHazard('frost',cast.x,cast.y,cast.r,4.6,e.dmg*0.65,e);
       foeVolley(e,a,5,0.5,146,'water',{r:10,homing:1.1});
     }
     G.shake=Math.max(G.shake,5);
@@ -2402,8 +2338,8 @@ function realmBossAI(e,dt,d,a,mx,my,speed,angry){
     e.cd2=angry?3.35:5.2;
     var radius={stonebell:132,stormbird:90,bloodbat:50,sunhart:60,kiln:86,whale:119}[id];
     var delay=angry?0.56:0.8;
-    e.cast={x:P.x,y:P.y,r:radius,time:delay};
-    soulWarning(P.x,P.y,radius,delay);
+    e.cast={x:P.x,y:P.y,r:radius,time:delay,delay};
+    soulWarning(P.x,P.y,radius,delay,e);
     return;
   }
   var weave=id==='stormbird'||id==='bloodbat'?Math.sin(e.t*3)*0.75:0;
@@ -2430,11 +2366,8 @@ function realmBossAI(e,dt,d,a,mx,my,speed,angry){
 
 // 异界剪影以身体半径为单位。战斗、图鉴共用相同的轮廓和染色。
 var REALM_SKINS={
-  jormungandr:'#d6f56e',asura_king:'#ffc55a',cthulhu:'#a3facb',
-  bat:'#e38c76',bloodbat:'#ff775c',kite:'#bce4e2',crane:'#be4531',stormbird:'#f3d171',
-  moth:'#ebdeff',thorn:'#c0d57d',geode:'#86e2eb',stonebell:'#95eadd',
-  salamander:'#ff9d55',wick:'#ffbe55',kiln:'#ff8d36',sunhart:'#ffd483',
-  ray:'#7bd0e3',jelly:'#a7eae2',whale:'#84dabf'
+  bat:'#e38c76',kite:'#bce4e2',crane:'#be4531',moth:'#ebdeff',thorn:'#c0d57d',geode:'#86e2eb',
+  salamander:'#ff9d55',wick:'#ffbe55',ray:'#7bd0e3',jelly:'#a7eae2'
 };
 function drawRealmCreature(g,e,id,col,r){
   g.save(); g.scale(r,r);
@@ -2452,87 +2385,10 @@ function drawRealmCreature(g,e,id,col,r){
     g.lineWidth=w; g.strokeStyle=color; g.beginPath(); g.moveTo(x,y);
     g.quadraticCurveTo(x1,y1,x2,y2); g.stroke();
   }
-  if(id==='jormungandr'){
-    // 玉鳞蛇冠、獠牙与分叉蛇信。
-    const tongue=1.62+.12*Math.sin(e.t*12);
-    poly('#bb3844',[.8,-.06,tongue,-.15,tongue-.19,0,tongue,.15,.8,.06]);
-    oval(dark,0,0,1.1,.83);
-    for(side=-1;side<=1;side+=2){
-      g.save();g.scale(1,side);
-      poly(col,[-1.26,.92,-.72,.17,.03,-.08,1.15,0,1.04,.37,.62,.48,-.16,.85]);
-      poly('#59885a',[-1.18,.89,-.25,.36,.38,.42,-.32,.74]);
-      poly(bone,[-1.19,1.17,-.39,.29,-.13,.47]);
-      poly(bone,[.77,.45,1.18,.58,.99,.29]);
-      oval(dark,.38,.4,.37,.2,-.38);
-      oval(lit,.39,.4,.24,.115,-.38);
-      oval(dark,.45,.38,.034,.115);
-      poly('#9ec87a',[-.75,.3,-.3,.12,.75,.2,-.1,.36]);
-      oval(dark,.96,.17,.085,.04,-.53);
-      g.restore();
-    }
-    poly(lit,[-.73,0,-.3,-.16,.09,0,-.3,.16]);
-    g.restore();return;
-  }
-  if(id==='asura_king'){
-    // 火轮外侧三对手臂，对应六处交错重击。
-    g.strokeStyle=lit;g.lineWidth=.055;g.beginPath();g.arc(0,0,1.14,0,TAU);g.stroke();
-    for(side=-1;side<=1;side+=2){
-      g.save();g.scale(1,side);
-      for(k=-1;k<=1;k++){
-        g.save();g.rotate(k*.86+.08*Math.sin(e.t*5+k));
-        poly(col,[-.48,.37,-.42,1.03,-.06,1.52,.13,1.35,-.08,.91,.1,.36]);
-        poly('#bf492f',[-.4,.94,-.06,1.52,-.1,1.12,.07,.9]);
-        oval(lit,-.08,1.28,.25,.08,-.46);
-        oval('#802f24',.06,1.47,.24,.2);
-        poly(lit,[-.11,1.51,.02,1.34,.29,1.41,.56,1.64,.2,1.54,.18,1.71]);
-        g.restore();
-      }
-      g.restore();
-    }
-    oval(col,0,0,.97,.92);
-    for(side=-1;side<=1;side+=2){
-      g.save();g.scale(1,side);
-      poly('#c94929',[-.69,.66,-.36,0,.85,0,.69,.43,.03,.74]);
-      poly(lit,[-1.26,.79,-.78,.15,.17,.03,-.25,.25,.14,.6,-.42,.42]);
-      poly(dark,[-.1,.28,.62,.07,.48,.48,.19,.52]);
-      oval(bone,.32,.29,.21,.065,-.4);
-      poly(bone,[.54,.48,1.02,.34,.81,.29]);
-      g.restore();
-    }
-    oval(lit,-.46,0,.25,.13);oval(dark,-.45,0,.08,.08);
-    g.restore();return;
-  }
-  if(id==='cthulhu'){
-    for(side=-1;side<=1;side+=2){
-      g.save();g.scale(1,side*(1+.09*pulse));
-      poly('#172135',[-.16,.31,.22,1.16,-.26,1.69,-1.67,1.44,-1.09,1.03,-1.56,.67,-.92,.64,-1.14,.19]);
-      poly('#4e466e',[-.05,.59,-.26,1.55,-1.5,1.4,-.58,1.27,-1.46,.7,-.45,.97]);
-      line('#86ccad',.052,.1,.6,.29,1.67,-.73,1.58);
-      for(k=0;k<4;k++){
-        const wave=.21*Math.sin(e.t*4+k*1.8),y=.1+k*.17;
-        line(k%2?'#255f59':'#1a3439',.18,.3,y,1.02,y+wave,1.28,.9*y-wave);
-        line('#438573',.075,1.25,.9*y-wave,1.54,.75*y-wave,1.65-k*.05,y*1.6+wave);
-      }
-      g.restore();
-    }
-    oval(col,-.13,0,1.03,.79);
-    for(k=-1;k<=1;k++)line('#357464',.065,-1,.21*k,-.43,.7*k,.32,.52*k);
-    oval(dark,.18,0,.52,.49);oval('#a28adb',.22,0,.38,.41);
-    oval(lit,.25,0,.27,.34);oval(dark,.29,0,.094,.32);oval('#fff',.41,-.13,.06,.07);
-    g.restore();return;
-  }
-  if(e.type==='boss'){
-    g.lineWidth=0.025; g.strokeStyle=lit;
-    g.beginPath(); g.arc(0,0,1.24,e.t,e.t+5.6); g.stroke();
-    for(k=0;k<8;k++){
-      var phi=e.t+k*TAU/8;
-      oval(lit,1.25*Math.cos(phi),1.25*Math.sin(phi),0.115,0.035,phi);
-    }
-  }
-  if(id==='bat'||id==='bloodbat'||id==='crane'||id==='kite'||id==='stormbird'||id==='moth'){
+  if(id==='bat'||id==='crane'||id==='kite'||id==='moth'){
     for(side=-1;side<=1;side+=2){
       g.save(); g.scale(1,side*(1+flap));
-      if(id==='bat'||id==='bloodbat'){
+      if(id==='bat'){
         poly(dark,[0,0,0.7,0.86,0.32,1.58,-0.15,1.04,-0.47,1.15,-0.45,0.65,-1.1,0.83,-0.45,0.12]);
         poly(col,[-0.2,0,0.63,0.86,0.29,1.41,-0.12,0.87,-0.4,1,-0.4,0.57,-0.85,0.72]);
         line(lit,0.05,0,0.2,0.6,0.68,0.34,1.4);
@@ -2554,15 +2410,11 @@ function drawRealmCreature(g,e,id,col,r){
       g.restore();
     }
     oval(col,0,0,0.75,0.27);
-    if(id==='crane'||id==='kite'||id==='stormbird') poly(lit,[0.58,-0.13,1.35,0,0.58,0.13]);
-    if(id==='bloodbat') poly(bone,[0.35,-0.25,0.88,-0.2,0.7,0,0.88,0.2,0.35,0.25]);
-  } else if(id==='whale'||id==='ray'||id==='jelly'){
+    if(id==='crane'||id==='kite') poly(lit,[0.58,-0.13,1.35,0,0.58,0.13]);
+  } else if(id==='ray'||id==='jelly'){
     for(side=-1;side<=1;side+=2){
       g.save(); g.scale(1,side);
-      if(id==='whale'){
-        poly(col,[-1,0,-1.69,0.65+flap,-1.55,0]);
-        poly(lit,[0,0.5,-0.71,1.22,-0.1,0.37]);
-      } else if(id==='ray'){
+      if(id==='ray'){
         poly(col,[0.59,0,0,1.5+flap,-0.43,0.65,-0.77,0]);
         poly(lit,[0.25,0.7,0,1.5+flap,0.05,0.74]);
         line(lit,0.056,-0.55,0,-1.5,flap,-1.95,-flap);
@@ -2571,17 +2423,13 @@ function drawRealmCreature(g,e,id,col,r){
       }
       g.restore();
     }
-    oval(col,id==='jelly'?0.3:0,0,id==='whale'?1.24:0.76,id==='ray'?0.54:0.73);
+    oval(col,id==='jelly'?0.3:0,0,0.76,id==='ray'?0.54:0.73);
     for(k=-2;k<=2;k++) line(lit,0.04,0,k*0.19,0.39,k*0.28,0.78,k*0.17);
-  } else if(id==='sunhart'||id==='salamander'){
+  } else if(id==='salamander'){
     for(side=-1;side<=1;side+=2){
       g.save(); g.scale(1,side);
       line(dark,0.14,-0.5,0,-0.7,0.72,-0.28+flap,0.7);
       line(dark,0.14,0.45,0,0.26,0.72,0.66-flap,0.7);
-      if(id==='sunhart'){
-        line(lit,0.11,0.75,0.14,0.62,1.13,-0.51,1.45);
-        for(k=0;k<3;k++) line(bone,0.06,0.66-0.26*k,0.58+0.3*k,0.68-0.26*k,0.97+0.3*k,0.93-0.32*k,1.11+0.25*k);
-      }
       g.restore();
     }
     if(id==='salamander'){
@@ -2601,7 +2449,7 @@ function drawRealmCreature(g,e,id,col,r){
     }
     g.restore();
     oval(dark,0,0,0.77,0.77);
-    if(id==='stonebell'||id==='wick'||id==='kiln'){
+    if(id==='wick'){
       poly(col,[-0.85,-0.8,-0.9,0.8,0.48,0.51,0.75,0,0.48,-0.51]);
       line(lit,0.085,-0.78,-0.83,-0.6,0,-0.78,0.83);
       for(k=-1;k<=1;k++) line(lit,0.06,-0.64,k*0.37,-0.15,k*0.36,0.31,k*0.25);

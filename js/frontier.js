@@ -167,7 +167,7 @@ function frontierBoss(e,dt,d,angle,mx,my,speed){
     e.cd2=fast?4.1:5.6;
     if(gears){
       for(let n=-1;n<=1;n++)markStrike(e,P.x+n*85,P.y,52,1+.18*n,.82);
-      if(countAlive()<MAX_FOES)spawnEnemy('needle',e.x-40,e.y);
+      if(countAlive()<MAX_FOES)spawnEnemy('needle',e.x-40,e.y,e);
     }else{
       markStrike(e,P.x,P.y,96,1.04,.87);
       for(let i=0;i<5;i++)markStrike(e,P.x+Math.cos(i*TAU/5)*150,P.y+Math.sin(i*TAU/5)*150,67,1.64,.77);
@@ -175,29 +175,16 @@ function frontierBoss(e,dt,d,angle,mx,my,speed){
   }
 }
 function drawOutlander(g,e,id,r){
-  if(id==='clocklord')return drawClocklord(g,e,r);
-  const color=OUTLAND[id][3],t=e.t||0,boss=!!BOSSDEF[id],flower=id==='lotus'||id==='wisp';
+  const color=OUTLAND[id][3],t=e.t||0,flower=id==='wisp';
   const stroke='#101d2c';
   const oval=(x,y,a,b,c)=>{g.beginPath();g.ellipse(x,y,a,b,0,0,TAU);g.fillStyle=c;g.fill()};
   function poly(c,...p){g.beginPath();for(let i=0;i<p.length;i+=2)g.lineTo(p[i],p[i+1]);g.closePath();g.fillStyle=c;g.fill()}
   g.save();g.scale(r,r);
   if(ELEMENTS[id]){drawElement(g,id,t,color,poly,oval);g.restore();return}
   if(flower){
-    if(boss){
-      g.save();g.rotate(-t*.38);
-      for(let j=0;j<8;j++){
-        g.rotate(TAU/8);
-        const d=1.56+(e.enraged?.27:0)+Math.sin(t*3+j)*.08;
-        poly('#192741',.27,0,1,-.36,d,0,1,.36);
-        poly(e.enraged?'#f78d77':'#69daca',.46,0,1,-.29,d-.08,0,1,.26);
-        poly('#f7edc2',.92,0,1.12,-.09,d-.14,0,1.12,.09);
-        oval(d+.09,0,.07,.07,'#f0fffa');
-      }
-      g.restore();
-    }
-    const petals=boss?10:5;
+    const petals=5;
     for(let i=0;i<petals;i++){
-      g.save();g.rotate(i*TAU/petals+t*(boss?.42:1));
+      g.save();g.rotate(i*TAU/petals+t);
       const spread=(e.pattern?1.6:1.22)+Math.sin(t*4+i)*.12;
       poly('#442451',0,-.32,spread,-.22,spread+.27,0,spread,.23,.22,.4);
       poly(i%2?color:'#f8deec',.24,-.12,spread,-.18,spread+.19,0,.45,.22);

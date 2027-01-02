@@ -29,7 +29,7 @@ function paintedAnimal(g,e,id,r,angle){
   const [lit,fur,under]=({
     dog:['#caa779','#855639','#302431'],wolf:['#a5b6b0','#485c67','#101d29'],
     fox:['#f2a46c','#b84023','#401e27'],boar:['#aa7851','#55312a','#211921'],
-    wolfking:['#e3ebda','#688491','#101d32'],sparkhare:['#e6dcf6','#8668a2','#242037'],
+    firelord:['#ffb657','#96371e','#2d1419'],wolfking:['#e3ebda','#688491','#101d32'],sparkhare:['#e6dcf6','#8668a2','#242037'],
     surgeotter:['#96c7bd','#356067','#132535'],rimewolf:['#e2ffff','#6299ac','#142741'],
     blazeboar:['#ec8744','#86352b','#261720']
   })[id];

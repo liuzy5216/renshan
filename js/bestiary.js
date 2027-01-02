@@ -364,7 +364,7 @@ function codexLocations(id){
   return order.map(k=>REALMS[k].name+' · '+places[k].slice(0,2).join('、')+(places[k].length>2?'等':'')).join('　');
 }
 function codexPortrait(canvas,id,large){
-  const g=canvas.getContext('2d'), size=canvas.width, r=size*(large?0.258:0.235), boss=BOSSDEF[id];
+  const g=canvas.getContext('2d'), size=canvas.width,boss=BOSSDEF[id],r=size*(boss ? .204 : large ? .258 : .235);
   const center=size*0.5;
   const e={type:boss?'boss':id,bk:boss?id:null,x:center,y:center,r,face:-0.29,appear:1,
     mode:'walk',t:0.48,seed:2,flash:0,slowT:0,hp:1,maxHp:1};

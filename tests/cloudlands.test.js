@@ -297,3 +297,16 @@ test('不同山图的千扉宫均可从南门步行到所有目标，无需开�
   }
   assert.equal(layouts.size,9);
 });
+
+test('被移出封王殿时立即撤掉首领和门闩，战绩与宝箱不解锁，可再次开战',()=>{
+  const g=play();
+  g.loadRealmTerrain({v:2,ob:3,seed:7261});
+  const a=visit(g,'封王殿').arena;
+  press(g,a.summon);
+  assert.ok(g.G.arena&&g.hasBoss());
+  g.P.x=a.rect.x+a.rect.w+21;g.update(.01);
+  assert.ok(!g.hasBoss()&&!g.G.arena&&!a.won&&!g.bossDone[a.key+':won']);
+  assert.ok(a.gate.dead&&!g.walls.includes(a.gate));
+  assert.equal(g.G.bossKills,0);assert.equal(g.arenaRecord(),undefined);
+  press(g,a.summon);assert.ok(g.hasBoss()&&g.G.arena===a);
+});

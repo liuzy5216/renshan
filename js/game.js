@@ -1228,10 +1228,9 @@ function drawEnemies(i){
   var r=e.r;
 
   drawCreature(e);
-  if(e.type==='boss' || e.lair || e.hp<e.maxHp){
-    var bw=e.type==='boss'?118:Math.max(20,r*1.7);
-    var bh=e.type==='boss'?5:2;
-    var by=e.y-r*(e.bk&&BOSSDEF[e.bk].tier===4?1.65:1)-11-(e.hop||0)*34;
+  if(e.type!=='boss'&&(e.lair||e.hp<e.maxHp)){
+    var bw=Math.max(20,r*1.7),bh=2;
+    var by=e.y-r-11-(e.hop||0)*34;
     const healing=e.recovering||e.retreat?.left<=0;
     ctx.fillStyle=healing?'#142c32':'rgba(25,23,19,0.14)';
     ctx.fillRect(e.x-bw/2, by, bw, bh);
@@ -1246,10 +1245,10 @@ function drawEnemies(i){
       }
       ctx.restore();
     }
-    ctx.fillStyle=e.type==='boss'?'#A8332A':healing?'#6fffb6':'rgba(25,23,19,0.5)';
+    ctx.fillStyle=healing?'#6fffb6':'rgba(25,23,19,0.5)';
     ctx.fillRect(e.x-bw/2, by, bw*clamp(e.hp/e.maxHp,0,1), bh);
-    if(e.type==='boss'||e.lair){
-      const name=e.lair?.relic?ITEMS[e.lair.relic].name+'守卫':e.lair?'遗迹守卫':e.name;
+    if(e.lair){
+      const name=e.lair.relic?ITEMS[e.lair.relic].name+'守卫':'遗迹守卫';
       ctx.save();
       ctx.font='bold 14px "Songti SC","STSong",serif'; ctx.textAlign='center';
       ctx.lineJoin='round';ctx.lineWidth=3;
@@ -1267,7 +1266,10 @@ function drawBossShot(b){
   ctx.scale(1,1/PITCH);
   ctx.rotate(Math.atan2(b.vy*PITCH,b.vx));
   ctx.scale(b.r,b.r*.86);
-  inkShape(c+'88',-3.4,0,-.1,-.67,.7,0,-.1,.67);
+  const wake=clamp(hyp(b.vx,b.vy)*.12/b.r,2.8,7);
+  mass(ctx,c+'55',-wake,0,[-1,-1.52,.8,-.45],.8,.45,[-1,1.52,-wake,0]);
+  leaf(ctx,c+'bc',0,0,-wake*.92,.35*Math.sin(t*22),.55);
+  dab(ctx,0,0,2.25,2.25,pigment(ctx,0,0,2.25,c+'b4',c+'44',c+'00'));
   inkOval(0,0,1.25,1.25,'#170e2580');
   ctx.lineWidth=.2;
   ctx.strokeStyle=light;
@@ -1679,6 +1681,15 @@ function drawHazards(){
     }
     ctx.fillStyle=gr;
     terrainCircle(h.x,h.y,h.r); ctx.fill();
+    if(h.encounter){
+      const c=({fire:'#ff8a42',frost:'#98defc',poison:'#b5ed64',eldritch:'#c183ef'})[h.type];
+      ctx.strokeStyle=c+'99';ctx.lineWidth=1.8;ctx.stroke();
+      for(let j=0;j<11;j++){
+        const t=h.life*2+j*2.4,u=(j*.37+h.life)%1,d=h.r*(.38+u*.54);
+        const x=h.x+d*Math.cos(t),y=h.y+d*Math.sin(t)-groundZ(h.x,h.y);
+        leaf(ctx,c+'b5',x,y,7*Math.cos(t),-17*u,3);
+      }
+    }
     ctx.restore();
   }
 }

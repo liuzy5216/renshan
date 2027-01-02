@@ -53,7 +53,7 @@ function summonBlock(id){
   return null;
 }
 function bossArrival(id,dist){
-  const r=BOSSDEF[id].r;
+  const r=bossRadius(id);
   if(realmId==='cave'){
     navUpdate(0);
     let best=null,score=Infinity;
@@ -189,4 +189,61 @@ function renderHunts(reveal){
     }).join('');
   detail.querySelectorAll('canvas').forEach((c,i)=>codexPortrait(c,step.ids[i],false));
   detail.scrollTop=0;
+}
+
+// 野外以开战地点为界，祭坛战以祭坛为界，封殿沿用房间的真实矩形。
+const HUNT_RADIUS=840, HUNT_DISTANCE=960;
+function bossRadius(id){return Math.round(BOSSDEF[id].r*1.1)}
+function bossPace(d){return (76+d.speed*1.25+8*d.tier)*1.22}
+function leftBattle(e){
+  if(hyp(e.x-P.x,e.y-P.y)>HUNT_DISTANCE)return true;
+  if(e.sealedKing)return !G.arena||!ptInRect(P.x,P.y,G.arena.rect,0);
+  const base=e.altar||e.origin;
+  return base&&hyp(P.x-base.x,P.y-base.y)>HUNT_RADIUS;
+}
+// 脱战和击杀分开处理，不计战绩、不掷掉落，也不影响附近其他战斗。
+function withdrawBoss(e){
+  e.dead=true;
+  e.pattern=e.cast=e.rush=null;e.marks=[];
+  if(e.sealedKing&&G.arena)unsealArena();
+  for(const list of [enemies,bullets,hazards,rings,bolts]){
+    for(let i=list.length-1;i>=0;i--){
+      const o=list[i];
+      if(o!==e&&o.encounter!==e.id)continue;
+      if(list===enemies)o.dead=true;
+      list.splice(i,1);
+    }
+  }
+  G.nextHunt=Math.max(G.nextHunt||0,G.elapsed+20);
+  metaDirty=true;
+}
+function checkBattles(force=false){
+  let gone;
+  for(const e of enemies){
+    if(e.type==='boss'&&!e.dead&&(force||leftBattle(e)))(gone??=[]).push(e);
+  }
+  if(!gone)return;
+  for(const e of gone)withdrawBoss(e);
+  syncBossHUD();
+}
+function drawBattleEdge(e){
+  if(e.sealedKing)return;
+  const p=e.altar||e.origin;
+  if(!p)return;
+  const distance=hyp(P.x-p.x,P.y-p.y);
+  if(distance<HUNT_RADIUS-290)return;
+  const a=shotAngle(p,P),color=BOSS_SHOTS[e.bk].color;
+  ctx.save();ctx.translate(p.x,p.y);
+  ctx.globalAlpha=clamp(1-(HUNT_RADIUS-distance)/290,0,1);
+  const rim=ctx.createRadialGradient(0,0,HUNT_RADIUS-26,0,0,HUNT_RADIUS+10);
+  rim.addColorStop(0,color+'00');rim.addColorStop(.71,color+'8c');rim.addColorStop(1,color+'00');
+  ctx.beginPath();ctx.arc(0,0,HUNT_RADIUS+10,a-1.3,a+1.3);ctx.lineTo(0,0);
+  ctx.fillStyle=rim;ctx.fill();
+  ctx.beginPath();ctx.arc(0,0,HUNT_RADIUS,a-1.3,a+1.3);
+  ctx.lineWidth=2;ctx.strokeStyle='#fff2c0';ctx.stroke();
+  for(let i=-10;i<=10;i++){
+    ctx.save();ctx.rotate((Math.round(a*12)+i)/12);ctx.translate(HUNT_RADIUS,0);
+    inkShape('#f8eaba',-9,0,0,-5,7,0,0,5);ctx.restore();
+  }
+  ctx.restore();
 }

@@ -376,7 +376,7 @@ function updateLandmarks(dt){
       bagPay(cost); saveMeta(); renderMats();
       const e=spawnBoss(a.bk,pos.x,pos.y);
       e.altar=a; a.cd=90;
-      soulWarning(e.x,e.y,150,.6);
+      soulWarning(e.x,e.y,150,.6,e);
     }
   }
   // 守卫未被击败就离场，下次接近遗迹时重新出现
@@ -871,6 +871,8 @@ function nearestPit(x,y){
 function updateCam(dt){
   var k = dt>=1 ? 1 : Math.min(1, dt*9);
   var tx=P.x-W/2+P.vx*0.10, ty=P.y-H/2+P.vy*0.10;
+  // 开战时缓慢拉开视野，鼠标反投影和画面使用相同缩放。
+  cam.battle=lerp(cam.battle||0,hasBoss()?1:0,dt>=1?1:Math.min(1,dt*4));
   cam.x += (tx-cam.x)*k;
   cam.y += (ty-cam.y)*k;
 }

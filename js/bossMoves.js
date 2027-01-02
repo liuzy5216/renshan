@@ -96,7 +96,7 @@ function updateBossMove(e,dt,d){
     e.moveCd=.32;
     SFX.thunder?.();
     G.shake=Math.max(G.shake,7);
-    soulWarning(e.x,e.y,180,.5);
+    soulWarning(e.x,e.y,180,.5,e);
   }
   if(phase===1)return false;
   if(!e.pattern){
@@ -113,9 +113,10 @@ function updateBossMove(e,dt,d){
   for(const z of cast.move.zones){
     if(prev>=z.at||cast.time<z.at)continue;
     G.shake=Math.max(G.shake,5);
-    if(e.bk==='stormbird')spawnBolt({x:cast.x+z.x*Math.cos(cast.angle),y:cast.y+z.x*Math.sin(cast.angle)},e,.22);
+    if(e.bk==='stormbird')spawnBolt({x:cast.x+z.x*Math.cos(cast.angle),y:cast.y+z.x*Math.sin(cast.angle)},e,.22,0,0,e);
     // 同一招只扣一次血。闪身躲过第一拍仍需要应对后续落点。
     if(!cast.hit&&insideBossZone(cast,z,P)&&hurtPlayer(e.dmg*(cast.phase===3?1.16:.93),cast.x,cast.y,true)){
+      if(e.dead)return true;
       cast.hit=true;
       if(cast.move.slow&&!G.mods.sanity)P.slowT=Math.max(P.slowT||0,cast.move.slow);
     }
@@ -128,7 +129,7 @@ function updateBossMove(e,dt,d){
 }
 
 // 内沿和外沿一起点亮时结算。稍后的落点用虚线，不覆盖正在爆发的图形。
-function drawBossZone(g,z,time,color){
+function drawBossZone(g,z,time,color,id){
   const remaining=z.at-time;
   if(remaining>BOSS_WARNING_LEAD||remaining<-.23)return;
   const progress=clamp(1-remaining/Math.min(BOSS_WARNING_LEAD,z.at),0,1);
@@ -155,7 +156,10 @@ function drawBossZone(g,z,time,color){
   g.strokeStyle='#30101f99';g.lineWidth=5;g.stroke();
   if(remaining>.65)g.setLineDash([10,7]);
   g.lineWidth=2.6;g.strokeStyle=impact?'#fff7da':color;g.stroke();
-  if(!impact){
+  if(impact&&id){
+    g.clip();
+    paintBurst(g,id,z,-remaining/.23);
+  }else if(!impact){
     path(progress);
     g.setLineDash([]);
     g.fillStyle=color+'48';g.fill();
@@ -168,7 +172,7 @@ function drawBossPattern(e){
   ctx.save();
   ctx.translate(cast.x,cast.y-groundZ(cast.x,cast.y));ctx.rotate(cast.angle);
   const color=BOSS_SHOTS[e.bk].color;
-  for(const z of cast.move.zones)drawBossZone(ctx,z,cast.time,color);
+  for(const z of cast.move.zones)drawBossZone(ctx,z,cast.time,color,e.bk);
   ctx.restore();
 }
 
