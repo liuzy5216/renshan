@@ -70,7 +70,7 @@ test('受伤、采矿、施法和闪身保留基础饰品效果并触发合成�
 });
 test('建筑模式按世界格对齐，优先成品，材料不足、同格、玩家脚下均不扣料，读档保留墙',()=>{
   const store={},g=play(store);
-  g.startBuild();assert.equal(g.G.state,'build');
+  g.startBuild();assert.equal(g.G.state,'playing');assert.ok(g.buildMode);
   g.walls.length=g.nodes.length=g.realmPassages.length=0;g.rebuildSolids();
   assert.equal(g.snapBuild({x:-1,y:0}).x,-32);
   g.bagAdd('fence',1);g.bagAdd('mu',4);
@@ -87,10 +87,10 @@ test('建筑模式按世界格对齐，优先成品，材料不足、同格、�
   const h=launchScene(store);h.enterMountain(0);
   assert.equal(h.builds.length,2);assert.ok(h.hitWall(480,416,3));
 });
-test('轮盘的十四类建筑有完整来源，科技、维度及秘境限制有效',()=>{
+test('轮盘的二十三类建筑有完整来源，科技、维度及秘境限制有效',()=>{
   const g=play();
   const plans=runInContext('BUILD_PAGES.flat()',g);
-  assert.equal(new Set(plans).size,14);
+  assert.equal(new Set(plans).size,23);
   for(const id of plans){
     g.startBuild(id);assert.equal(g.buildItem,id);
     assert.ok(g.buildPlan(id).label);
@@ -127,6 +127,7 @@ test('地表和空岛无矿点，返程藤有落点，地下小洞室的矿物�
 test('六件新武器均可研发，满蓄穿芦弩、回春录与机械首领正常运行',()=>{
   const g=play();g.META.research=20;
   for(const branch of ['spirit','craft','arms'])for(const cost of [4,10,18])assert.ok(g.researchTech(branch+cost));
+  assert.ok(g.researchTech('bow6'));
   for(const id of ['reedbow','springbook','hookaxe','tidespear','cindermaul','duskblade']){
     const r=g.RECIPES.find(r=>r.id===id);
     assert.ok(g.recipeKnown(r));for(const [k,n] of Object.entries(r.cost))g.bagAdd(k,n);

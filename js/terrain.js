@@ -56,7 +56,12 @@ function makeRelief(c){
     if(c.pool&&hyp(x-c.pool.x,y-c.pool.y)<c.pool.r+32)h=0;
     if(c.ruinRect&&ptInRect(x,y,c.ruinRect,30))h=0;
     if(camp)h*=clamp((hyp(u-360,v-360)-162)/64,0,1);
-    if(c.passages.some(p=>hyp(x-p.x,y-p.y)<84)||overCloud(x,y,25))h=0;
+    if(c.passages.some(p=>hyp(x-p.x,y-p.y)<84))h=0;
+    // 云隙到岸边连续过渡。小浮岛上不生成会挡住落脚路线的陡坡。
+    if(realmId==='sky'&&!G.annex){
+      const margin=skyMargin(x,y);
+      h=Math.min(h,Math.max(0,margin-18)*.28);
+    }
     mesh[j*MESH_STRIDE+i]=h*edge;
   }
   return c.mesh=mesh;

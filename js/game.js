@@ -10,13 +10,14 @@ var touchUI = { l:{x:80,y:0,r:52}, r:{x:0,y:0,r:52}, dash:{x:80,y:0,r:31}, rage:
 
 function layoutTouch(){
   var rr = Math.min(58, Math.max(44, Math.min(W,H)*0.072));
-  var bottom = 26 + rr;
+  var bottom = (W<480?56:26) + rr;
   touchUI.l = {x: Math.max(66, rr+14), y: H-bottom, r: rr};
   touchUI.r = {x: W-Math.max(66, rr+14), y: H-bottom, r: rr};
   // 闪身与怒斩移至右侧攻击键上方及侧旁，方便右手快速联动
   var br = 31;
   touchUI.rage = {x: touchUI.r.x, y: touchUI.r.y - rr - br - 12, r: br};
   touchUI.dash = {x: touchUI.r.x - rr - br - 12, y: touchUI.r.y - (rr - br)*0.3, r: br};
+  applyTouchLayout();
 }
 
 function localPos(ev){
@@ -94,13 +95,19 @@ cv.addEventListener('pointerdown', function(ev){
     try{ cv.setPointerCapture(ev.pointerId); }catch(e){}
     return;
   }
+  if(buildMode&&ev.pointerType!=='mouse'&&hyp(localPos(ev).x-touchUI.l.x,localPos(ev).y-touchUI.l.y)<touchUI.l.r){
+    if(stickL.id!==null)return;
+    Object.assign(stickL,{id:ev.pointerId,active:true,ox:touchUI.l.x,oy:touchUI.l.y,dx:0,dy:0,mag:0});
+    try{cv.setPointerCapture(ev.pointerId)}catch{}
+    return;
+  }
   if(buildMode){
     var bp = localPos(ev);
-    if(ev.pointerType==='mouse' && ev.button===2){ endBuild(); return; }
-    if(ev.pointerType==='mouse' && ev.button!==0) return;
-    input.mx=bp.x; input.my=bp.y;
-    var spot=terrainPoint(bp.x,bp.y);
-    placeOnGrid(spot);
+    if(buildStroke||![0,2].includes(ev.button))return;
+    ev.preventDefault();
+    buildStroke={id:ev.pointerId,remove:demolishing||ev.button===2,seen:new Set()};
+    try{cv.setPointerCapture(ev.pointerId)}catch{}
+    dragConstruction(ev,bp);
     return;
   }
   if(G.state!=='playing') return;
@@ -133,7 +140,8 @@ cv.addEventListener('pointerdown', function(ev){
   // 触摸
   if(hyp(p.x-touchUI.dash.x, p.y-touchUI.dash.y) < touchUI.dash.r+14){ tryDash(); return; }
   if(hyp(p.x-touchUI.rage.x, p.y-touchUI.rage.y) < touchUI.rage.r+14){ tryUltimate(); return; }
-  if(p.x < W*0.52){
+  const distance=stick=>hyp(p.x-stick.x,p.y-stick.y);
+  if(distance(touchUI.l)<distance(touchUI.r)){
     if(stickL.id!==null) return;
     stickL.id=ev.pointerId; stickL.active=true; stickL.ox=p.x; stickL.oy=p.y; stickL.dx=0; stickL.dy=0; stickL.mag=0;
   } else {
@@ -145,6 +153,7 @@ cv.addEventListener('pointerdown', function(ev){
 
 cv.addEventListener('pointermove', function(ev){
   var p = localPos(ev);
+  if(buildStroke?.id===ev.pointerId){dragConstruction(ev,p);return}
   if(ev.pointerType==='mouse'){
     input.hasMouse=true;
     input.mx=p.x; input.my=p.y;
@@ -165,6 +174,7 @@ cv.addEventListener('pointermove', function(ev){
 });
 
 function endPointer(ev){
+  if(buildStroke?.id===ev.pointerId)buildStroke=null;
   if(stickL.id===ev.pointerId){ stickL.active=false; stickL.id=null; stickL.dx=0; stickL.dy=0; stickL.mag=0; }
   if(stickR.id===ev.pointerId){
     // 落点距离取决于摇杆幅度，在归零前结算。
@@ -193,19 +203,25 @@ $('armWheel').addEventListener('click',e=>{
   const b=e.target.closest('[data-hand]');weaponWheel(false);if(b)switchHand(+b.dataset.hand)
 });
 cv.addEventListener('wheel',e=>{
-  if(G.state!=='playing'||e.ctrlKey)return;
+  if(G.state!=='playing'||buildMode||e.ctrlKey)return;
   e.preventDefault();if(G.t<(G.rotated||0))return;
   G.rotated=G.t+.2;rotateHands(e.deltaY>0);
 },{passive:false});
 window.addEventListener('keydown', function(e){
-  if($('guide').open || $('mix').open || heroKeydown(e)) return;
-  var k = e.key.toLowerCase();
+  if($('guide').open||$('mix').open||$('controls').open||$('padEditor').open||heroKeydown(e))return;
+  if(e.ctrlKey||e.altKey||e.metaKey||e.isComposing)return;
+  var k=gameKey(e);
+  if(!k)return;
+  if(e.key==='Tab'&&G.state!=='title')e.preventDefault();
+  if(k==='p'&&(G.state==='playing'||G.state==='paused')){if(!e.repeat)togglePause();return}
   if(buildMode){
-    if(['escape','g','q','e','tab'].includes(k))e.preventDefault();
+    if(['escape','g','q','e','tab',' ','arrowleft','arrowright','arrowup','arrowdown'].includes(k))e.preventDefault();
     if(e.repeat)return;
     if(k==='escape'||k==='g')endBuild();
     else if(k==='q'||k==='e')turnBlueprint(k==='q'?-1:1);
-    else if(k==='tab')startBuild(BUILD_PAGES[1-buildPage()][0]);
+    else if(k==='tab')nextBuildPage();
+    else if(k===' ')tryDash();
+    else input.keys[k]=true;
     return;
   }
   if(G.state==='playing'&&k==='g'){if(!e.repeat)startBuild();return}
@@ -249,8 +265,9 @@ window.addEventListener('keydown', function(e){
   if(forgeOpen||bagOpen) return;
   if((G.state==='title'||G.state==='dead') && (k==='enter'||k===' ')){ primaryAction(); return; }
 });
-window.addEventListener('keyup', function(e){ input.keys[e.key.toLowerCase()]=false; });
+window.addEventListener('keyup', function(e){ input.keys[gameKey(e)]=false; });
 window.addEventListener('blur', function(){
+  buildStroke=null;
   input.keys={}; input.attack=false; input.mouseDown=false;cancelHand();
   stickL.active=false; stickL.id=null; stickR.active=false; stickR.id=null;
 });
@@ -888,7 +905,7 @@ function drawBuildLights(){
   for(i=0;i<builds.length;i++){
     b=builds[i];
     ctx.save();
-    if(b.type==='campfire'){
+    if(b.type==='campfire'||b.type==='lantern'){
       var fl=0.82+Math.sin(b.t*7.3)*0.1+Math.sin(b.t*3.1)*0.05;
       var g=ctx.createRadialGradient(b.x, b.y, 6, b.x, b.y, 132*fl);
       g.addColorStop(0,'rgba(198,120,52,0.16)');
@@ -918,7 +935,7 @@ function drawBuildBody(b, alpha){
   var x=b.x, y=b.y;
   ctx.save();
   if(alpha<1) ctx.globalAlpha=alpha;
-    if(BUILDS[b.type]?.portal){drawPortal(b)}else if(b.type==='lodge'){drawLodge(b)}else if(b.type==='skyvine'){drawSkyVine(x,y)}else if(b.type==='bench'){
+    if(BUILDS[b.type]?.decor){drawFurniture(b)}else if(BUILDS[b.type]?.portal){drawPortal(b)}else if(b.type==='lodge'){drawLodge(b)}else if(b.type==='skyvine'){drawSkyVine(x,y)}else if(b.type==='bench'){
       var w=76, h=48;
       ctx.fillStyle='rgba(58,52,42,0.13)';
       ctx.fillRect(x-w/2+8, y-h/2+10, w, h);
@@ -1095,40 +1112,6 @@ function drawBuildBody(b, alpha){
       ctx.strokeStyle='rgba(168,51,42,0.55)';
       ctx.lineWidth=1;
       ctx.beginPath(); ctx.arc(0,0,5.4,0,TAU); ctx.stroke();
-      ctx.restore();
-
-    } else if(b.type==='ballista'){
-      var rec=b.fire>0?b.fire*22:0;
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.fillStyle='rgba(58,52,42,0.14)';
-      ctx.fillRect(-21+4, -17+5, 42, 34);
-      // 木座
-      ctx.fillStyle='rgba(118,94,62,0.98)';
-      ctx.fillRect(-21, -17, 42, 34);
-      ctx.strokeStyle='rgba(25,23,19,0.68)';
-      ctx.lineWidth=1.4;
-      ctx.strokeRect(-20.3, -16.3, 40.6, 32.6);
-      ctx.fillStyle='rgba(240,232,214,0.3)';
-      ctx.fillRect(-20, -16, 40, 2);
-
-      ctx.rotate(b.ang||0);
-      // 弓臂
-      ctx.strokeStyle='rgba(32,26,19,0.95)';
-      ctx.lineWidth=4; ctx.lineCap='round';
-      ctx.beginPath(); ctx.moveTo(-4,-15); ctx.quadraticCurveTo(-13,0,-4,15); ctx.stroke();
-      // 弦
-      ctx.strokeStyle='rgba(240,234,219,0.85)';
-      ctx.lineWidth=1.1;
-      ctx.beginPath(); ctx.moveTo(-4,-15); ctx.lineTo(-6-rec*0.5, 0); ctx.lineTo(-4,15); ctx.stroke();
-      // 箭
-      ctx.strokeStyle='rgba(25,23,19,0.9)';
-      ctx.lineWidth=2;
-      ctx.beginPath(); ctx.moveTo(-8-rec*0.5, 0); ctx.lineTo(15, 0); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(15,0); ctx.lineTo(10,-3.4); ctx.moveTo(15,0); ctx.lineTo(10,3.4); ctx.stroke();
-      ctx.fillStyle='rgba(25,23,19,0.9)';
-      ctx.fillRect(-11-rec*0.5, -3.4, 4, 6.8);
-      ctx.lineCap='butt';
       ctx.restore();
 
     } else if(b.type==='trap'){
@@ -1703,7 +1686,7 @@ function drawTouchUI(){
   ctx.save();
   ctx.globalAlpha=0.55;
   var l=touchUI.l, r=touchUI.r;
-  [l,r].forEach(function(s,idx){
+  (buildMode?[l]:[l,r]).forEach(function(s,idx){
     ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,TAU);
     ctx.strokeStyle='rgba(25,23,19,0.28)'; ctx.lineWidth=1.4; ctx.stroke();
     var st = idx===0?stickL:stickR;
@@ -1713,6 +1696,7 @@ function drawTouchUI(){
     ctx.beginPath(); ctx.arc(kx,ky,s.r*0.36,0,TAU);
     ctx.strokeStyle='rgba(168,51,42,0.55)'; ctx.lineWidth=1.2; ctx.stroke();
   });
+  if(buildMode){ctx.restore();return}
   // 闪
   var db=touchUI.dash;
   ctx.beginPath(); ctx.arc(db.x,db.y,db.r,0,TAU);
@@ -1834,13 +1818,13 @@ function render(){
     drawMountain();
     drawWeather(false);
     drawSight();
-    if(G.state==='playing'){drawAimLines();drawNotices()}
+    if(G.state==='playing'){if(!buildMode)drawAimLines();drawNotices()}
     if(!isTouch && G.state==='playing') drawReticle();
   }
   ctx.restore();
 
   drawVignette();
-  if(G.state==='playing'||G.state==='paused'||G.state==='bag'||G.state==='bench'||G.state==='build'||G.state==='chest') drawMinimap();
+  if(G.state==='playing'||G.state==='paused'||G.state==='bag'||G.state==='bench'||G.state==='chest') drawMinimap();
   if(G.state==='map') drawBigMap();
   if(isTouch && (G.state==='playing'||G.state==='paused')) drawTouchUI();
 }
@@ -1860,7 +1844,7 @@ function frame(now){
     tickPassage(dt);
   } else if(G.state==='title'){
     G.t+=dt;
-  } else if(G.state==='paused'||G.state==='bag'||G.state==='bench'||G.state==='build'||G.state==='map'||G.state==='chest'){
+  } else if(G.state==='paused'||G.state==='bag'||G.state==='bench'||G.state==='map'||G.state==='chest'){
     G.t+=dt*0.25;
   }
 
@@ -1899,10 +1883,17 @@ $('chest').addEventListener('click',chestClick);
 $('benchTip').addEventListener('click', function(){ doInteract(interactTarget()); });
 
 $('buildBtn').addEventListener('click',()=>startBuild());
+cv.addEventListener('lostpointercapture',e=>{if(buildStroke?.id===e.pointerId)buildStroke=null});
+$('removeBuild').addEventListener('click',()=>{demolishing=!demolishing;updateBuildBar()});
+$('houseBtn').addEventListener('click',()=>{const box=$('housing');box.hidden=!box.hidden;if(!box.hidden)renderHousing()});
+$('housing').addEventListener('click',e=>{
+  const btn=e.target.closest('[data-chair]');
+  if(btn)assignHouse(builds[Number(btn.dataset.chair)],btn.dataset.resident);
+});
 $('leaveBuild').addEventListener('click',endBuild);
 $('buildDial').addEventListener('click',e=>{
   const id=e.target.closest('[data-plan]')?.dataset.plan;
-  if(id)startBuild(id==='next'?BUILD_PAGES[1-buildPage()][0]:id);
+  if(id==='next')nextBuildPage();else if(id)startBuild(id);
 });
 function scrollBuild(e){
   if(!buildMode||e.ctrlKey||!e.deltaY)return;
@@ -1995,6 +1986,7 @@ $('skillPane').addEventListener('dblclick', function(e){
   if(t) addPerk(t.getAttribute('data-perk'));
 });
 $('petPane').addEventListener('click',e=>{
+  const cargo=e.target.closest('[data-cargo]');if(cargo)return unpackPet(+cargo.dataset.cargo);
   const btn=e.target.closest('[data-contract]');
   if(btn){if(btn.dataset.contract)equipItem(btn.dataset.contract);else unequip('pet')}
 });
@@ -2036,6 +2028,7 @@ $('btnPause').addEventListener('click', function(){
 document.querySelectorAll('[data-guide]').forEach(btn=>{
   btn.addEventListener('click',()=>$('guide').showModal());
 });
+initControls();
 SFX.menu();
 document.addEventListener('visibilitychange', function(){
   if(document.hidden){

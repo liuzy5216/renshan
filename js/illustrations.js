@@ -62,7 +62,7 @@ function itemPicture(id){
       }
       dot(-10,0,2.5,c);
     }
-  }else if(id==='birdcall'||id==='botcall'){
+  }else if(['botcall','birdcall','mothcall','magpiecall','sparkcall'].includes(id)){
     for(const s of [-1,1]){
       shape(c,s*4,-5,s*20,-15,s*16,1,s*6,6);
       line(ivory,2,s*8,-2,s*14,-7);
@@ -168,6 +168,8 @@ function itemPicture(id){
     if(id==='trap')dot(0,1,17,'#65453a');
     for(const x of [-10,0,10])shape('#bedbe2',x-5,10,x,-16+Math.abs(x)*.52,x+5,10);
     line('#b47b4d',5,-16,12,16,12);
+  }else if(BUILDS[id]?.decor){
+    g.save();g.scale(.56,.56);paintFurniture(g,id,false);g.restore();
   }else if(id==='ballista'){
     line('#ab7046',7,-11,15,0,3,11,15);line('#d4a06c',6,0,8,0,-13);
     line(gold,4,-17,2,0,-9,17,2);line(ivory,2,0,-17,0,4);shape(ivory,0,-20,-5,-11,5,-11);

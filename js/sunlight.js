@@ -70,7 +70,7 @@ function shadowField(){
   for(const w of walls)project(w);
   for(const b of builds){
     const d=BUILDS[b.type];
-    if(!d||d.gate||b.type==='trap')continue;
+    if(!d||d.floor||b.open||d.gate||b.type==='trap')continue;
     shades.push(makeShade(b,b.x,b.y,d.size/2,d.size*.32,d.block?48:d.buff?56:23,false,sun));
   }
   return sunCache;

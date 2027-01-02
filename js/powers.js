@@ -8,7 +8,7 @@ const POWERS={
   moon:{name:'留影',mana:20,cd:13,life:4,r:115,tip:'留下诱敌残影，隐身至攻击、闪身或四秒后。',branch:'craft',seal:'碎月镜',extra:'残影自然消散时重创近敌',cost:{yin:2,mo:3,teng:3}},
   grove:{name:'春生',mana:24,cd:16,life:6,r:123,tip:'种下回血的藤阵，缠住踏入的敌人。',branch:'spirit',seal:'荆种囊',extra:'踏入藤阵的敌人还会中毒',cost:{cao:6,teng:4,mo:2}},
   horus:{name:'鹰瞳',mana:18,cd:12,life:6,r:92,tip:'透视墙壁，识破藏在阴影中的敌人。',branch:'arms',seal:'曜羽轮',extra:'开眼时以日光灼伤附近墙后的敌人',cost:{jin:2,gu:4,tong:3}},
-  gearborn:{name:'哨塔',mana:24,cd:15,life:8,r:390,tip:'在脚下架设自动索敌的弩炮。',branch:'craft',seal:'双簧芯',extra:'炮台同时向第二个目标射击',cost:{cog:3,tie:4,tong:2}},
+  gearborn:{name:'磁轨齐射',mana:24,cd:12,life:.5,r:390,tip:'沿瞄准方向打出五枚贯穿弹。',branch:'craft',seal:'双簧芯',extra:'追加两枚外侧弹并提高穿透',cost:{cog:3,tie:4,tong:2}},
   porcelain:{name:'镜甲',mana:22,cd:12,life:5,r:76,tip:'展开琉璃护镜，抵挡下一次伤害。',branch:'craft',seal:'返照棱镜',extra:'护镜碎裂时向四周射出八枚晶片',cost:{yu:3,shui:2,cog:2}}
 };
 for(const [id,a] of Object.entries(POWERS)){
@@ -22,7 +22,7 @@ function syncPowerHUD(){
   if(!a||!btn)return;
   const cd=Math.ceil((G.powerReady||0)-G.t),form=activeForm();
   const state=form?'化形中':cd>0?cd+'秒':P.mp<a.mana?'缺法':a.mana+'法';
-  setText(btn,'F · '+a.name+' '+state);
+  setText(btn,isTouch?a.name:prettyKey('f')+' · '+a.name+' '+state);
   btn.disabled=!!form||cd>0||P.mp<a.mana;
   btn.title=a.tip+' 冷却 '+a.cd+' 秒';
 }
@@ -70,6 +70,8 @@ function castPower(){
     const first=hit.values().next().value;
     if(s.enhanced&&!first.dead){spawnBolt(first,first,.48,210);powerHit(s,first,1.5)}
     SFX.thunder?.();
+  }else if(id==='gearborn'){
+    soulShots(s.dmg,s.enhanced?7:5,.115,1.35,null,s.enhanced?4:2);
   }else if(id==='gale'){
     for(const e of powerTargets(s,a.r)){applySoulEffect(e,'push');powerHit(s,e,1)}
   }else if(id==='frost'){
@@ -110,7 +112,7 @@ function tickPower(dt){
   }
   if(s.id==='forge'&&s.enhanced&&s.age>=.34&&!s.echo){s.echo=true;forgePulse(s)}
   while(s.next<=s.age&&s.next<a.life){
-    s.next+=s.id==='gearborn'?.68:s.id==='flame'?.8:1;
+    s.next+=s.id==='flame'?.8:1;
     if(s.id==='moon')emitNoise(485,s);
     if(s.id==='flame'){
       for(const e of powerTargets(s,s.r)){powerHit(s,e,.68);applySoulEffect(e,'burn')}
@@ -120,12 +122,6 @@ function tickPower(dt){
       for(const e of powerTargets(s,s.r)){
         e.slowT=Math.max(1.2,e.slowT);
         if(s.enhanced)applySoulEffect(e,'venom');
-      }
-    }
-    if(s.id==='gearborn'){
-      for(const e of powerTargets(s,s.r).slice(0,s.enhanced?2:1)){
-        s.angle=shotAngle(s,e);
-        fireProjectile(s,s.angle,490,{gearShot:'bow',r:5,life:.9,dmg:s.dmg*.57,pierce:1,hit:new Set()});
       }
     }
   }
@@ -147,12 +143,7 @@ function drawPower(){
   ctx.save();ctx.translate(q.x,q.y-groundZ(q.x,q.y));
   ctx.globalAlpha=Math.min(1,(a.life-t)*4);
   const ring=r=>{ctx.beginPath();ctx.arc(0,0,r,0,TAU);ctx.strokeStyle=c;ctx.lineWidth=2.2;ctx.stroke()};
-  if(s.id==='gearborn'){
-    inkOval(0,0,26,14,'#102435');inkOval(0,-5,22,13,c);
-    ctx.translate(0,-22);ctx.rotate(s.angle||0);
-    inkShape('#392922',-14,-9,23,-6,23,6,-14,9);inkShape(c,5,-23,18,-10,18,10,5,23,11,0);
-    inkOval(0,0,7,7,'#ffedb1');
-  }else if(s.id==='moon'){
+  if(s.id==='moon'){
     ctx.globalAlpha*=.65;
     ring(28+t%1*60);inkShape(c,-21,2,-8,-47,7,-48,22,2);inkOval(0,-54,10,13,c);
     inkShape('#3b2952',-22,-43,0,-64,23,-43);

@@ -78,7 +78,7 @@ function drawWeather(title){
 // 披风、斗笠、腰封与随步摆动的衣摆。人物和山口来客共用骨架。
 function wanderer(color,face,stride,bob,role){
   const hero=!role;
-  const coat=hero?({storm:'#162131',gale:'#0a413e',flame:'#752722',frost:'#466385'})[currentHero()?.trait]||'#0d1b26':color;
+  const coat=hero?({storm:'#162131',gale:'#0a413e',flame:'#752722',frost:'#466385',forge:'#6d412b',moon:'#403263',grove:'#2b6239',horus:'#155361',gearborn:'#5b352b',porcelain:'#30577c'})[currentHero()?.trait]||'#0d1b26':color;
   ctx.save();ctx.scale(face,1);
   for(let i of [-1,1]){
     const x=i*(5+stride);
@@ -105,6 +105,8 @@ function wanderer(color,face,stride,bob,role){
     inkShape('#275273',-12,-34,-10,-46,1,-51,10,-44,11,-36,-2,-31);
     inkShape('#eab55a',5,-39,17,-38,15,-31,12,-35,4,-35);
     inkOval(5,-42,3,1.8,'#ffedbc');
+  }else if(hero&&lineage!=='storm'){
+    drawHeaddress(lineage,color);
   }else if(role==='guide'){
     inkShape('#fbf1dc',0,-36,8,-35,5,-19,1,-25);
     inkOval(0,-46,7,5,'#eff2dc');
@@ -119,10 +121,11 @@ function wanderer(color,face,stride,bob,role){
   }
   if(hero){
     const s=Math.sin(G.t*6)*4;
-    inkShape('#a5201b',-8,-35,10,-33,7,-27,-8,-29,-22,-25+s,-39,-32+s,-55,-24,-42,-36+s,-27,-33+s);
-    inkShape('#f14526',-9,-35,8,-33,3,-30,-11,-32,-27,-29+s,-43,-35+s,-26,-32+s);
+    inkShape(lineage==='flame'?'#a5201b':coat,-8,-35,10,-33,7,-27,-8,-29,-22,-25+s,-39,-32+s,-55,-24,-42,-36+s,-27,-33+s);
+    inkShape(lineage==='storm'?'#f14526':color,-9,-35,8,-33,3,-30,-11,-32,-27,-29+s,-43,-35+s,-26,-32+s);
     inkShape(color,-8,-31,-27,-20+s,-39,-22+s,-57,-13+s,-41,-25+s,-28,-22+s);
     inkOval(3,-30,2,2,color);
+    drawWornGear(lineage);
   }else if(role==='merchant'){
     inkShape('#67422b',-17,-35,-8,-34,-10,-13,-18,-15);
     inkShape('#deb76b',-20,-34,-8,-36,-7,-32,-20,-31);
@@ -155,16 +158,22 @@ function renderPlayer(){
   }
   const behind=Math.sin(P.ultT>0?P.ultA:P.swing?P.swing.angle:P.aim)<-.2;
   function blade(){ctx.save();ctx.translate(face*6,-ATTACK_HEIGHT/PITCH);drawBlade();ctx.restore()}
-  if(!form&&behind)blade();
+  const attacking=!form&&(P.swing||P.ultT>0||P.charge||P.focus!=null||input.attack||P.swingCd>.18);
+  if(attacking&&behind)blade();
   ctx.save();
   uprightAt(P.x,P.y);
   ctx.globalAlpha=.44;bloom(0,-16,48,color);
   ctx.globalAlpha=P.invuln>0?.62+.34*Math.abs(Math.sin(G.t*18)):1;
   if(G.companion?.mount){drawMount(G.companion,face,step);ctx.translate(0,-17)}
   if(form)drawForm(form);
-  else wanderer(color,face,Math.sin(G.t*16)*step*4,Math.abs(Math.cos(G.t*16))*step*3+Math.sin(G.t*3)*.9);
+  else{
+    const bob=Math.abs(Math.cos(G.t*16))*step*3+Math.sin(G.t*3)*.9;
+    if(!attacking)carryWeapon(face,bob,true);
+    wanderer(color,face,Math.sin(G.t*16)*step*4,bob);
+    if(!attacking)carryWeapon(face,bob,false);
+  }
   ctx.restore();
-  if(!form&&!behind)blade();
+  if(attacking&&!behind)blade();
   drawYuzuShield();
 }
 function pilgrim(n,i){
@@ -402,6 +411,9 @@ function drawMountain(){
     cam.x=cx+(sw-W)/2;cam.y=cy+(sh-H)/2-groundZ(P.x,P.y);
     ctx.scale(z,z*PITCH);ctx.translate(-cam.x,-cam.y);
     drawGroundWorld();drawDecals();
+    for(const b of builds)if(BUILDS[b.type]?.floor&&visible(b.x,b.y)&&canSee(b.x,b.y)){
+      ctx.save();ctx.translate(0,-groundZ(b.x,b.y));drawBuildBody(b,1);ctx.restore();
+    }
     if(ghost)drawSiteGrid();
     if(realmId==='cave'||realmId==='tide'){
       const g=ctx.createRadialGradient(P.x,P.y,65,P.x,P.y,Math.max(W,H)*(realmId==='cave'?.48:.66));
@@ -449,7 +461,7 @@ function drawMountain(){
     nodes.forEach((n,i)=>visible(n.x,n.y)&&!oreCovered(n)&&canSee(n.x,n.y)&&prop(n.x,n.y,14,()=>{uprightAt(n.x,n.y,0);ctx.translate(-n.x,-n.y);drawNodes(i)},0,n.y,n.r*1.3));
     chests.forEach((c,i)=>visible(c.x,c.y)&&canSee(c.x,c.y)&&prop(c.x,c.y,23,()=>{uprightAt(c.x,c.y,15);ctx.translate(-c.x,-c.y);drawChests(i)},0,c.y,22));
     builds.forEach(b=>{
-      if(!visible(b.x,b.y))return;
+      if(BUILDS[b.type]?.floor||!visible(b.x,b.y))return;
       const radius=b.type==='lodge'?64:BUILDS[b.type]?.block?BUILDS[b.type].size*.5:0;
       const ratio=radius?Math.min(1,(radius+1)/(Math.max(Math.abs(P.x-b.x),Math.abs(P.y-b.y))||1)):0;
       if(canSee(lerp(b.x,P.x,ratio),lerp(b.y,P.y,ratio)))prop(b.x,b.y,23,()=>drawBuildBody(b,1),65);
@@ -550,4 +562,67 @@ function terrainCircle(x,y,r){
     ctx.lineTo(u,v-groundZ(u,v));
   }
   ctx.closePath();
+}
+
+// 头冠、衣甲和挂饰分层绘制，人物化形时由妖物模型整体替换。
+function drawHeaddress(id,c){
+  const gold='#f5c074',ice='#defbff';
+  if(id==='gale'){
+    inkShape('#1a4445',-5,-42,-24,-54,-33,-39,-19,-48,-7,-37);
+    inkShape(c,-11,-40,-24,-47,-16,-46,-31,-59,-5,-46,11,-42);
+  }else if(id==='flame'){
+    for(const n of [-1,1])inkShape('#b52e21',n*4,-40,n*16,-50,n*11,-61,n*9,-52,0,-47);
+    inkShape(gold,-10,-41,-2,-45,1,-57,6,-45,11,-41);
+  }else if(id==='frost'){
+    for(let i=-1;i<=1;i++)inkShape(ice,i*8-5,-39,i*13,-56+Math.abs(i)*4,i*8+4,-41);
+    inkShape(c,-9,-42,13,-42,1,-37);
+  }else if(id==='moon'){
+    inkShape('#251f45',-16,-31,-12,-51,0,-57,15,-40,1,-42,-7,-28);
+    inkOval(-5,-45,8,8,gold);inkOval(-2,-48,7,7,'#251f45');
+  }else if(id==='forge'){
+    inkShape('#655e53',-11,-33,-14,-46,-2,-53,12,-47,14,-39,0,-42);
+    inkShape(gold,-13,-42,-2,-51,14,-43,14,-39,-2,-46);
+    inkOval(-8,-39,5,5,'#ce7838');
+  }else if(id==='grove'){
+    for(let i=0;i<5;i++)inkShape(i%2?c:'#599f5c',-9+i*4,-39,-20+i*8,-49-i%2*7,-3+i*4,-41);
+    inkOval(-6,-42,4,4,'#f8b4a3');
+  }
+}
+function drawWornGear(id){
+  const eq=META.equip,metal={robe_cloth:'#ceb89a',robe_vine:'#8ca755',armor_bronze:'#d5874f',
+    armor_meteor:'#5d7091',armor_jade:'#42dba8',mail:'#8297ad',veil:'#87cfcc',armor_frost_core:'#87cdf6'};
+  if(id==='gearborn'){
+    inkShape('#d9a466',-9,-47,-8,-60,-5,-60,-5,-47,5,-47,6,-58,9,-58,9,-46);
+    inkOval(-7,-60,3,3,'#ff9049');
+  }
+  if(id==='porcelain')for(const s of [-1,1])inkShape('#dcfbff',s*11,-46,s*21,-57,s*16,-38,s*10,-33);
+  if(id==='horus')inkOval(-1,-54,7,7,'#f0b64f');
+  if(eq.armor){
+    const c=metal[eq.armor]||'#dbc492';
+    inkShape(c,-13,-30,-3,-27,0,-23,8,-29,11,-17,0,-11,-10,-17);
+    inkShape('#153144aa',-9,-24,1,-18,9,-23,9,-19,1,-15);
+    for(const s of [-1,1])inkShape(c,s*5,-31,s*15,-32,s*19,-24,s*9,-25);
+  }
+  if(eq.guard)inkShape('#f1bd69',10,-24,16,-21,14,-13,8,-17);
+  if(eq.grip)inkShape('#e95c43',-7,-19,-6,-7,-12,-4,-9,-20);
+  ACCESSORY_SLOTS.map(slot=>eq[slot]).filter(Boolean).forEach((key,i)=>{
+    const x=-10+i*7,y=-18+Math.sin(5*G.t+i)*1.5;
+    const c=ITEMS[key]?.tint||['#7ef9f7','#ffad69','#f1c5fa','#a2f590'][key.length%4];
+    inkShape('#362535',x-4,y,x,y-4,x+4,y,x,y+7);
+    inkShape(c,x-3,y,x,y-3,x+3,y,x,y+5);
+    if(ITEMS[key]?.owner)inkOval(0,-39,2,2,c);
+  });
+}
+function carryWeapon(face,bob,behind){
+  const type=G.mods.wtype||'blade',back=['bow','axe','pick','hammer'].includes(type);
+  if(behind!==back)return;
+  ctx.save();ctx.scale(face,1);ctx.translate(0,-bob);
+  if(back){ctx.translate(-4,-6);ctx.rotate(-2.05)}
+  else if(type==='tome'||type==='blink'){
+    ctx.translate(18,-30+Math.sin(G.t*4)*4);ctx.rotate(type==='blink'?-1.24:-.24);
+  }else if(type==='spear'||type==='glaive'){ctx.translate(17,-12);ctx.rotate(-1.43)}
+  else{ctx.translate(7,-16);ctx.rotate(2.83)}
+  ctx.scale(.66,.66);
+  drawWeaponShape(type,type==='blade'?54:78,META.equip.blade);
+  ctx.restore();
 }

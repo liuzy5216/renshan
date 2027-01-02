@@ -121,7 +121,7 @@ test('空岛以轮廓判断飞行，云海没有浮空障碍，地图重载后�
   }
 });
 
-test('各境洞层挖掘和建筑独立，重载后绳索返回正确的父层',()=>{
+test('各境洞层挖掘和建筑独立，云根洞口的绳索只回地表',()=>{
   const store={};
   let g=launchScene(store);
   g.createHero('栖','storm');g.enterMountain(0,'晚山');
@@ -142,7 +142,8 @@ test('各境洞层挖掘和建筑独立，重载后绳索返回正确的父层',
     g.builds.push({type:'bench',x:396,y:390});
     g.toTitle();g=launchScene(store);g.heroPrimaryAction();
     assert.equal(g.caveFrom,id);assert.equal(g.builds.length,1);
-    move(id);move('surface');
+    if(id!=='sky')move(id);else assert.ok(!g.realmPassages.some(p=>p.target==='sky'));
+    move('surface');
     if(id!=='sky')assert.equal(g.P.x,252);
   }
   move('cave');assert.equal(g.caveFrom,'surface');assert.equal(g.builds.length,0);

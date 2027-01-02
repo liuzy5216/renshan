@@ -245,10 +245,10 @@ test('五境的机关遗迹南门与石印可达，不能闪身穿门或在宝�
     g.closeChest();
   }
 });
-test('十六种商品均能购买，装备可穿戴，转卖低于标价，山钱不跨人物',()=>{
+test('十八种商品均能购买，装备可穿戴，转卖低于标价，山钱不跨人物',()=>{
   const g=play(),merchant=g.NPCS.find(n=>n.id==='merchant');
   const offers=merchant.trades.filter(t=>t.id.startsWith('buy_'));
-  assert.equal(offers.length,16);
+  assert.equal(offers.length,18);
   g.earnCoins(3000);
   for(const offer of offers){
     g.openNpcModal(merchant);

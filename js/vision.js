@@ -1,6 +1,6 @@
 // 用墙体的实际轮廓计算视线。狭窄门缝不能用寻路网格近似，否则能走到的地方会突然变黑。
 function blocksSight(w){
-  return !w.dead&&(w.solidSeal||w.ridge||!w.k||w.k==='cavewall'||w.k==='ruinwall'||w.k==='cliff'||w.k==='iceblk');
+  return !w.dead&&!w.window&&(w.solidSeal||w.ridge||!w.k||w.k==='cavewall'||w.k==='ruinwall'||w.k==='cliff'||w.k==='iceblk');
 }
 function trueSight(){
   return !!G.mods?.wallSight||G.visionUntil>G.t||G.power?.id==='horus';

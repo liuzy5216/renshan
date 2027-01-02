@@ -477,17 +477,16 @@ function onBossKilled(e){
 }
 
 
-function syncNpcPositions(){
+function syncNpcPositions(changedOnly=false){
   for(var i=0;i<NPCS.length;i++){
     var n = NPCS[i];
     n.bx = START.x + n.ox;
     n.by = START.y + n.oy;
-    if(n.x===0 && n.y===0){
-      n.x = n.bx;
-      n.y = n.by;
-    }
-    n.tx = n.tx || n.bx;
-    n.ty = n.ty || n.by;
+    const home=builds.find(b=>b.resident===n.id);
+    if(changedOnly&&n.home===home)continue;
+    n.home=home;
+    n.x=n.tx=home?.x??n.bx;
+    n.y=n.ty=home?home.y+(home.type==='lodge'?39:0):n.by;
     n.moveWait = n.moveWait || (2.5 + i*1.2);
     n.face = n.face || 1;
     n.walking = false;
@@ -498,6 +497,10 @@ function updateNpcs(dt){
   for(var i=0;i<NPCS.length;i++){
     var n=NPCS[i];
     if(!residentHere(n))continue;
+    if(n.home){
+      n.walking=false;n.face=P.x<n.x?-1:1;
+      continue;
+    }
     n.bx = START.x + n.ox;
     n.by = START.y + n.oy;
     // 玩家靠近 70px 内时面向玩家并驻足交谈准备
@@ -1698,7 +1701,7 @@ function updatePlayer(dt){
   }
   tickFlight(dt);
 
-  var wantAttack = input.attack || (stickR.active && stickR.mag>0.24);
+  var wantAttack = !buildMode&&(input.attack||input.keys?.x||(stickR.active&&stickR.mag>0.24));
   tickHand(dt,wantAttack);
 
   if(P.ultT>0){

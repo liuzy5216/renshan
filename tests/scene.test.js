@@ -113,7 +113,7 @@ test('飞刃能沿准星直线越过矮岭并命中',()=>{
   g.drawBullets();
 });
 
-test('敌方射弹、追踪绝技和弩台按画面位置命中，木栅栏和石垒仍能拦截',()=>{
+test('敌方射弹、追踪绝技按画面位置命中，木栅栏和石垒仍能拦截',()=>{
   const g=runtime();
   g.createHero('归云','gale');
   g.enterMountain(0,'青崖');
@@ -141,10 +141,10 @@ test('敌方射弹、追踪绝技和弩台按画面位置命中，木栅栏和�
   fly();
   assert.ok(e.hp<500);
   const before=e.hp;
-  g.builds.push({type:'ballista',x,y,cd:0,t:0});
+  assert.ok(!g.BUILDS.ballista);
   g.updateBuilds(.01);
-  fly();
-  assert.ok(e.hp<before);
+  assert.equal(g.bullets.length,0);
+  assert.equal(e.hp,before);
   for(const type of ['fence','wallstone']){
     g.builds.push({type,x:x+72,y});
     g.rebuildSolids();

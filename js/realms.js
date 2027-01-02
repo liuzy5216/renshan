@@ -1,7 +1,7 @@
 // 五境共用无界山块、战斗与建造规则。行囊、昼夜和世界进度跨境延续，地形改动彼此独立。
 var realmId='surface', realmLayers={}, realmPassages=[], realmNpcs=NPCS;
 var caveFrom='surface';
-const SUBSOILS={sky:'云根洞口',ash:'熔脉洞口',tide:'潮窟入口'};
+const SUBSOILS={sky:'云根洞口（出口在地表）',ash:'熔脉洞口',tide:'潮窟入口'};
 function terrainKey(id,parent){
   return id==='cave'&&SUBSOILS[parent]?'cave_'+parent:id;
 }
@@ -113,9 +113,11 @@ function selectRealmSave(sv, target, parent='surface'){
 }
 
 function enterPassage(gate){
+  if(realmId==='cave'&&gate?.target==='sky')return;
   if(G.annex||G.state!=='playing' || realmPassages.indexOf(gate)===-1) return;
   var sv=selectRealmSave(snapshot(),gate.target,realmId);
   sv.p=passageLanding(gate);
+  if(realmId==='cave'&&caveFrom==='sky'&&gate.target==='surface')sv.p=null;
   if(gate.built){
     const p=routeAt(0,0,gate.kind);
     sv.p=[p.x,p.y];sv.g.returnGate=[gate.x,gate.y,gate.kind];
@@ -139,7 +141,7 @@ function enterPassage(gate){
   SFX.wave();
   G.passageAt=G.t;
   var land=REALMS[realmId];
-  const hint=caveFrom!=='surface'?'按 M 找「归」 · 攀绳返回'+REALMS[caveFrom].name:
+  const hint=caveFrom!=='surface'?'按 M 找「归」 · 攀绳返回'+REALMS[caveExit()].name:
     realmId==='sky'&&canGrowVine()&&!META.craft?.skyvine
     ?'打妖或开遗迹宝箱得通天藤种子 · 回地表种下':land.hint;
   banner(land.name+' · '+BIOMES[biomeAt(P.x,P.y)].name,hint);
@@ -172,11 +174,12 @@ function routeAt(mx,my,id){
   return {x:x,y:y,kind:id,wild:true,target:back?'surface':id,
     name:back?d.exit:name,action:back?d.back:d.action};
 }
+function caveExit(){return caveFrom==='sky'?'surface':caveFrom}
 function chunkPassages(cx,cy){
   const back=realmId==='cave'&&caveFrom!=='surface';
   if(back||(!cx&&!cy&&SUBSOILS[realmId])){
     if(cx||cy)return [];
-    return [{x:CHUNK/2,y:CHUNK/2,kind:'cave',back,target:back?caveFrom:'cave',
+    return [{x:CHUNK/2,y:CHUNK/2,kind:'cave',back,target:back?caveExit():'cave',
       name:back?'天光绳索':SUBSOILS[realmId],action:back?'攀绳回到':'下探'}];
   }
   var mx=routeCenter(cx),my=routeCenter(cy);
@@ -231,6 +234,7 @@ function windStatus(){
 
 // 先让角色走入地貌，再随气流升起或下潜。过渡中不重载地形，最后一帧才切换山图。
 function beginPassage(gate){
+  if(realmId==='cave'&&gate?.target==='sky')return;
   if(G.state!=='playing'||!realmPassages.includes(gate)||hyp(P.x-gate.x,P.y-gate.y)>=PASSAGE_RANGE) return;
   if(gate.end<=G.elapsed) return;
   var up=gate.kind==='sky'?gate.target==='sky':gate.target==='surface'||gate.back;

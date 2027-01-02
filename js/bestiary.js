@@ -483,7 +483,8 @@ $('bestiary').addEventListener('click',ev=>{
 });
 window.addEventListener('keydown',ev=>{
   if(ev.ctrlKey||ev.metaKey||ev.altKey||ev.isComposing) return;
-  const key=ev.key.toLowerCase();
+  if($('controls').open||$('padEditor').open||$('mix').open||$('guide').open)return;
+  const key=gameKey(ev);
   if(G.state==='bestiary'){
     ev.stopImmediatePropagation();
     if(key==='escape'||key==='b'||key==='j'){

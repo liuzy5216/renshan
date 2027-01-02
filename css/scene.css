@@ -286,3 +286,44 @@ dialog p{font-size:14px;line-height:1.85;margin:4px 0;color:#dbdfd6}
   #buildBarName{font-size:14px}
   .build-bar>small{display:none}
 }
+
+.site-actions{display:flex;gap:8px}
+.site-actions button,#housing button{padding:6px 12px}
+#removeBuild[aria-pressed=true]{background:#993e31;color:white}
+#housing{max-height:22vh;overflow:auto;line-height:1.6;width:100%}
+#housing section{padding-block:5px;border-top:1px solid #dbbd8066}
+#housing button{margin:2px}
+
+.pet-pack{padding:10px;background:#6978641f;border:1px solid #988052}
+.pet-pack small{margin-left:12px}
+.pet-pack button{font:14px var(--serif);background:#eedeb9;border:1px solid #b79359;margin:4px;cursor:pointer}
+.pet-pack img{vertical-align:middle;width:32px}
+.research-tree{overflow:auto;padding:5px}
+.research-branches{min-width:554px}
+.tech-fork{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:7px;padding-top:24px}
+.tech-fork::before,.tech-fork::after{content:'';position:absolute;display:block}
+.tech-fork::before{height:12px;top:0;left:50%;border-left:2px solid #97784e}
+.tech-fork::after{height:11px;top:11px;left:calc(25% - 2px);right:calc(25% - 2px);border:2px solid #97784e;border-bottom:none}
+.tech-fork .research-node{font-size:14px;min-height:90px;line-height:1.3}
+.tech-fork .research-node span{font-size:11px}
+@media(max-width:600px){.tech-hint::after{content:' 左右滑动查看更多分支。'}.research-branches{min-width:528px}}
+
+#title #openControls{position:absolute;left:22px;bottom:20px;border:1px solid #f4dbad66;background:#061720b0;padding:9px 14px;font-size:14px}
+@media(max-width:540px) and (orientation:portrait){#title #openControls{left:10px;top:10px;bottom:auto;font-size:12px}}
+#controls{width:500px;overflow:auto}
+#controls button,#padEditor button{color:#ffe5ac;background:#254149;border:1px solid #c79d62;font:14px var(--serif);padding:8px;cursor:pointer}
+#controls form button{font-size:24px;border:none;background:none}
+#controls #editPads,#padEditor #padDone{background:#a9442e;color:#fff1c7}
+#keyList{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:12px 0}
+#keyList button{display:flex;align-items:center;justify-content:space-between;gap:4px;text-align:left}
+#keyList button[aria-pressed=true]{background:#9d422b;color:white}
+#keyList kbd{font:600 14px var(--serif);background:#fae4ae;color:#17363c;min-width:27px;text-align:center;padding:3px;white-space:nowrap}
+#padEditor{position:fixed;inset:0;margin:0;border:0;padding:0;width:100%;height:100%;max-width:none;max-height:none;background:radial-gradient(ellipse at center,#24434b,#081e29);overflow:hidden}
+#padSurface{position:absolute;inset:0;touch-action:none;background-image:linear-gradient(#cfdcd719 1px,transparent 1px),linear-gradient(90deg,#cfdcd719 1px,transparent 1px);background-size:32px 32px}
+#padEditor footer{position:absolute;top:16%;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;background:#102c33;white-space:nowrap;padding:8px;font-size:13px;pointer-events:none}
+#padEditor footer button{pointer-events:auto}
+#padSurface button{position:absolute;border-radius:32px;transform:translate(-50%,-50%);padding:0;user-select:none;touch-action:none;cursor:grab}
+#padSurface button:active{background:#963723}
+#hud #handActions:has(.positioned){left:0;right:0;transform:none;justify-content:center;pointer-events:none}
+#hud button.positioned{position:fixed;transform:translate(-50%,-50%);z-index:12}
+@media(pointer:coarse){#hud #handActions button{width:62px;height:38px;padding:3px}#hud #handActions{gap:5px;bottom:8px}}

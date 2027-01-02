@@ -416,7 +416,8 @@ function interactTarget(){
   }
   cand('chest', nearChest(), 96);
   for(var bi=0;bi<builds.length;bi++){
-    if(BUILDS[builds[bi].type]?.block) cand('reclaim',builds[bi],RECLAIM_RANGE);
+    if(builds[bi].type==='door')cand('door',builds[bi],96);
+    else if(BUILDS[builds[bi].type]?.block)cand('reclaim',builds[bi],RECLAIM_RANGE);
   }
   for(var gi=0;gi<realmPassages.length;gi++) cand('passage',realmPassages[gi],PASSAGE_RANGE);
   for(var ni=0;ni<NPCS.length;ni++) if(residentHere(NPCS[ni]))cand('npc', NPCS[ni], 96);
@@ -432,6 +433,7 @@ function interactLabel(t){
   if(t.kind==='bench') return '按 E · 工作台';
   if(t.kind==='anvil') return '按 E · 锻器台';
   if(t.kind==='chest') return (isTouch?'轻触':'按 E')+' · 木箱';
+  if(t.kind==='door')return '按 E · '+(t.o.open?'关门':'开门');
   if(t.kind==='reclaim') return (isTouch?'轻触':'按 E')+' · 拆下并收回'+BUILDS[t.o.type].name;
   if(t.kind==='ruin'){
     if(t.o.seal&&sealStage(t.o.seal)<3)return '石门未开 · '+sealHint(t.o.seal);
@@ -460,6 +462,7 @@ function doInteract(t){
   else if(t.kind==='ruin') openRuinChest(t.o);
   else if(t.kind==='plate') activatePlate(plateSeal(t.o),t.o);
   else if(t.kind==='chest') openChest(t.o);
+  else if(t.kind==='door')toggleHouseDoor(t.o);
   else if(t.kind==='reclaim') reclaimWall(t.o);
   else if(t.kind==='altar') useAltar(t.o);
 }
@@ -1108,9 +1111,9 @@ function rebuildSolids(){
   for(var j=0;j<builds.length;j++){
     var b=builds[j], d=BUILDS[b.type];
     if(b.type==='lodge')solids.push({x:b.x-62,y:b.y-58,w:124,h:65});
-    if(d && d.block){
+    if(d && d.block&&!b.open){
       var s2=d.size;
-      const wall={x:b.x-s2/2,y:b.y-s2/2,w:s2,h:s2};
+      const wall={window:b.type==='window',x:b.x-s2/2,y:b.y-s2/2,w:s2,h:s2};
       solids.push(wall);
       shotWalls.push(wall);
     }
@@ -1129,21 +1132,22 @@ function buildOkAt(type, x, y){
   if(type==='skyvine'&&(realmId!=='surface'||!canGrowVine()||hyp(x-P.x,y-P.y)>320))return false;
   var r=(d.size||40)*0.45;
   if(hitWall(x,y,r)||overCloud(x,y,r)) return false;
-  if(builds.some(b=>Math.max(Math.abs(b.x-x),Math.abs(b.y-y))<(BUILDS[b.type].size+d.size)/2))return false;
+  if(builds.some(b=>!!d.floor===!!BUILDS[b.type].floor&&Math.max(Math.abs(b.x-x),Math.abs(b.y-y))<(BUILDS[b.type].size+d.size)/2))return false;
   if(buildMode){
     if(!chunks[Math.floor(x/CHUNK)+','+Math.floor(y/CHUNK)])return false;
     // 贴着已建墙角延伸时格心可能被挡住，能看到格子边缘仍可施工。
     if(![[0,0],[r,0],[-r,0],[0,r],[0,-r]].some(([dx,dy])=>clearSight(P.x,P.y,x+dx,y+dy)))return false;
     const overlap=p=>Math.max(Math.abs(p.x-x),Math.abs(p.y-y))<d.size/2+14;
-    if(overlap(P)||[chests,altars,nodes,realmPassages].some(list=>list.some(overlap)))return false;
-    if(NPCS.some(n=>residentHere(n)&&overlap(n))||talkers().some(overlap)||enemies.some(e=>!e.dead&&overlap(e)))return false;
+    if((!d.floor&&overlap(P))||[chests,altars,nodes,realmPassages].some(list=>list.some(overlap)))return false;
+    if(!d.floor&&(NPCS.some(n=>residentHere(n)&&overlap(n))||talkers().some(overlap)||enemies.some(e=>!e.dead&&overlap(e))))return false;
   }
   if([[r,0],[-r,0],[0,r],[0,-r]].some(([u,v])=>Math.abs(groundZ(x+u,y+v)-groundZ(x,y))>r*.64))return false;
   // 防止隔墙放置传送阵绕过封门，或把机关埋进自建墙中。
   const chunk=chunks[Math.floor(x/CHUNK)+','+Math.floor(y/CHUNK)];
   if(chunk?.vault&&sealStage(chunk.chest.seal)<3&&ptInRect(x,y,chunk.ruinRect,r))return false;
   if(realmPassages.some(function(gate){ return hyp(x-gate.x,y-gate.y)<r+70; })) return false;
-  if(hyp(P.x-x, P.y-y) < r+16) return false;
+  if(!d.floor&&hyp(P.x-x, P.y-y) < r+16) return false;
+  if(d.block&&realmId==='surface'&&Math.max(Math.abs(x-START.x),Math.abs(y-START.y))<r+18)return false;
   return true;
 }
 
@@ -1153,12 +1157,11 @@ function placeBuild(type, x, y){
   if(!plan.available)return false;
   bagPay(plan.cost);
   if(type==='skyvine')META.craft.skyvine=1;
-  builds.push({type:type, x:x, y:y, t:0, cd:0, warm:0, fire:0});
+  builds.push({type, x,y,paid:{...plan.cost},t:0,cd:0,warm:0,fire:0});
   rebuildSolids();
   pushText(x, y-28, 0, BUILDS[type].name+(type==='bench'?' 搭好了':' 立住了'), 13, false);
   if(SFX.pick) SFX.pick();
-  saveMeta(); metaDirty=false;
-  renderBag(); renderMats(); updateBenchTip(); syncHUD();
+  finishConstruction();
   return true;
 }
 
@@ -1171,7 +1174,7 @@ function reclaimWall(b){
     return false;
   }
   builds.splice(i,1);
-  rebuildSolids();
+  checkResidents();rebuildSolids();
   SFX.pick();
   toast('已收回 · '+BUILDS[b.type].name);
   saveMeta(); renderMats(); updateBenchTip(); syncHUD();
@@ -1207,24 +1210,6 @@ function updateBuilds(dt){
           }
         }
         if(any) b.cd=d.cd;
-      }
-
-    } else if(b.type==='ballista'){
-      if(b.cd<=0){
-        var best=null, bd=1e9;
-        for(var k=0;k<enemies.length;k++){
-          var e2=enemies[k];
-          if(!e2 || e2.dead) continue;
-          var dd=hyp(e2.x-b.x, e2.y-b.y);
-          if(dd<d.r && dd<bd){ bd=dd; best=e2; }
-        }
-        if(best){
-          b.cd=d.cd; b.fire=0.16;
-          var ang=shotAngle(b,best);
-          b.ang=ang;
-          fireProjectile(b,ang,560,{r:5, dmg:d.dmg+G.threat*1.4, pierce:1, hit:new Set(), life:1.3, foe:false});
-          if(SFX.pick) SFX.pick();
-        }
       }
 
     } else if(b.type==='trap'){

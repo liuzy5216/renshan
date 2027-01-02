@@ -64,7 +64,7 @@ function syncHUD(){
   $('manaFill').style.transform='scaleX('+clamp(P.mp/G.mods.maxMp,0,1)+')';
   setText($('manaNum'),Math.floor(P.mp||0));
   const form=activeForm();
-  setText($('wheelBtn'),form?FORM_ATTACKS[form].name+' · R 还原':'R · '+handName(META.equip.blade));
+  setText($('wheelBtn'),isTouch?(form?'还原':'换武'):form?FORM_ATTACKS[form].name+' · '+prettyKey('r')+' 还原':prettyKey('r')+' · '+handName(META.equip.blade));
   syncHuntButton();
   el.hpFill.style.transform = 'scaleX(' + clamp(P.hp/P.maxHp,0,1).toFixed(3) + ')';
   setText(el.hpText, Math.ceil(Math.max(0,P.hp)));
@@ -990,9 +990,9 @@ var tipShown=false;
 function updateBenchTip(){
   var b=$('benchTip');
   if(!b) return;
-  var it=(G.state==='playing') ? interactTarget() : null;
+  var it=(G.state==='playing'&&!buildMode) ? interactTarget() : null;
   var near=!!it;
-  if(near){ var lb=interactLabel(it); if(b.textContent!==lb) b.textContent=lb; }
+  if(near){ var lb=interactLabel(it).replace('按 E',isTouch?'轻触':'按 '+prettyKey('e')); if(b.textContent!==lb) b.textContent=lb; }
   if(near!==tipShown){
     tipShown=near;
     b.classList.toggle('is-hidden', !near);
@@ -1015,7 +1015,7 @@ function snapshot(){
   for(i=0;i<builds.length;i++){
     var b=builds[i];
     bv.push([b.type, Math.round(b.x), Math.round(b.y), Math.round((b.ang||0)*100)/100,
-             (b.items && b.items.length)?copyChestItems(b.items):[]]);
+             (b.items && b.items.length)?copyChestItems(b.items):[],b.paid,b.resident,b.open]);
   }
   for(k in chg){
     if(chg[k] && chg[k].length) dead[k]=chg[k].slice(0,64);
@@ -1083,13 +1083,18 @@ function loadRealmTerrain(sv){
 
   var bl=sv.builds||[];
   for(i=0;i<bl.length;i++){
+    if(bl[i][0]==='ballista'){
+      builds.push({type:'chest',x:bl[i][1],y:bl[i][2],t:0,cd:0,items:['plank','nail','tie'].map(id=>({id,n:2}))});
+      continue;
+    }
     if(!BUILDS[bl[i][0]]) continue;
     var bit=bl[i][4];
     builds.push({type:bl[i][0], x:bl[i][1], y:bl[i][2], ang:bl[i][3]||0, t:0, cd:0, warm:0, fire:0, lit:0,
-                 items:(bit && bit.length)?copyChestItems(bit):null});
+                 paid:bl[i][5],resident:bl[i][6],open:bl[i][7],items:(bit && bit.length)?copyChestItems(bit):null});
   }
   // 先还原建筑，再生成周围地形和气流，避开已有的营地。
   syncWorld(true);
+  syncNpcPositions();
   resetFlight(sv.flight);
 }
 function respawn(){
@@ -1097,6 +1102,13 @@ function respawn(){
   G.skyStrike=null;
   hideOverlay('dead');
   enemies.length=0; bullets.length=0; drops.length=0; reviveQ.length=0; hazards.length=0;
+  if(realmId!=='surface'){
+    const surface=selectRealmSave(snapshot(),'surface');
+    surface.p=null;surface.g.returnGate=null;
+    initRealms(surface);loadRealmTerrain(surface);
+  }
+  G.returnGate=null;G.escorts=[];G.companion=null;G.bombs=[];G.shells=[];
+  input.keys={};input.mouseDown=false;
   // 每次都回同一处：这座山的出生点
   P.x=START.x; P.y=START.y;
   resetFlight();
@@ -1185,6 +1197,7 @@ function startRun(opts){
 }
 
 function die(){
+  if(buildMode)endBuild();
   if(G.state==='dead') return;
   G.state='dead';
   if(G.annex)G.annex.locked=false;
@@ -1220,6 +1233,7 @@ function die(){
 }
 
 function togglePause(){
+  if(buildMode)endBuild();
   if(G.state==='playing'){
     cancelHand();
     G.state='paused'; input.attack=input.mouseDown=false; input.keys={};
@@ -1256,6 +1270,7 @@ function gateList(){
 }
 
 function openMap(){
+  if(buildMode)endBuild();
   if(G.state!=='playing') return;
   cancelHand();
   G.state='map';
@@ -1388,7 +1403,7 @@ function drawBigMap(){
   ctx.font='600 13px "Songti SC",serif';
   ctx.fillStyle='#f0c88d';
   var ly=y+vh+19;
-  ctx.fillText(realmId==='surface'?'洞 · 洞口　焚 / 溟 · 建门　'+windStatus():'归 · 返回'+REALMS[caveFrom].name+'　　'+(SUBSOILS[realmId]?'洞 · '+SUBSOILS[realmId]+'　':'')+REALMS[realmId].hint,W/2,ly,W-22);
+  ctx.fillText(realmId==='surface'?'洞 · 洞口　焚 / 溟 · 建门　'+windStatus():'归 · 返回'+REALMS[caveExit()].name+'　　'+(SUBSOILS[realmId]?'洞 · '+SUBSOILS[realmId]+'　':'')+REALMS[realmId].hint,W/2,ly,W-22);
   ctx.fillStyle='#d8e5df';
   ctx.font='12px "Songti SC",serif';
   ctx.fillText('靠近后按 E 或点提示　　红菱为守卫，金三角为祭坛',W/2,ly+18,W-26);

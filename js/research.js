@@ -1,18 +1,26 @@
 // 智慧决定研发门槛，研究点决定先走哪条路，两者都跟随人物。
 const TECH_TREE={
   arms0:{name:'刀斧入门',need:0},craft0:{name:'山居营造',need:0},spirit0:{name:'草药初识',need:0},
-  arms4:{name:'兵造 · 打铁',need:4,parent:'arms0',sample:'青锋、铁剑、护甲'},
+  arms4:{name:'兵造 · 打铁',need:4,parent:'arms0',sample:'铁剑、牵山斧'},
   arms10:{name:'百炼重兵',need:10,parent:'arms4',sample:'玄铁锤、断潮戟'},
   arms18:{name:'神玉锻造',need:18,parent:'arms10',sample:'神玉刀、玉锋'},
-  craft4:{name:'机巧 · 装配',need:4,parent:'craft0',sample:'弩、齿轮、遗迹图'},
+  craft4:{name:'机巧 · 装配',need:4,parent:'craft0',sample:'竹簧弩、齿轮、背篓狸'},
   craft10:{name:'机关枢纽',need:10,parent:'craft4',sample:'跨境门、星轮蜂'},
   craft18:{name:'机械驯骑',need:18,parent:'craft10',sample:'铁蹄驹契'},
   spirit4:{name:'灵术 · 符印',need:4,parent:'spirit0',sample:'流沙卷、引魄铃'},
-  spirit10:{name:'御灵秘法',need:10,parent:'spirit4',sample:'陨火经、鸣雷录'},
+  spirit10:{name:'御灵秘法',need:10,parent:'spirit4',sample:'回春录、三件合成'},
   spirit18:{name:'神话秘藏',need:18,parent:'spirit10',sample:'折径杖、神话饰品'},
+  armor6:{name:'编甲',need:6,parent:'arms4',sample:'藤甲、青铜锁子甲'},
+  armor10:{name:'重铠',need:10,parent:'armor6',sample:'星钢战甲、青绡衣'},
+  bow6:{name:'锯齿箭',need:6,parent:'craft4',sample:'穿芦弩'},
+  bow10:{name:'连发机括',need:10,parent:'bow6',sample:'连星匣弩'},
+  spell6:{name:'凝冰术',need:6,parent:'spirit4',sample:'霜简'},
+  spell10:{name:'天象术',need:10,parent:'spell6',sample:'鸣雷录、陨火经'},
   personal:{name:'本命印',need:6}
 };
-const TECH_BRANCHES=['arms','craft','spirit'];
+const TECH_BRANCHES={arms:'armor',craft:'bow',spirit:'spell'};
+const TECH_SPECIALTIES={robe_vine:'armor6',armor_bronze:'armor6',mail:'armor10',veil:'armor10',
+  reedbow:'bow6',volley:'bow10',glacier:'spell6',thunderbook:'spell10',cometbook:'spell10'};
 let selectedTech=null;
 function recipeForHero(r){
   const id=ITEMS[r.out]?.owner;
@@ -20,9 +28,10 @@ function recipeForHero(r){
 }
 function recipeNode(r){
   const cost=techCost(r),id=r.out,it=ITEMS[id];
+  if(TECH_SPECIALTIES[id])return TECH_SPECIALTIES[id];
   if(!cost)return it?.slot==='blade'||r.lv?'arms0':it?.kind==='use'||it?.slot==='relic'?'spirit0':'craft0';
   if(it?.owner)return 'personal';
-  if(['woodbow','reedbow','volley','bomb','precision','cog','mazeMap','courtMap','botcall','steedcall','clock','bracer'].includes(id)||BUILDS[id]?.portal)return 'craft'+cost;
+  if(['woodbow','packcall','magpiecall','bomb','precision','cog','mazeMap','courtMap','botcall','steedcall','clock','bracer'].includes(id)||BUILDS[id]?.portal)return 'craft'+cost;
   if(['tome','blink'].includes(it?.wtype)||['relic','charm'].includes(it?.slot))return 'spirit'+cost;
   return 'arms'+cost;
 }
@@ -34,7 +43,18 @@ function learnedTech(id){return TECH_TREE[id]?.need===0||!!META.tech?.[id]}
 function recipeKnown(r){return recipeForHero(r)&&learnedTech(recipeNode(r))}
 function migrateResearch(hero){
   const meta=hero.meta;
-  if(meta.tech)return;
+  if(meta.tech){
+    if(meta.techVersion!==2){
+      // 旧版已研发的配方免费转入新分支。
+      for(const [path,side] of Object.entries(TECH_BRANCHES)){
+        if((meta.tech[path+'4']&&side!=='spell')||meta.tech[path+'10'])meta.tech[side+'6']='legacy';
+        if(meta.tech[path+'10'])meta.tech[side+'10']='legacy';
+      }
+      meta.techVersion=2;
+    }
+    return;
+  }
+  meta.techVersion=2;
   const oldWisdom=(meta.research||0)+(heroTrait(hero)?.mind||0);
   meta.tech={};
   // 已在旧版取得的通用图纸不再收费，也不自动发放新增的专属印记。
@@ -96,7 +116,8 @@ function renderTech(){
   let html='<div class="research-title"><b>智慧 '+wisdom()+'</b><strong>研究点 '+studyPoints()+'</strong></div>'+
     '<p class="tech-hint">首次制作 +2 智慧，重复 +1，研读残图 +3。每 2 智慧获得 1 研究点。</p>'+
     '<div class="research-tree"><div class="research-branches">'+
-    TECH_BRANCHES.map(branch=>'<div>'+[0,4,10,18].map(level=>node(branch+level)).join('')+'</div>').join('')+
+    Object.entries(TECH_BRANCHES).map(([branch,side])=>'<div>'+node(branch+'0')+node(branch+'4')+
+      '<div class="tech-fork"><div>'+node(branch+'10')+node(branch+'18')+'</div><div>'+node(side+'6')+node(side+'10')+'</div></div></div>').join('')+
     '</div></div><div class="personal-design">'+traitEmblem(hero)+'<div><b>专属制作</b><small>由'+TECH_TREE[techParent('personal')].name+'解锁</small></div>'+node('personal')+'</div>';
   const id=selectedTech,def=TECH_TREE[id],parent=techParent(id),status=techStatus(id);
   const recipes=list.filter(r=>recipeNode(r)===id);

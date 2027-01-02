@@ -66,7 +66,7 @@ function heroMeta(src={}){
   if(src.eqv!==2) migrateEquip(equip,bag);
   return upgradeKit({coins:Math.max(0,src.coins|0),soul:Math.max(0,src.soul|0), lv:src.lv||{}, pl:src.pl||null,
     craft:src.craft||{},bag,equip,eqv:2,tamed:src.tamed||{},codex:src.codex||{},
-    helpers:src.helpers||{},tech:src.tech||{},designs:src.designs||{},research:src.research||0,reserve:src.reserve,pets:src.pets});
+    pack:src.pack||[],techVersion:2,helpers:src.helpers||{},tech:src.tech||{},designs:src.designs||{},research:src.research||0,reserve:src.reserve,pets:src.pets});
 }
 
 function selectHero(i){

@@ -57,7 +57,7 @@ test('科技树分列、逐阶扣点，所有配方都属于有效节点',()=>{
   const g=play('porcelain');
   for(const r of g.RECIPES)assert.ok(runInContext('TECH_TREE',g)[g.recipeNode(r)],r.id);
   g.renderTech();
-  assert.equal((g.$('techPane').innerHTML.match(/data-node=/g)||[]).length,13);
+  assert.equal((g.$('techPane').innerHTML.match(/data-node=/g)||[]).length,19);
   assert.equal(g.researchTech('craft10'),false);
   assert.ok(g.researchTech('craft4'));
   assert.ok(g.researchTech('craft10'));
