@@ -358,6 +358,10 @@ function bossGesture(e,pose,side){
 function beastSprite(e,i){
   const wind=e.mode==='wind'||e.cast||e.rush?.wind>0, hit=Math.max(0,e.flash||0),r=e.r;
   ctx.save();
+  if(e.raid&&e.raid===activeRaid()){
+    ctx.beginPath();ctx.arc(e.x,e.y,r+8,0,TAU);
+    ctx.strokeStyle='#ffdc77';ctx.lineWidth=2.6;ctx.stroke();
+  }
   uprightAt(e.x,e.y,r*.51+Math.sin(e.t*6)*1.1);
   if(wind){ctx.translate(Math.sin(e.t*58)*1.5,r*.13);ctx.scale(1.12,.81)}
   const boss=e.type==='boss';
@@ -549,7 +553,6 @@ function drawTerrainInk(ch){
         }
       }
     }
-    paintRelief(g,ch);
     groundTiles.set(key,tile);
   }
   ctx.drawImage(tile,x,y);

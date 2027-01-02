@@ -11,7 +11,7 @@ function mountain(seed=7261) {
     window:{matchMedia:()=>({matches:false})},
     input:{}, SFX:{wave:noop}
   });
-  for(const name of ['config','hunts','terrain','items','world','flight','ruins','trade','entities','ui','realms','frontier','armory','arts','vision','perception','conditions','journey','illustrations','discovery','construction','settlement','controls','yuzu']){
+  for(const name of ['config','hunts','terrain','items','world','flight','ruins','trade','entities','ui','realms','frontier','armory','arts','vision','perception','conditions','journey','epochs','illustrations','discovery','construction','settlement','controls','yuzu']){
     const file=new URL('../js/'+name+'.js', import.meta.url);
     runInContext(readFileSync(file,'utf8'),game,{filename:file.pathname});
   }
@@ -55,14 +55,14 @@ function travel(game,target){
   return gate;
 }
 
-test('五境均可生成八类群系，各群系有怪物和有效祭坛目标',()=>{
+test('地表初期十类群系，异境各八类，各群系有怪物和有效祭坛目标',()=>{
   const game=mountain();
   assert.equal(Object.keys(game.REALMS).length,5);
   for(const id of Object.keys(game.REALMS)){
     game.initRealms({realm:id});
     const biomes=new Set();
     for(let x=-16;x<=16;x++) for(let y=-16;y<=16;y++) biomes.add(game.pickBiome(x,y));
-    assert.equal(biomes.size,8);
+    assert.equal(biomes.size,id==='surface'?10:8);
     for(const key of biomes){
       const biome=game.BIOMES[key];
       assert.equal(biome.realm||'surface',id);

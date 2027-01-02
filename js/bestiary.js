@@ -145,9 +145,9 @@ function soulBattleProfile(id){
   if(!id || !SOULS[id]) return null;
   if(SOULS[id].combat) return SOULS[id].combat;
   const boss = !!BOSSDEF[id];
-  const flameSet = new Set(['rakshasa','asura','wick','salamander','flame','sunhart','kiln','asura_king']);
-  const frostSet = new Set(['wisp','lotus','deepone','medusa','geode','moth','ray','jelly','frost','whale','stonebell','jiao']);
-  const thunderSet = new Set(['coil','needle','mender','clocklord','stormbird','garuda','kite','crane']);
+  const flameSet = new Set(['flare','rakshasa','asura','wick','salamander','flame','sunhart','kiln','asura_king']);
+  const frostSet = new Set(['iceling','eddy','wisp','lotus','deepone','medusa','geode','moth','ray','jelly','frost','whale','stonebell','jiao']);
+  const thunderSet = new Set(['volta','coil','needle','mender','clocklord','stormbird','garuda','kite','crane']);
   const voidSet = new Set(['ink','spitter','splitter','mini','color','tentacle','cthulhu','nine_fox','anubis']);
   const bleedSet = new Set(['briar','brassbug','dog','wolf','boar','charger','minotaur','berserker','valkyrie','xingtian','bat','thorn','wolfking','giant','mandrill','bloodbat','scarab','cyclops']);
   if(id==='jormungandr'){
@@ -350,6 +350,10 @@ function closeBestiary(){
 function codexLocations(id){
   if(ENCOUNTERS[id])return routeText(id);
   const places={};
+  if(ELEMENTS[id]){
+    const b=REGIONS[ELEMENTS[id][4]];
+    return b.name+' · '+(regionOpen(b)?'已解锁':'击败'+b.boss.map(k=>BOSSDEF[k].name).join('或')+'后出现')+' · 掉落'+b.material;
+  }
   for(const key in BIOMES){
     const biome=BIOMES[key], realm=biome.realm||'surface';
     if(!biome.foes.includes(id)) continue;

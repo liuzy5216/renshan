@@ -707,7 +707,9 @@ function drawNodes(i){
   ctx.fillStyle=g;
   ctx.beginPath(); ctx.arc(x,y+7,d.r*1.6,0,TAU); ctx.fill();
 
-  if(ORE_PALETTE[n.type]){
+  if(d.plant){
+    ctx.drawImage(itemPicture(n.type).tile,x-20,y-32,40,40);
+  }else if(ORE_PALETTE[n.type]){
     drawOreVein(n,x,y);
   } else if(n.type==='gu'){
     ctx.strokeStyle='rgba(25,23,19,0.7)';

@@ -125,3 +125,4 @@
 .myth-loot{border-left:2px solid #e9ae6f;padding:8px 12px;background:linear-gradient(90deg,#c7894521,transparent);color:#e5c993;font-size:13px;margin-top:12px}
 .myth-loot strong{font-size:16px;color:#ffe4aa}
 #codexDetail .myth-loot p{margin:0}
+#codexDetail p.hunt-unlock{color:#91d8c4;font-size:13px;line-height:1.65}

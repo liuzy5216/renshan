@@ -31,6 +31,21 @@ function itemPicture(id){
     g.restore();
     if(it.soulId)shape(ivory,8,-13,11,-20,14,-13,19,-10,12,-9,9,-3);
     else line(red,2,-8,10,0,15,7,10);
+  }else if(NODEDEF[id]?.plant){
+    line('#44845c',3,-4,18,1,-7);
+    shape('#78b97b',-3,12,-16,3,-9,1,0,7);
+    shape('#9cc968',0,5,9,-1,16,-1,10,7);
+    const petals=4+seed%4;
+    for(let i=0;i<petals;i++){
+      g.save();g.translate(1,-7);g.rotate(i*TAU/petals);
+      shape(c,0,0,-4,-7,0,-13,4,-7);g.restore();
+    }
+    dot(1,-7,4,ivory);
+  }else if(it.omen){
+    dot(0,0,18,ink);dot(0,0,15,c);
+    for(let i=0;i<4;i++){g.rotate(Math.PI/2);shape(gold,-3,-12,0,-20,3,-12)}
+    if(id==='beastcall')shape(ivory,-12,-8,-4,-4,0,-8,5,-4,12,-8,8,5,0,11,-8,5);
+    else {dot(0,0,10,ink);dot(0,0,6,ivory)}
   }else if(it.wtype||it.slot==='blade'){
     const t=it.wtype||'blade';
     if(t==='tome'){

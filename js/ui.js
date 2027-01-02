@@ -84,7 +84,7 @@ function syncHUD(){
     setText($('dayIcon'), ds.icon);
     const sky=conditions();
     setText($('dayPhase'),ds.phase+' · '+sky.weather);
-    setText($('omen'),sky.event?sky.event+' · '+({机潮:'机械兽来袭',星落:'避开金圈拾取陨铁',金风:'山钱翻倍'})[sky.event]+' '+sky.left+'秒':'');
+    setText($('omen'),omenText(sky));
     setText($('dayNum'), '第'+(G.dayCount||1)+'天');
     var df=$('dayFill'); if(df) df.style.transform='scaleX('+clamp(ds.prog,0,1).toFixed(3)+')';
   }
@@ -543,6 +543,7 @@ function craft(id){
 function useItem(id){
   var it=ITEMS[id];
   if(!it || it.kind!=='use') return;
+  if(it.omen)return startRaid(id);
   if(G.arena&&(it.secretTp||it.summon||it.placeCamp)){toast('殿门已封，击败首领后再使用');return}
   if(it.summon){
     const lockMsg=summonBlock(it.summon);
@@ -1045,7 +1046,7 @@ function snapshot(){
     g:{elapsed:Math.round(G.elapsed*10)/10, kills:G.kills, foundVault:!!G.foundVault, returnGate:G.returnGate, threat:G.threat,
        matsGained:G.matsGained, deaths:G.deaths||0,
        dt:Math.round((G.dayTime||0)*10)/10, dc:G.dayCount||1,
-       nextHunt:G.nextHunt,bk:G.bossKills|0, kb:G.killedBosses||{}, bd:Object.keys(bossDone), sb:Object.keys(G.seenB||{})}
+       raid:G.raid?{...G.raid}:undefined,nextHunt:G.nextHunt,bk:G.bossKills|0, kb:G.killedBosses||{}, bd:Object.keys(bossDone)}
   };
 }
 function loadRealmTerrain(sv){
@@ -1055,16 +1056,16 @@ function loadRealmTerrain(sv){
   legacyWalls=[]; legacyPits=[]; chg={}; nodeChg={}; chunks={}; activeKeys={}; visitedKeys={}; gradCache={};
   openedKeys={};
   actCX=1e9; actCY=1e9;
-  bossDone={}; G.seenB={};
+  bossDone={};
   var gsv=sv.g||{};
   G.cuts=sv.cuts||{};G.caverns=!!sv.caverns;
-  G.returnGate=gsv.returnGate;G.foundVault=!!gsv.foundVault;G.skyStrike=null;
+  G.raid=gsv.raid&&RAIDS[gsv.raid.name]?{...gsv.raid}:null;
+  G.returnGate=gsv.returnGate;G.foundVault=!!gsv.foundVault;G.skyStrike=null;G.meteors=[];
   G.bossKills=gsv.bk|0; G.nextHunt=gsv.nextHunt??G.elapsed+20;
   G.killedBosses=(gsv.kb && typeof gsv.kb==='object')?gsv.kb:{};
   G.dayTime=(typeof gsv.dt==='number')?gsv.dt:0;
   G.dayCount=(gsv.dc>=1)?(gsv.dc|0):1;
   for(i=0;i<(gsv.bd||[]).length;i++) bossDone[gsv.bd[i]]=1;
-  for(i=0;i<(gsv.sb||[]).length;i++) G.seenB[gsv.sb[i]]=1;
 
   if(sv.v===2 && sv.seed){
     // 新档只存种子与改动，山按种子重新铺开
@@ -1107,7 +1108,7 @@ function loadRealmTerrain(sv){
 }
 function respawn(){
   G.arena=null;
-  G.skyStrike=null;
+  G.skyStrike=null;G.meteors=[];
   hideOverlay('dead');
   enemies.length=0; bullets.length=0; drops.length=0; reviveQ.length=0; hazards.length=0;
   if(realmId!=='surface'){
@@ -1151,7 +1152,7 @@ function toTitle(){
 function startRun(opts){
   G.arena=null;
   opts=opts||{};
-  G.workAt=0;G.atlas=opts.load?.atlas||{};
+  G.raid=null;G.workAt=0;G.atlas=opts.load?.atlas||{};
   initRealms(opts.load);
   SFX.unlock();
   P.slowT=0; hazards.length=0; G.revived=0; G.auraDmg=0;
@@ -1176,7 +1177,7 @@ function startRun(opts){
   el.hud.classList.remove('is-hidden');
 
   var g=(opts.load && opts.load.g)||{};
-  G.notices=[];G.cuts={};G.caverns=false;G.returnGate=null;G.foundVault=false;G.skyStrike=null;
+  G.notices=[];G.cuts={};G.caverns=false;G.returnGate=null;G.foundVault=false;G.skyStrike=null;G.meteors=[];
   G.elapsed=g.elapsed||0; G.kills=g.kills||0; G.matsGained=g.matsGained||0;
   G.threat=g.threat||1; G.deaths=g.deaths||0;
   G.spawnTimer=4; G.nextHunt=20; G.nodeTimer=9;
@@ -1185,7 +1186,7 @@ function startRun(opts){
     loadRealmTerrain(opts.load);
   }else{
     G.dayTime=0; G.dayCount=1; G.killedBosses={};
-    G.bossKills=0; bossDone={}; G.seenB={plain:1};
+    G.bossKills=0; bossDone={};
     builds.length=0;
     buildWorld();
     resetFlight();
@@ -1220,7 +1221,7 @@ function die(){
     const e=enemies[j];
     if(e.type==='boss'){e.dead=true;enemies.splice(j,1)}
   }
-  bullets.length=hazards.length=0;G.skyStrike=null;syncBossHUD();
+  bullets.length=hazards.length=0;G.skyStrike=null;G.meteors=[];syncBossHUD();
   input.attack=false;
   document.body.classList.remove('running');
   G.deaths=(G.deaths||0)+1;
@@ -1461,6 +1462,7 @@ function drawBigMap(){
   ctx.font='12px "Songti SC",serif';
   ctx.fillText('黑色区域尚未走过 · 红菱为守卫，金三角为祭坛',W/2,ly+18,W-26);
   var keys=REALMS[realmId].biomes, columns=W<534?4:8;
+  if(realmId==='surface'&&REGIONS[biomeAt(P.x,P.y)])keys=[biomeAt(P.x,P.y),...keys.slice(0,7)];
   var step=Math.min((W-20)/columns,75);
   ctx.textAlign='left';
   for(var i2=0;i2<keys.length;i2++){

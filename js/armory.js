@@ -116,7 +116,7 @@ function toolRate(kind){
   const wt=G.mods.wtype;
   if(!kind)return 1;
   if(kind==='岩'&&['hammer','pick'].includes(wt)||kind==='木'&&wt==='axe')return 2;
-  if(G.t>=(G.toolTip||0)){G.toolTip=G.t+2;toast(kind==='岩'?'岩石坚硬 · 按 R 换镐或锤':'砍伐缓慢 · 按 R 换斧')}
+  if(G.t>=(G.toolTip||0)){G.toolTip=G.t+18;toast(kind==='岩'?'岩石坚硬 · 按 R 换镐或锤':'砍伐缓慢 · 按 R 换斧')}
   return .12;
 }
 function resetArmory(){

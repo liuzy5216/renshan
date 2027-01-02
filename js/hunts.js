@@ -178,14 +178,14 @@ function renderHunts(reveal){
   }).join('');
   if(reveal)list.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
   detail.innerHTML='<div class="hunt-heading"><small>第'+cnNum(huntPage+1)+'章　·　'+(done?'已完成':stage===huntPage?'当前主线':huntLock(step.ids[0]))+
-    '</small><h3>'+step.goal+'</h3><p>'+step.tip+'</p></div>'+
+    '</small><h3>'+step.goal+'</h3><p>'+step.tip+'</p>'+chapterChanges(huntPage)+'</div>'+
     step.ids.map(id=>{
       const route=ENCOUNTERS[id],count=bossKilledCount(id);
       const recipe=huntRecipe(id),offer=route.cost?Object.entries(route.cost).map(([k,n])=>ITEMS[k].name+' '+Math.min(n,bagCount(k))+'/'+n).join('　'):'';
       return '<section class="hunt-entry"><button type="button" data-hunt="'+id+'"><canvas width="112" height="112" aria-hidden="true"></canvas><span><strong>'+BOSSDEF[id].name+
         (count?'　✓':'')+'</strong><small>'+routeText(id)+'</small></span>›</button>'+
         (offer?'<p>祭品 · '+offer+'</p>':'')+(recipe?'<p>'+recipe+'</p>':'')+
-        '<p class="hunt-way">'+huntDirection(id)+'</p></section>';
+        bossChanges(id)+'<p class="hunt-way">'+huntDirection(id)+'</p></section>';
     }).join('');
   detail.querySelectorAll('canvas').forEach((c,i)=>codexPortrait(c,step.ids[i],false));
   detail.scrollTop=0;

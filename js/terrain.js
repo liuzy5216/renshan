@@ -28,64 +28,53 @@ function drawRidge(w){
   }
 }
 
-// 正交投影的三角网格。高度用世界单位，行走、光照、瞄准共用同一组三角形。
-const MESH_STEP=24, MESH_SIDE=CHUNK/MESH_STEP, MESH_STRIDE=MESH_SIDE+1;
-function makeRelief(c){
-  const {cx,cy}=c, ox=cx*CHUNK,oy=cy*CHUNK;
-  const r=i=>crand(cx,cy,3100+i);
-  const camp=!cx&&!cy&&realmId==='surface';
-  const mx=camp?560:245+225*r(1),my=camp?205:255+190*r(2);
-  const scale=camp?112:112+94*r(3), angle=.52+2*r(4);
-  const phase=r(5)*TAU,aspect=.85+.55*r(6),skew=.26*Math.cos(phase), height=camp?48:46+r(7)*40;
-  // 内部顶点做有界扰动，避免规则田字格。边界保持共点，每个三角形的朝向不变。
-  const mesh=new Float32Array(MESH_STRIDE*MESH_STRIDE);
-  const X=c.xGrid=new Float32Array(mesh.length),Y=c.yGrid=new Float32Array(mesh.length);
-  for(let j=0;j<=MESH_SIDE;j++)for(let i=0;i<=MESH_SIDE;i++){
-    const k=j*MESH_STRIDE+i,spread=(i&&j&&i<MESH_SIDE&&j<MESH_SIDE)?MESH_STEP*.46:0;
-    const u=X[k]=i*MESH_STEP+spread*(r(100+k*2)-.5),v=Y[k]=j*MESH_STEP+spread*(r(101+k*2)-.5);
-    const x=ox+u,y=oy+v;
-    const dx=u-mx,dy=v-my,a=Math.atan2(dy,dx);
-    const d=hyp(dx+dy*skew,dy*aspect)/scale+
-      .14*Math.sin(a*3+phase)+.08*Math.cos(a*5-phase);
-    const ramp=Math.max(0,Math.cos(a-angle))**6;
-    const edge=clamp(Math.min(u,v,CHUNK-u,CHUNK-v)/85,0,1);
-    const folds=9+4*Math.sin(x*.018+y*.012)+3*Math.sin(y*.042-x*.009);
-    let h=folds+height*clamp((1-d+.33*ramp)/(.15+.87*ramp),0,1);
-    if(c.ruinRect||c.altar||c.pool)h=folds;
-    if(c.dense)h=folds+(h-folds)*.47;
-    if(c.pool&&hyp(x-c.pool.x,y-c.pool.y)<c.pool.r+32)h=0;
-    if(c.ruinRect&&ptInRect(x,y,c.ruinRect,30))h=0;
-    if(camp)h*=clamp((hyp(u-360,v-360)-162)/64,0,1);
-    if(c.passages.some(p=>hyp(x-p.x,y-p.y)<84))h=0;
-    // 云隙到岸边连续过渡。小浮岛上不生成会挡住落脚路线的陡坡。
-    if(realmId==='sky'){
-      const margin=skyMargin(x,y);
-      h=Math.min(h,Math.max(0,margin-18)*.28);
-    }
-    mesh[j*MESH_STRIDE+i]=h*edge;
-  }
-  return c.mesh=mesh;
+// 只有遗迹北侧的宝台有高度。浅色石阶是坡道，横向跨越陡边时保留落差。
+function ruinTerraces(c,r){
+  const R=c.ruinRect,s=c.chest.seal;
+  if(s.boss||s.lock==='千扉宫')return [];
+  const count=s.lock==='入地宫'?3:1,pitch=(R.w-40)/count;
+  return Array.from({length:count},(_,i)=>{
+    const x=R.x+20+i*pitch,top=R.y+20,lip=R.y+R.h*.29;
+    const toe=R.y+R.h*(count===3?.51:.402);
+    const center=x+pitch*(r(11851+i)<.5?.29:.71);
+    const width=Math.min(82,pitch*.37);
+    return {x,top,lip,toe,w:pitch,z:Math.min(32,(toe-lip)*.46),left:center-width/2,right:center+width/2};
+  });
+}
+function groundSpeed(p){
+  return REGIONS[biomeAt(p.x,p.y)]?.ore ? .9 : 1;
 }
 function groundZ(x,y){
-  const cx=Math.floor(x/CHUNK),cy=Math.floor(y/CHUNK);
-  const c=chunks[cx+','+cy];
-  if(!c)return 0;
-  const m=c.mesh||makeRelief(c),X=c.xGrid,Y=c.yGrid;
-  const u=x-cx*CHUNK,v=y-cy*CHUNK,n=MESH_STRIDE;
-  // 只考察可能包含落点的相邻面，插值与绘制使用同一组网格顶点。
-  const i0=Math.max(0,Math.floor(u/MESH_STEP-.23)),i1=Math.min(MESH_SIDE-1,Math.floor(u/MESH_STEP+.23));
-  const j0=Math.max(0,Math.floor(v/MESH_STEP-.23)),j1=Math.min(MESH_SIDE-1,Math.floor(v/MESH_STEP+.23));
-  for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
-    const k=j*n+i;
-    for(let side=0;side<2;side++){
-      const p=side?k+n+1:k,q=side?k+n:k+1,s=side?k+1:k+n;
-      const ax=X[q]-X[p],ay=Y[q]-Y[p],bx=X[s]-X[p],by=Y[s]-Y[p];
-      const du=u-X[p],dv=v-Y[p],det=ax*by-ay*bx;
-      const a=(du*by-dv*bx)/det,b=(dv*ax-du*ay)/det;
-      if(a>=-1e-6&&b>=-1e-6&&a+b<=1.000001)return m[p]+a*(m[q]-m[p])+b*(m[s]-m[p]);
-    }
+  const terraces=chunks[Math.floor(x/CHUNK)+','+Math.floor(y/CHUNK)]?.terraces;
+  if(!terraces)return 0;
+  for(const a of terraces){
+    if(y<a.top||y>=a.toe||x<a.x||x>a.x+a.w)continue;
+    if(y<=a.lip)return a.z;
+    if(x>=a.left&&x<=a.right)return a.z*(a.toe-y)/(a.toe-a.lip);
   }
   return 0;
+}
+function drawTerraces(c){
+  for(const a of c.terraces||[]){
+    const {x,w,top,lip,toe,z,left,right}=a;
+    ctx.fillStyle='#1b3039';ctx.fillRect(x,lip-z,w,z);
+    ctx.fillStyle='#596b68';ctx.fillRect(x,top-z,w,lip-top);
+    ctx.fillStyle='#c1b990';ctx.fillRect(x,lip-z,w,3);
+    for(let u=x;u<x+w-8;u+=32){
+      ctx.fillStyle='#2f4949';ctx.fillRect(u,lip-z+5,Math.min(29,x+w-u),z-8);
+      ctx.fillStyle='#94aba433';ctx.fillRect(u,top-z,2,lip-top);
+    }
+    ctx.fillStyle='#b4a486';ctx.fillRect(left,lip-z,right-left,toe-lip+z);
+    for(let i=0;i<7;i++){
+      const y=lip-z+i*(toe-lip+z)/7;
+      ctx.fillStyle='#736956';ctx.fillRect(left+4,y,right-left-8,3);
+      ctx.fillStyle='#f8dfad';ctx.fillRect(left+4,y+3,right-left-8,2);
+    }
+    for(const u of [left,right]){
+      ctx.fillStyle='#4a4438';ctx.fillRect(u-3,lip-z,6,toe-lip+z);
+      ctx.fillStyle='#eed39c';ctx.fillRect(u-2,lip-z,4,toe-lip+z);
+    }
+  }
 }
 function walkSlope(o,dx,dy,rad){
   const x=o.x,y=o.y,h=groundZ(x,y);
@@ -94,44 +83,8 @@ function walkSlope(o,dx,dy,rad){
   else{
     if(dx&&can(dx,0))o.x+=dx;
     else if(dy&&can(0,dy))o.y+=dy;
-    if(o===P&&G.t>(G.cliffTip||0)){G.cliffTip=G.t+4;toast('崖壁太陡 · 绕到浅色缓坡')}
   }
   resolveWalls(o,rad);
-}
-const LAND_PAINT={
- surface:['#47635e','#c8dfb9','#415561'],cave:['#2d445b','#82ddcb','#283144'],
- sky:['#6597ab','#e5f3de','#526683'],ash:['#733530','#eeb57b','#3a2835'],tide:['#266475','#92dcca','#18374e']
-};
-function paintRelief(g,c){
-  const m=c.mesh||makeRelief(c),n=MESH_STRIDE;
-  const [base,lit,rock]=LAND_PAINT[realmId];
-  const X=c.xGrid,Y=c.yGrid;
-  function face(p,q,s){
-    const ax=X[q]-X[p],ay=Y[q]-Y[p],bx=X[s]-X[p],by=Y[s]-Y[p];
-    const a=m[q]-m[p],b=m[s]-m[p],det=ax*by-ay*bx;
-    const dx=(a*by-b*ay)/det,dy=(b*ax-a*bx)/det;
-    const normal=(.75+.45*dx-.57*dy)/Math.sqrt(dx*dx+dy*dy+1);
-    const cliff=hyp(dx,dy)>.68;
-    const shade=cliff?(normal>.54?base:rock):normal>.72?lit:base;
-    g.beginPath();g.moveTo(X[p],Y[p]-m[p]);g.lineTo(X[q],Y[q]-m[q]);g.lineTo(X[s],Y[s]-m[s]);g.closePath();
-    g.globalAlpha=cliff?.91:clamp(Math.abs(normal-.72)*.58+(m[p]+m[q]+m[s])*.0012,.012,.48);
-    g.fillStyle=shade;g.fill();
-    if(cliff){
-      g.strokeStyle=shade;g.lineWidth=1;g.stroke();
-      // 只在坡顶侧以短笔勾边，不描出网格。
-      if(m[p]>m[s]+12&&Math.abs(a)<12){
-        g.beginPath();g.moveTo(X[p],Y[p]-m[p]);g.lineTo(X[q],Y[q]-m[q]);
-        g.strokeStyle=lit;g.globalAlpha=.6;g.lineWidth=2;g.stroke();
-      }
-    }
-  }
-  g.save();
-  for(let j=0;j<MESH_SIDE;j++)for(let i=0;i<MESH_SIDE;i++){
-    const k=j*n+i;
-    face(k,k+1,k+n);
-    face(k+n+1,k+n,k+1);
-  }
-  g.restore();
 }
 function mapWash(x,y,r,b){
   const [a,d,e]=b.tint,gradient=ctx.createRadialGradient(x,y,0,x,y,r);

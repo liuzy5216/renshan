@@ -102,6 +102,7 @@ function sealHint(seal){
 function activatePlate(seal,plate){
   if(G.state!=='playing'||!seal.plates.includes(plate)||hyp(P.x-plate.x,P.y-plate.y)>=62)return;
   let stage=sealStage(seal);
+  if(groundZ(plate.x,plate.y)-groundZ(P.x,P.y)>6)return;
   if(seal.inline)return activateWalkIn(seal,plate);
   if(stage===3)return;
 
@@ -181,7 +182,7 @@ function drawSeals(c){
     if(s.inline&&(p.latch||!canSee(p.x,p.y)||p.summon&&(s.arena.won||G.arena)))continue;
     const on=s.inline?p.pad||bossDone[p.id]:s.lock?step===3||sealReady(s.lock):s.order.slice(0,step).includes(p.ch);
     const color=p.summon?'#ff8761':on?'#92ffdc':'#ffcf80';
-    ctx.save();uprightAt(p.x,p.y);
+    ctx.save();uprightAt(p.x,p.y-groundZ(p.x,p.y));
     if(s.inline)ctx.scale(.72,.72);
     if(on)bloom(0,0,55,'#63cbb4');
     inkOval(0,4,31,16,'#12202c');
@@ -208,7 +209,7 @@ function updateTraps(){
 }
 function drawTrap(t){
   const phase=trapPhase(t);
-  ctx.save();ctx.translate(t.x,t.y);
+  ctx.save();ctx.translate(t.x,t.y-groundZ(t.x,t.y));
   if(t.radius)ctx.scale(t.radius/39,t.radius/39);
   inkOval(0,0,39,39,['#0e212883','#e77c1385','#bb2308bd'][phase]);
   ctx.lineWidth=2;ctx.strokeStyle=['#82988a','#ffd880','#ff8254'][phase];

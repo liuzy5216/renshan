@@ -1209,13 +1209,10 @@ function countAlive(){
   return n;
 }
 
-// 起初只有野兽；每打倒一头 Boss，解锁一档墨妖；到了新群系才遇到那里的野兽
+// 同一章节重复狩猎不会越级开启新怪。
 function pickType(){
-  var key=biomeAt(P.x,P.y);
-  var pool=(BIOMES[key]||BIOMES.plain).foes, ok=[], bk=G.bossKills|0;
-  for(var i=0;i<pool.length;i++){ var d=ETYPES[pool[i]]; if(d && (d.tier||0)<=bk) ok.push(pool[i]); }
-  if(!ok.length) ok=['dog','fox'];
-  return ok[(Math.random()*ok.length)|0];
+  const pool=wildPool(biomeAt(P.x,P.y));
+  return pool[Math.floor(Math.random()*pool.length)];
 }
 
 function spawnFromNight(type){
@@ -1692,7 +1689,7 @@ function updatePlayer(dt){
     }
   } else {
     if(P.slowT>0) P.slowT-=dt;
-    var spd=G.mods.speed*(P.slowT>0?0.6:1);
+    var spd=G.mods.speed*(P.slowT>0?0.6:1)*groundSpeed(P);
     var k=Math.min(1, 16*dt);
     P.vx=lerp(P.vx, mv.x*spd, k);
     P.vy=lerp(P.vy, mv.y*spd, k);
@@ -1811,7 +1808,7 @@ function killEnemy(e){
   G.kills++;
   if(G.kills===3)toast('筑师鲁七已入驻 · 带木石和藤请他盖房');
   if(G.kills===8)toast('图师墨衡已来到山口');
-  recordHunt(e);
+  scoreRaid(e);recordHunt(e);
   skySeedReward(e);
   frontierDrop(e);
   if(G.kills===5&&!G.foundVault)toast('多宝已经在刃山山口摆摊');
@@ -1853,7 +1850,7 @@ function killEnemy(e){
   else loot=[['mo',1]];
   for(var li=0;li<loot.length;li++) spawnDrop(e.x, e.y, loot[li][0], loot[li][1]);
   splat(e.x, e.y, e.type==='boss'?'rgba(168,51,42,1)':'rgba(25,23,19,1)', Math.max(0.55, e.r/14));
-  if(!G.arena&&!e.guardKey&&!e.lair && e.type!=='boss' && e.type!=='mini' && getDayState().isNight && G.revived + reviveQ.length < G.reviveCap){
+  if(!G.arena&&!e.raid&&!e.guardKey&&!e.lair && e.type!=='boss' && e.type!=='mini' && getDayState().isNight && G.revived + reviveQ.length < G.reviveCap){
     reviveQ.push({t:2.2, type:e.type, hp:e.maxHp*0.55});
   }
   var n=Math.min(16, Math.round(e.r));
@@ -1916,17 +1913,10 @@ function hurtPlayer(dmg, sx, sy, isMyth){
 
 // ================= 更新 =================
 function updateDayNight(dt){
-  var prevNight = getDayState().isNight;
   G.dayTime = (G.dayTime||0) + dt;
   if(G.dayTime >= CYCLE_DUR){
     G.dayTime -= CYCLE_DUR;
     G.dayCount = (G.dayCount||1) + 1;
-    banner('第 '+G.dayCount+' 天 · 黎明', '晨光破晓，适合采矿建造');
-  } else {
-    var nowNight = getDayState().isNight;
-    if(!prevNight && nowNight){
-      banner('夜幕降临', '山中妖兽于暗处游荡而出');
-    }
   }
 }
 function updateHazards(dt){
@@ -1971,7 +1961,7 @@ function update(dt){
   updateHazards(dt);
   if(G.state==='dead')return;
   updateRings(dt);
-  if(!G.arena)updateSpawner(dt);
+  if(!G.arena&&!activeRaid())updateSpawner(dt);
   updateNodes(dt);
   updateDrops(dt);
   updateParts(dt);

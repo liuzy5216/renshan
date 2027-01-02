@@ -29,21 +29,29 @@ test('地下矿层、洞口往返及五境地面高度',()=>{
   for(const id of ['tie','tong'])assert.ok(g.nodes.some(n=>n.type===id));
   for(const realm of ['surface','sky','ash','tide','cave']){
     change(g,realm);
-    if(realm!=='cave')assert.ok(!g.nodes.some(n=>ores.includes(n.type)));
-    assert.ok(Object.values(g.chunks).some(c=>Math.max(...g.makeRelief(c))>35));
+    if(!['cave','surface'].includes(realm))assert.ok(!g.nodes.some(n=>ores.includes(n.type)));
+    for(const c of Object.values(g.chunks)){
+      if(c.vault)continue;
+      for(let i=0;i<12;i++)assert.equal(g.groundZ(c.cx*720+53*i,c.cy*720+50*i),0);
+    }
   }
 });
-test('陡坡阻止直接上行，下行与缓坡允许通过',()=>{
-  const g=play();
-  g.walls.length=0;g.rebuildSolids();
-  const c=g.genChunk(0,0),m=g.makeRelief(c),i=15*31+15;
-  const x=c.xGrid[i],y=c.yGrid[i],dx=(c.xGrid[i+1]-x)/2,dy=(c.yGrid[i+1]-y)/2;
-  m.fill(0);m[i+1]=55;
-  const o={x,y};
-  assert.ok(Math.abs(g.groundZ(x+dx,y+dy)-27.5)<.001);
-  g.walkSlope(o,dx,dy,9);assert.equal(o.x,x);
-  o.x=x+dx;o.y=y+dy;g.walkSlope(o,-dx,-dy,9);assert.equal(o.x,x);
-  m[i+1]=5;g.walkSlope(o,dx,dy,9);assert.equal(o.x,x+dx);
+test('三才地宫北台从侧面石阶登高，陡面不能直上，可以下行',()=>{
+  const g=play(),point=g.vaultLanding('入地宫');
+  Object.assign(g.P,point);g.syncWorld(true);
+  const c=g.genChunk(Math.floor(point.x/720),Math.floor(point.y/720));
+  assert.equal(c.terraces.length,3);
+  for(const a of c.terraces){
+    const x=(a.left+a.right)/2;
+    const o={x,y:a.toe+1};
+    while(o.y>a.lip-1){
+      const y=o.y;g.walkSlope(o,0,-4,9);assert.ok(o.y<y);
+    }
+    assert.equal(g.groundZ(o.x,o.y),a.z);
+    o.x=a.x+a.w-(x-a.x);o.y=a.lip+2;
+    g.walkSlope(o,0,-5,9);assert.equal(o.y,a.lip+2);
+    o.y=a.lip-2;g.walkSlope(o,0,5,9);assert.equal(o.y,a.lip+3);
+  }
 });
 test('十种出身的独门修行各有五式，前置生效且不同角色不能互学',()=>{
   const g=play(),ids=new Set();
@@ -92,8 +100,13 @@ test('营地来客按山图进度入驻、跨境保留，气候和异象随时�
   assert.equal(new Set([0,40,80,120,160,200].map(t=>g.conditions(t).weather)).size,6);
   const times=[72,176,272];assert.equal(new Set(times.map(t=>g.conditions(t).event)).size,3);
   g.G.elapsed=times.find(t=>g.conditions(t).event==='星落');
-  g.updateConditions(.01);assert.ok(g.G.skyStrike.star);
-  g.P.x+=100;g.G.elapsed+=1.3;g.updateConditions(1.3);assert.equal(g.G.skyStrike,null);assert.ok(g.drops.length);
+  let stars=0;
+  for(let i=0;i<80;i++){
+    g.G.elapsed+=.05;g.updateConditions(.05);
+    stars+=g.G.meteors.filter(m=>m.age<=0&&m.age>-.05).length;
+    assert.ok(!g.G.skyStrike);assert.equal(g.omenText(g.conditions()),'');
+  }
+  assert.ok(stars>=4);
 });
 test('怪物受伤后满30秒开始快疗，受击重置，机械护甲可用重锤克制',()=>{
   const g=play(),e=g.spawnEnemy('needle',490,370);

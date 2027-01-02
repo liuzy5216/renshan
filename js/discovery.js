@@ -1,5 +1,12 @@
 // 地形、守卫和工匠各有独立的饰品来源。只在装备栏中检查，备武不占饰品位。
 const FINDS={
+  crag:['山隼扣','隼','#abbbd0','暴击率提高 6%。',{crit:.06}],
+  shale:['砾甲扣','砾','#b9a678','减伤 5%。',{dmgRed:.05}],
+  thicket:['芽环','芽','#82d49a','生命上限增加 25。',{hp:25}],
+  riverbed:['碧涟珮','涟','#52d4cc','击杀时回复 4 生命。',{drink:4}],
+  thunderwood:['雷纹结','雷','#ba94fc','攻击触发连锁雷击。',{chain:1}],
+  rime:['晶蝶扣','蝶','#b3eeff','攻击附带霜冻。',{freeze:1}],
+  cinder:['余火环','火','#ec7f46','攻击附带灼烧。',{burn:1}],
   lens:['隼眼片','隼','#92d3dc','弓弩和术书的瞄准收束速度提升 35%。',{}, {tong:3,gu:3,mo:2}],
   stone:['石髓环','髓','#bfc5de','用镐或锤开凿岩层时，每击额外削减 1 点硬度。',{}, {brick:3,tie:3,gu:2}],
   scale:['回生鳞','鳞','#82e1ab','施放主动天赋时回复 6 生命。',{}, {cao:6,teng:4,tong:3}],
@@ -197,12 +204,13 @@ function tickFollowers(dt){
 // 展示所有本命印和适用人物。获取条件与奖励表共用物品编号。
 function renderFinds(){
   const sections=[
+    ['元素饰品', ['voltring','tidalband','snowpendant','firependant'].map(id=>[id,'灵术 · 符印 / 工作台 · '+costText(RECIPES.find(r=>r.out===id).cost)])],
     ['合成饰品',Object.entries(FUSIONS).map(([key,[,,,parts]])=>['find_'+key,
       (parts.length===2?'灵术 · 符印 / 工作台':'御灵秘法 / 锻器台')+'　'+parts.map(k=>ITEMS[k].name).join(' ＋ ')])],
     ['本命印',Object.keys(POWERS).map(id=>['seal_'+id,HERO_TRAITS[id].name+' · 科技树研习本命印后在工作台制作'])],
     ['工作台',Object.entries(FINDS).filter(([,row])=>row[5]).map(([key,row])=>['find_'+key,'研习灵术 · 符印，备齐 '+costText(row[5])])],
     ['守卫遗珍',Object.entries(HALL_WARDS).map(([lock,[,id]])=>['find_'+id,sealHint({lock}).split(' · ')[0]+'，解封后击败守卫'])],
-    ['山野与异境', [...BIOME_KEYS,'cave','sky','ash','tide'].map(key=>['find_'+key,(REALMS[key]||BIOMES[key]).name+' · 民居或遗迹宝箱'])]
+    ['山野与异境', [...BIOME_KEYS,...REGION_KEYS,'cave','sky','ash','tide'].map(key=>['find_'+key,(REALMS[key]||BIOMES[key]).name+' · 民居或遗迹宝箱'])]
   ];
   const equipped=ACCESSORY_SLOTS.map(s=>META.equip[s]).filter(Boolean);
   const row=([id,hint])=>{
@@ -214,5 +222,5 @@ function renderFinds(){
   $('findPane').innerHTML='<header>已佩戴 '+equipped.length+' / 4　·　切换武器保留饰品</header>'+
     (equipped.length?equipped.map(id=>row([id,'在行囊中点选装备位可以卸下'])).join(''):'')+
     '<h3>饰品手册 · '+total+' 件</h3><p>两件在工作台合成，三件在锻器台合成。先卸下材料饰品，合成会消耗每件各一个，成品只占一格，不能与原部件同戴。</p>'+sections.map(([title,rows],i)=>
-      '<details'+(i===1?'':' open')+'><summary>'+title+' · '+rows.length+'</summary>'+rows.map(row).join('')+'</details>').join('');
+      '<details'+(title==='本命印'?'':' open')+'><summary>'+title+' · '+rows.length+'</summary>'+rows.map(row).join('')+'</details>').join('');
 }

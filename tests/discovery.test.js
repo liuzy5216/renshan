@@ -85,9 +85,9 @@ test('四件饰品跨武器和存档保留，弩与法术书都能追加飞刃�
 test('地形奖励覆盖五境全部群系，普通屋的门墙可拆，特殊守卫需要解封',()=>{
   const g=play();g.loadRealmTerrain({v:2,ob:3,seed:7261});
   runInContext('Math.random=()=>.1',g);
-  assert.equal(Object.keys(runInContext('FINDS',g)).length,23);
+  assert.equal(Object.keys(runInContext('FINDS',g)).length,30);
   g.setBagTab('finds');
-  assert.match(g.$('findPane').innerHTML,/41 件/);
+  assert.match(g.$('findPane').innerHTML,/52 件/);
   assert.match(g.$('findPane').innerHTML,/月牙王冠/);
   for(const [region,b] of Object.entries(g.BIOMES)){
     const loot=g.localLoot({region,rich:false});

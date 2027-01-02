@@ -97,6 +97,7 @@ function genChunk(cx,cy){
   }
 
   buildRuin(c, r);
+  if(c.vault)c.terraces=ruinTerraces(c,r);
   if(c.dense)carveCavern(c,ox,oy,r);
   if(c.pockets)embedOres(c,r,key);
   // 料场
@@ -138,6 +139,7 @@ function genChunk(cx,cy){
     }
   }
 
+  addRegionNodes(c,r,key);
   // 末尾追加，不打乱旧存档中天然障碍和遗迹墙的下标。
   if(realmId==='cave'&&!c.dense) appendCaveWalls(c,ox,oy);
   var ca=chg[key];
@@ -389,21 +391,13 @@ function updateLandmarks(dt){
     }
   }
 }
-function biomeFirstVisit(key){
-  if(!G.seenB) G.seenB={};
-  if(G.seenB[key]) return;
-  G.seenB[key]=1;
-  if(G.state!=='playing') return;
-  var b=BIOMES[key];
-  banner(b.name, (BIOME_INTRO[key]||''));
-}
-
 // 交互：离得最近的那个
 function interactTarget(){
   var best=null, bd=1e9;
   function cand(kind, o, rad){
     if(!o) return;
     var d=hyp(o.x-P.x, o.y-P.y);
+    if((kind==='ruin'||kind==='plate')&&d<rad&&groundZ(o.x,o.y)-groundZ(P.x,P.y)>6)return;
     if(d<rad&&d<bd&&(!['npc','ruin','plate'].includes(kind)||clearSight(P.x,P.y,o.x,o.y))){ bd=d; best={kind:kind, o:o}; }
   }
   cand('bench', nearBench(), 96);
@@ -611,6 +605,7 @@ function syncWorld(force){
     c=genChunk(cxx,cyy);
     realmPassages.push.apply(realmPassages,c.passages);
     c.sleep=false; activeKeys[k]=1; visitedKeys[k]=1;
+    if(REGIONS[c.biome])bossDone[k+':region']=1;
     if(c.modern)bossDone[k+':v15']=1;
     if(c.expanded)bossDone[k+':extended']=1;
     if(c.grand)bossDone[k+':hall']=1;
@@ -893,7 +888,7 @@ function buildPaper(){
 function drawChunkDeco(ch){
   var d, i, t, fl=ch.flora;
   if(ch.ruinRect){
-    ctx.save();drawRuinFloor(ch);ctx.restore();
+    ctx.save();drawRuinFloor(ch);drawTerraces(ch);ctx.restore();
   }
   if(fl){
     var bi=BIOMES[ch.biome].detail||ch.biome;
@@ -1082,7 +1077,6 @@ function updateBiomeTag(){
   if(!n) return;
   var bkey=biomeAt(P.x,P.y), b=BIOMES[bkey];
   if(b)setText(n,realmId==='surface'?b.name:(caveFrom==='surface'?REALMS[realmId].name:REALMS[caveFrom].name+'地下')+' · '+b.name);
-  biomeFirstVisit(bkey);
 }
 
 function resize(){
@@ -1320,7 +1314,7 @@ function nearRuinChest(){
   for(var i=0;i<chests.length;i++){
     var c=chests[i];
     var d=hyp(c.x-P.x, c.y-P.y);
-    if(d<bd&&clearSight(P.x,P.y,c.x,c.y)){ bd=d; best=c; }
+    if(d<bd&&groundZ(c.x,c.y)-groundZ(P.x,P.y)<=6&&clearSight(P.x,P.y,c.x,c.y)){ bd=d; best=c; }
   }
   return best;
 }
@@ -1349,6 +1343,8 @@ function hitNode(n, ang){
   gn*=Math.ceil(before)-Math.max(0,Math.ceil(n.hp));
   if(!gn)return;
   if(rate>1)gn++;
+  if((d.plant||d.mat==='cao')&&conditions().event==='百草生')gn++;
+  if(n.smallVein){if(n.hp>0)return;gn=rate>1?2:1}
   if((d.mat==='song'||d.mat==='mu')&&wearing('pine'))gn++;
   if(n.hp<=0&&(n.buried||DEEP_ORES.includes(n.type))){
     if(wearing('cave'))gn+=3;
@@ -1365,7 +1361,7 @@ function hitNode(n, ang){
       if(nodeChg[n.key].indexOf(n.nidx)<0) nodeChg[n.key].push(n.nidx);
     }
     metaDirty=true;
-    spawnDrop(n.x, n.y, d.mat, 2);
+    if(!n.smallVein)spawnDrop(n.x, n.y, d.mat, 2);
     pushText(n.x, n.y-32, 0, d.label+'散了', 14, false);
     for(var k=0;k<7;k++) parts.push(makePart(n.x, n.y, rand(-150,150), rand(-160,40), rand(2,4.4), 'ink', rand(0.3,0.55)));
     var idx=nodes.indexOf(n);

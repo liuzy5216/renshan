@@ -86,6 +86,8 @@ function pickBiome(cx,cy){
     if(den!==-1) return keys[den];
     return keys[Math.floor(crand(cx,cy,914)*keys.length)];
   }
+  const zone=surfaceRegion(cx,cy);
+  if(zone)return zone;
   if(cx===0 && cy===0) return 'plain';
   var v = crand(Math.floor(cx/2)+7, Math.floor(cy/2)-3, 907)*0.6 + crand(cx,cy,911)*0.4;
   // 近处（两块以内）保持原样；再往外才有竹海、赤岩、雪原
@@ -201,10 +203,6 @@ const BOSS_SHOTS={
 function bossKilledCount(bk){ return (G.killedBosses && G.killedBosses[bk])|0; }
 // 只记录本群系祭坛对应的首领。异界在 defineLand 中补充。
 var BIOME_BOSS=Object.fromEntries(BIOME_KEYS.map(key=>[key,'giant']));
-var BIOME_INTRO = {
-  plain:'野狗、野狐出没', pine:'林子里有狼群', waste:'枯谷里野猪横冲直撞', marsh:'泽里藏着狐与蛟',
-  shoal:'石滩上狼与野猪抢食', bamboo:'竹影里狐狼成群', ember:'地火烫脚，野猪更凶', snow:'雪原上狼嚎不断'
-};
 var BEASTCOL = {
   bat:'#4a2944', geode:'#41697a', crane:'#dccca2', kite:'#456364', wick:'#5d2522',
   salamander:'#8d3b26', ray:'#2b505f', jelly:'#387388', moth:'#6970a5', thorn:'#3d5843',

@@ -23,7 +23,6 @@ function defineLand(id,rows){
       nodes:row[3].split(' '),foes:row[5].split(' ')};
     BIOME_OBST[key]={kinds:row[4].split(' '), n:[4,9]};
     BIOME_BOSS[key]=row[6];
-    BIOME_INTRO[key]='可采'+ITEMS[row[7]].name;
   });
 }
 defineLand('cave',[
@@ -73,7 +72,6 @@ for(const [key,b] of Object.entries(BIOMES)){
   if(b.realm==='cave')continue;
   const wild=['cao','mu','gu','song','teng'];
   b.nodes=b.nodes.map((id,i)=>DEEP_ORES.includes(id)||['shi','shui'].includes(id)||!NODEDEF[id]?wild[i%wild.length]:id);
-  if(b.realm)BIOME_INTRO[key]='可采'+ITEMS[NODEDEF[b.nodes[0]].mat].name+' · 矿脉请去洞口';
 }
 function initRealms(sv){
   realmId=sv && REALMS[sv.realm]?sv.realm:'surface';
@@ -142,11 +140,6 @@ function enterPassage(gate){
   }
   initRealms(sv);
   loadRealmTerrain(sv);finishTravel();
-  var land=REALMS[realmId];
-  const hint=caveFrom!=='surface'?'按 M 找「归」 · 攀绳返回'+REALMS[caveExit()].name:
-    realmId==='sky'&&canGrowVine()&&!META.craft?.skyvine
-    ?'打妖或开遗迹宝箱得通天藤种子 · 回地表种下':land.hint;
-  banner(land.name+' · '+BIOMES[biomeAt(P.x,P.y)].name,hint);
   saveNow();
 }
 

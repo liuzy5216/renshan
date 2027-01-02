@@ -85,6 +85,7 @@ for(const r of RECIPES){
 }
 function frontierDrop(e){
   if(e.type==='boss')return;
+  if(ELEMENTS[e.type])spawnDrop(e.x,e.y,REGIONS[ELEMENTS[e.type][4]].plant,1,100);
   const machine=MACHINES.includes(e.type);
   if(e.carried&&Math.random()<.16)spawnDrop(e.x,e.y,e.carried,1,120);
   if(machine&&Math.random()<.23)spawnDrop(e.x,e.y,'precision',1,120);
@@ -111,6 +112,7 @@ function kiteMove(e,dt,d,ux,uy,speed,minRange=235){
 }
 function frontierAI(e,dt,d,ux,uy,mx,my,spd){
   const t=e.type;
+  if(ELEMENTS[t])return elementAttack(e,dt,d,ux,uy,spd);
   if(t==='mortar'){
     resolveStrikes(e,dt);
     if((e.cd-=dt)<=0&&d<480){
@@ -179,6 +181,7 @@ function drawOutlander(g,e,id,r){
   const oval=(x,y,a,b,c)=>{g.beginPath();g.ellipse(x,y,a,b,0,0,TAU);g.fillStyle=c;g.fill()};
   function poly(c,...p){g.beginPath();for(let i=0;i<p.length;i+=2)g.lineTo(p[i],p[i+1]);g.closePath();g.fillStyle=c;g.fill()}
   g.save();g.scale(r,r);
+  if(ELEMENTS[id]){drawElement(g,id,t,color,poly,oval);g.restore();return}
   if(flower){
     if(boss){
       g.save();g.rotate(-t*.38);

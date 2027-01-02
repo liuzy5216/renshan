@@ -102,10 +102,12 @@ test('轮盘的四十三类建筑有完整来源，科技、维度及秘境限�
   assert.ok(g.buildPlan(r.id).available);
   g.endBuild();g.G.arena={};g.startBuild();assert.ok(!g.buildMode);
 });
-test('地表和空岛无矿点，返程藤有落点，地下小洞室的矿物须先开掘',()=>{
+test('地表仅岩山石岭有矿点，空岛无矿点，返程藤有落点，地下小洞室的矿物须先开掘',()=>{
   const g=play(),ores=runInContext('[...DEEP_ORES,"shi","shui"]',g);
   assert.equal(runInContext('REALMS.cave.name',g),'洞口');
-  assert.ok(!g.nodes.some(n=>ores.includes(n.type)));
+  for(const n of g.nodes.filter(n=>ores.includes(n.type))){
+    assert.ok(n.smallVein&&['crag','shale'].includes(g.biomeAt(n.x,n.y)));
+  }
   for(const seed of [22,7261,57]){
     travel(g,'sky',seed);
     assert.ok(!g.nodes.some(n=>ores.includes(n.type)));
