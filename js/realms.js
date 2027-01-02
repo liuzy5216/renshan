@@ -8,7 +8,7 @@ function terrainKey(id,parent){
 var surfaceWind=null, passageMotion=null;
 var REALMS={
   surface:{name:'刃山',ground:'#a0b0ad',glow:'#ffdb97',biomes:BIOME_KEYS,hint:'找洞口下探，乘风登岛 · 研发机关枢纽后建造跨境门'},
-  cave:{name:'洞天',ground:'#687383',glow:'#acffeb',biomes:[],salt:0x1c956a3b,hint:'循磷光探矿，岩壁间有幽径'},
+  cave:{name:'洞口',ground:'#687383',glow:'#acffeb',biomes:[],salt:0x1c956a3b,hint:'看岩壁上的矿纹，用镐锤打通洞室'},
   sky:{name:'空岛',ground:'#bcc8c2',glow:'#fff0bb',biomes:[],salt:0x4bb321e9,hint:'御风消耗体力，落地恢复 · 沿垂云藤返回'},
   ash:{name:'焚界',ground:'#9e7865',glow:'#ffb267',biomes:[],salt:0x290d17cb,hint:'熔池灼身，绕开亮红的地火'},
   tide:{name:'溟渊',ground:'#669398',glow:'#97fcff',biomes:[],salt:0x67e2e17f,hint:'驻足月泉，水光可疗伤'}
@@ -67,12 +67,13 @@ defineLand('tide',[
   ['月湾','92bbe1','shoal','yu jin yin shui cao','lantern reed shards iceblk','jelly ray moth nine_fox','whale','jin']
 ]);
 
-// 露天保留建造用石料、水精与当地植被，金属和玉只生成在洞天矿层。
+// 露天不生成矿点。普通建材仍可拆障碍获得。
 const DEEP_ORES=['tong','tie','yin','jin','han','yu'];
 for(const [key,b] of Object.entries(BIOMES)){
   if(b.realm==='cave')continue;
-  b.nodes=b.nodes.map((id,i)=>DEEP_ORES.includes(id)?['shi','cao','mu','gu','teng'][i%5]:id);
-  if(b.realm)BIOME_INTRO[key]='可采'+ITEMS[NODEDEF[b.nodes[0]].mat].name+' · 矿脉请去洞天';
+  const wild=['cao','mu','gu','song','teng'];
+  b.nodes=b.nodes.map((id,i)=>DEEP_ORES.includes(id)||['shi','shui'].includes(id)||!NODEDEF[id]?wild[i%wild.length]:id);
+  if(b.realm)BIOME_INTRO[key]='可采'+ITEMS[NODEDEF[b.nodes[0]].mat].name+' · 矿脉请去洞口';
 }
 function initRealms(sv){
   realmId=sv && REALMS[sv.realm]?sv.realm:'surface';
@@ -324,7 +325,7 @@ function updateRealmPools(dt){
   }
 }
 
-// 旧洞天存档仍按原来的岩壁编号还原开凿进度。
+// 旧洞口存档仍按原来的岩壁编号还原开凿进度。
 var EDGE_HALF=58, EDGE_ARM=276;
 function hasRealmEdges(){ return realmId==='sky' || realmId==='cave'; }
 // 轮廓同时供渲染、飞行、建造和地图使用。岛外只有云海，不给悬崖侧面添加碰撞体。
@@ -351,14 +352,17 @@ function islandMargin(isle,x,y){
 function islandLayout(c){
   const {cx,cy,ruinRect:R}=c,u=cx*CHUNK,v=cy*CHUNK;
   const r=i=>crand(cx,cy,6031+i),isles=[];
+  const key=cx+','+cy,spaced=!visitedKeys[key]||!!bossDone[key+':spaced'];
+  c.spaced=spaced;
   if(R)isles.push(skyIsle(R.x+R.w/2,R.y+R.h/2,R.w/2+58,R.h/2+72,r(0),'temple'));
   else{
     const central=!!c.altar||!cx&&!cy;
     const x=u+360+(central?0:(r(1)-.5)*128),y=v+360+(central?0:(r(2)-.5)*124);
-    isles.push(skyIsle(x,y,191+r(3)*81,184+r(4)*85,r(0),'main'));
+    const scale=spaced&&!central?.81:1;
+    isles.push(skyIsle(x,y,(191+r(3)*81)*scale,(184+r(4)*85)*scale,r(0),'main'));
     const corner=!cx&&!cy?0:Math.floor(r(5)*4);
     const dx=corner%2?CHUNK-104:104,dy=corner>=2?CHUNK-104:104;
-    isles.push(skyIsle(u+dx,v+dy,!cx&&!cy?58:67+21*r(6),58+21*r(7),r(8),'garden'));
+    if(!spaced||!cx&&!cy||r(12)<.18)isles.push(skyIsle(u+dx,v+dy,!cx&&!cy?58:67+21*r(6),58+21*r(7),r(8),'garden'));
   }
   for(const p of c.passages)if(p.kind==='sky')isles.push(skyIsle(p.x,p.y,99,92,r(9),'vine'));
   if(cx===0&&cy===0)isles.push(skyIsle(360,0,81,67,r(10),'garden'));
@@ -695,7 +699,7 @@ function drawRealmPassages(){
     }
     if(!moving){
       ctx.globalAlpha=1;
-      var label=gate.name+' · '+REALMS[gate.target].name;
+      var label=gate.target==='cave'?gate.name:gate.name+' · '+REALMS[gate.target].name;
       if(gate.end) label+=' '+Math.ceil(gate.end-G.elapsed)+'秒';
       var ly=-top-10;
       ctx.textAlign='center';

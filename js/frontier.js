@@ -30,7 +30,7 @@ Object.assign(BOSSDEF,{
   lotus:{name:'镜湖花母',tier:2,hp:610,speed:68,r:34,dmg:19,xp:76,look:'lotus',col:'#842b60'}
 });
 Object.assign(BOSS_SHOTS,{
-  clocklord:{name:'棘轮',color:'#ffc466',turn:t=>-.62*Math.sin(t*2.4),speed:t=>.52+Math.min(t,1)},
+  clocklord:{name:'棘轮',color:'#68ebfc',turn:t=>-.62*Math.sin(t*2.4),speed:t=>.52+Math.min(t,1)},
   lotus:{name:'镜瓣',color:'#ff98c5',turn:t=>.52*Math.sin(t*5),speed:t=>1-.32*Math.cos(t*6)}
 });
 Object.assign(BOSS_MATERIALS,{clocklord:{gem:3,cog:8,han:4},lotus:{gem:2,shui:5,teng:6}});
@@ -46,7 +46,7 @@ function frontierItem(id,name,ch,props,cost,where='anvil'){
 frontierItem('cog','齿轮','齿',{kind:'mat',desc:'机械怪掉落。也可用铜铁在工作台制作。'},{tong:3,tie:2},'bench');
 frontierItem('alloy','星纹钢','钢',{kind:'mat',desc:'星纹兵器和重铠的核心材料。'},{han:2,yin:2,cog:2},'bench');
 frontierItem('silk','韧藤丝','丝',{kind:'mat',desc:'制作护身饰物与轻甲。'},{cord:2,song:2,cao:4},'bench');
-frontierItem('token_clock','枢心钥','枢',{kind:'use',summon:'clocklord',desc:'在洞天唤醒千机枢主，计入冰火双印。'},{cog:7,alloy:1,gem:1},'bench');
+frontierItem('token_clock','枢心钥','枢',{kind:'use',summon:'clocklord',desc:'在洞口唤醒千机枢主，计入冰火双印。'},{cog:7,alloy:1,gem:1},'bench');
 frontierItem('token_lotus','镜莲灯','莲',{kind:'use',summon:'lotus',desc:'在溟渊唤醒镜湖花母，计入第二章。'},{shui:5,yu:3,teng:6},'bench');
 const FORGE_GEAR=[
   ['wheel','鸣轮钺','钺','axe',{dmgMul:1.65,shock:1,lenAdd:14},'伤害 +65%，刃长 +14，挥斩震地',{tie:9,cog:4,nail:3}],
@@ -173,12 +173,25 @@ function frontierBoss(e,dt,d,angle,mx,my,speed){
   }
 }
 function drawOutlander(g,e,id,r){
+  if(id==='clocklord')return drawClocklord(g,e,r);
   const color=OUTLAND[id][3],t=e.t||0,boss=!!BOSSDEF[id],flower=id==='lotus'||id==='wisp';
   const stroke='#101d2c';
   const oval=(x,y,a,b,c)=>{g.beginPath();g.ellipse(x,y,a,b,0,0,TAU);g.fillStyle=c;g.fill()};
   function poly(c,...p){g.beginPath();for(let i=0;i<p.length;i+=2)g.lineTo(p[i],p[i+1]);g.closePath();g.fillStyle=c;g.fill()}
   g.save();g.scale(r,r);
   if(flower){
+    if(boss){
+      g.save();g.rotate(-t*.38);
+      for(let j=0;j<8;j++){
+        g.rotate(TAU/8);
+        const d=1.56+(e.enraged?.27:0)+Math.sin(t*3+j)*.08;
+        poly('#192741',.27,0,1,-.36,d,0,1,.36);
+        poly(e.enraged?'#f78d77':'#69daca',.46,0,1,-.29,d-.08,0,1,.26);
+        poly('#f7edc2',.92,0,1.12,-.09,d-.14,0,1.12,.09);
+        oval(d+.09,0,.07,.07,'#f0fffa');
+      }
+      g.restore();
+    }
     const petals=boss?10:5;
     for(let i=0;i<petals;i++){
       g.save();g.rotate(i*TAU/petals+t*(boss?.42:1));
@@ -198,7 +211,7 @@ function drawOutlander(g,e,id,r){
       poly(stroke,x-.16,0,x-.22,y*.73,x+.27,y,x+.48,y,x+.1,y*.57,x+.16,0);
       oval(x,y*.61,.13,.13,color);
     }
-    if(boss||id==='coil'){
+    if(id==='coil'){
       g.save();g.rotate(t*(e.pattern?3:.8));
       for(let j=0;j<12;j++){g.rotate(TAU/12);poly('#c68848',.76,-.26,1.35,-.15,1.4,.15,.94,.26)}
       g.restore();
@@ -216,5 +229,65 @@ function drawOutlander(g,e,id,r){
   if(id==='mortar'){oval(0,0,.87,.85,'#572f31');poly('#36394d',-.1,-.33,1.5,-.27,1.5,.27,-.1,.33);oval(1.5,0,.18,.32,color)}
   if(id==='prism')for(const side of [-1,1])poly(color,-.9,0,-1.52,side*1.8,.36,side*1.05,.6,0);
   if(id==='harvester')for(const side of [-1,1])poly('#aeede7',-.42,side*.8,.42,side*1.63,1.65,side*.76,.54,side*1.03);
+  g.restore();
+}
+
+// 枢主的内环与外环反向转动。准备攻击时两翼的导轨张开，核心随攻击计时增亮。
+function drawClocklord(g,e,r){
+  const t=e.t||0,hot=e.enraged||e.hp<=e.maxHp*.42;
+  const cast=e.pattern?Math.sin(Math.PI*clamp(e.pattern.time/e.pattern.end,0,1)):0;
+  const open=Math.max(cast,(e.recoil||0)*4,e.mode==='wind'?.85:0);
+  const light=hot?'#ff7341':'#50efff',dark='#0b1426',steel='#486587',trim='#c1e2e8';
+  const poly=(fill,...points)=>{
+    g.fillStyle=fill;g.beginPath();
+    for(let i=0;i<points.length;i+=2)g.lineTo(points[i],points[i+1]);
+    g.closePath();g.fill();
+  };
+  const arc=(radius,width,color,start=0,end=TAU)=>{
+    g.lineWidth=width;g.strokeStyle=color;g.beginPath();g.arc(0,0,radius,start,end);g.stroke();
+  };
+  g.save();g.scale(r,r);
+  const glow=g.createRadialGradient(0,0,.06,0,0,1.75);
+  glow.addColorStop(0,light+'eb');glow.addColorStop(.55,light+'58');glow.addColorStop(1,light+'00');
+  g.fillStyle=glow;g.fillRect(-1.75,-1.75,3.5,3.5);
+  g.save();g.rotate(-t*(hot?1.35:.67));
+  for(let i=0;i<12;i++){
+    g.rotate(TAU/12);
+    arc(1.23,.036,light,-.17,.17);
+    if(i%2)continue;
+    poly(dark,1.02,-.17,1.39,-.13,1.55,0,1.39,.13,1.02,.17);
+    poly(steel,1.14,-.11,1.36,-.08,1.48,0,1.18,.02);
+    poly(light,1.29,-.04,1.43,0,1.29,.04);
+  }
+  g.restore();
+  for(const side of [-1,1]){
+    g.save();g.scale(1,side);g.translate(0,open*.24);
+    poly(dark,-1.44,.53,-.54,.43,.12,.58,.85,.52,1.37,.84,.48,1.09,-.31,1.27,-1.12,1.14);
+    poly(steel,-1.3,.62,-.47,.52,.25,.77,-.38,1.19,-1.06,1.03);
+    poly(trim,-1.27,.62,-.55,.57,-.36,.69,-.95,.78);
+    for(let i=0;i<3;i++){
+      g.fillStyle=light;g.fillRect(-1+i*.14,.83,.07,.16);
+    }
+    g.translate(-open*.18,.68);
+    poly(dark,-.34,-.29,.96,-.22,1.44,-.07,1.44,.18,.02,.29);
+    poly('#96b1c8',-.13,-.2,.9,-.16,1.35,-.04,.37,-.04);
+    poly(steel,.08,.19,.38,.04,1.32,.03,1.3,.1);
+    g.fillStyle=light;g.fillRect(.41,-.04,1,.07);
+    g.fillStyle='#ffcf79';g.fillRect(1.29,-.1,.08,.29);
+    g.restore();
+  }
+  arc(.59,.82,dark);arc(.85,.12,steel);arc(.74,.04,trim);
+  g.rotate(t*(hot?2.4:1.2));
+  for(let i=0;i<8;i++){
+    g.rotate(TAU/8);arc(.64,.09,light,-.28,.25);
+    poly('#334b69',.76,-.21,.91,-.2,1.07,0,.97,.22,.75,.15);
+    poly(trim,.79,-.17,.9,-.15,1.04,0,.9,-.06);
+    arc(.9,.045,'#ffcb76',-.01,.15);
+  }
+  g.fillStyle=glow;g.fillRect(-1.2,-1.2,2.4,2.4);
+  arc(.42,.1,dark);arc(.35,.06,light);
+  const k=.23+.09*open+.025*Math.sin(t*6);
+  poly(e.flash>0?'#fff':light,-k,0,0,-k*1.2,k,0,0,k*1.2);
+  poly('#fffde2',-k*.5,0,0,-k,k*.7,0,0,k*.53);
   g.restore();
 }

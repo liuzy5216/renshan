@@ -100,10 +100,7 @@ cv.addEventListener('pointerdown', function(ev){
     if(ev.pointerType==='mouse' && ev.button!==0) return;
     input.mx=bp.x; input.my=bp.y;
     var spot=terrainPoint(bp.x,bp.y);
-    if(placeBuild(buildItem, spot.x, spot.y)){
-      if(bagCount(buildItem)<=0) endBuild();
-      else { updateBuildBar(); }
-    }
+    placeOnGrid(spot);
     return;
   }
   if(G.state!=='playing') return;
@@ -203,6 +200,15 @@ cv.addEventListener('wheel',e=>{
 window.addEventListener('keydown', function(e){
   if($('guide').open || $('mix').open || heroKeydown(e)) return;
   var k = e.key.toLowerCase();
+  if(buildMode){
+    if(['escape','g','q','e','tab'].includes(k))e.preventDefault();
+    if(e.repeat)return;
+    if(k==='escape'||k==='g')endBuild();
+    else if(k==='q'||k==='e')turnBlueprint(k==='q'?-1:1);
+    else if(k==='tab')startBuild(BUILD_PAGES[1-buildPage()][0]);
+    return;
+  }
+  if(G.state==='playing'&&k==='g'){if(!e.repeat)startBuild();return}
   if(G.state==='wheel'){
     e.preventDefault();
     if(!e.repeat&&['r','escape','1','2','3'].includes(k)){weaponWheel(false);if(+k)switchHand(+k-1)}
@@ -217,7 +223,7 @@ window.addEventListener('keydown', function(e){
   if(k==='escape'){
     if(G.state==='chest'){ closeChest(); return; }
     if(G.state==='map'){ closeMap(); return; }
-    if(buildMode){ endBuild(); return; }
+
     if(bagOpen){ closeBag(); return; }
     if(benchOpen){ closeBench(); return; }
     if(anvilOpen){ closeAnvil(); return; }
@@ -240,11 +246,6 @@ window.addEventListener('keydown', function(e){
   }
   if(G.state==='playing' && k===' '){ tryDash(); return; }
   if(G.state==='playing' && k==='q'){ tryUltimate(); return; }
-  if(G.state==='playing' && (k>='1' && k<='5')){
-    var qn=parseInt(k,10)-1;
-    triggerQuickSlot(qn);
-    return;
-  }
   if(forgeOpen||bagOpen) return;
   if((G.state==='title'||G.state==='dead') && (k==='enter'||k===' ')){ primaryAction(); return; }
 });
@@ -981,7 +982,7 @@ function drawBuildBody(b, alpha){
       ctx.beginPath(); ctx.arc(x-26, y+14, 2.2, 0, TAU); ctx.fill();
 
     } else if(b.type==='fence'){
-      var fw=50, fh=44;
+      var fw=64, fh=44;
       ctx.fillStyle='rgba(58,52,42,0.12)';
       ctx.fillRect(x-fw/2+5, y-fh/2+6, fw, fh);
       // 横木
@@ -1358,9 +1359,12 @@ function drawBossShot(b){
   }
   switch(b.bossId){
     case 'clocklord':
-      ctx.rotate(t*7);ring(.79,c);
-      for(let q=0;q<7;q++){ctx.rotate(TAU/7);inkShape(c,.58,-.29,1.46,-.22,1.18,.28,.71,.3)}
-      inkOval(0,0,.34,.34,light);break;
+      ctx.rotate(t*7);ring(.83,c);ring(.51,'#194468');
+      for(let q=0;q<4;q++){
+        ctx.rotate(TAU/4);inkShape(c,.5,-.25,1.58,-.25,.9,.24,.67,.27);
+        inkShape('#fff9c8',.84,-.13,1.4,-.14,.94,.06);
+      }
+      inkOval(0,0,.3,.3,light);break;
     case 'lotus':
       ctx.rotate(t*4);
       for(let q=0;q<5;q++){ctx.rotate(TAU/5);inkShape(c,0,-.36,1,-.46,1.51,0,.3,.41)}
@@ -1894,15 +1898,20 @@ $('chestBack').addEventListener('click', function(){ closeChest(); });
 $('chest').addEventListener('click',chestClick);
 $('benchTip').addEventListener('click', function(){ doInteract(interactTarget()); });
 
-var qbElem=$('quickbar');
-if(qbElem){
-  qbElem.addEventListener('click', function(e){
-    var t=e.target.closest && e.target.closest('[data-qidx]');
-    if(!t) return;
-    var idx=parseInt(t.getAttribute('data-qidx'),10);
-    if(!isNaN(idx)) triggerQuickSlot(idx);
-  });
+$('buildBtn').addEventListener('click',()=>startBuild());
+$('leaveBuild').addEventListener('click',endBuild);
+$('buildDial').addEventListener('click',e=>{
+  const id=e.target.closest('[data-plan]')?.dataset.plan;
+  if(id)startBuild(id==='next'?BUILD_PAGES[1-buildPage()][0]:id);
+});
+function scrollBuild(e){
+  if(!buildMode||e.ctrlKey||!e.deltaY)return;
+  e.preventDefault();
+  if(e.timeStamp<(G.nextPlan||0))return;
+  G.nextPlan=e.timeStamp+90;turnBlueprint(Math.sign(e.deltaY));
 }
+cv.addEventListener('wheel',scrollBuild,{passive:false});
+$('buildBar').addEventListener('wheel',scrollBuild,{passive:false});
 
 $('bagGrid').addEventListener('click', function(e){
   var t=e.target;
@@ -1920,8 +1929,7 @@ $('bagDetail').addEventListener('click', function(e){
   if(act==='stow')stowWeapon(s.id,+t.dataset.stow);
   else if(act==='use') useItem(s.id);
   else if(act==='equip') equipItem(s.id,t.getAttribute('data-replace'));
-  else if(act==='place') placeBench(s.id);
-  else if(act==='build') startBuild(s.id);
+  else if(act==='build'||act==='place')startBuild(s.id);
   else if(act==='drop') dropOne();
   else if(act==='destroy') destroyOne();
 });
@@ -2022,6 +2030,7 @@ $('againBtn').addEventListener('click', function(){ respawn(); });
 $('resumeBtn').addEventListener('click', function(){ togglePause(); });
 $('restartBtn').addEventListener('click', function(){ toTitle(); });
 $('btnPause').addEventListener('click', function(){
+  if(buildMode)endBuild();
   if(G.state==='playing'||G.state==='paused') togglePause();
 });
 document.querySelectorAll('[data-guide]').forEach(btn=>{

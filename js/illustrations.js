@@ -37,7 +37,9 @@ function itemPicture(id){
       if(GROUND_ARTS[id]){
         shape(ink,-15,-11,9,-16,17,11,-9,17);shape(GROUND_ARTS[id].color,-13,-10,8,-14,14,10,-8,15);
         line(ivory,2,-10,-8,-5,12);
-        if(id==='sandbook')for(let j=-1;j<=1;j++)line(ink,2,-4+j,-j*4,7-j,-j*4-2);
+        if(id==='springbook'){
+          line(ink,3,-4,0,7,0);line(ink,3,1,-5,1,5);
+        }else if(id==='sandbook')for(let j=-1;j<=1;j++)line(ink,2,-4+j,-j*4,7-j,-j*4-2);
         else shape('#a42b21',-3,4,3,-10,5,-2,9,0,6,6,1,8);
       }else{
       shape(ink,-16,-11,10,-17,16,10,-9,17);shape(ivory,-16,-11,7,-18,9,-12,-12,-6);
@@ -47,6 +49,7 @@ function itemPicture(id){
       g.rotate(-.79);line(ink,6,-20,0,13,0);line('#ae6540',3,-19,0,13,0);
       if(t==='bow'){
         shape(c,2,-18,11,-10,13,0,10,11,2,18,7,0);
+        if(id==='reedbow')for(const y of [-10,0,10])shape(red,7,y-3,14,y,7,y+3);
         line(ink,1,2,-17,-12,0,2,17);line(ivory,1,-13,0,19,0);shape(red,12,-4,20,0,12,4);
       }else if(t==='pick')shape('#a6c9cb',0,-18,14,-6,15,7,1,18,8,4,8,-6);
       else if(t==='hammer')shape(c,3,-12,17,-14,20,9,5,12);
@@ -89,7 +92,13 @@ function itemPicture(id){
   }else if(it.owner||it.find){
     line(red,3,-9,-19,0,-10,9,-19);line(red,3,-4,18,0,10,4,19);
     dot(0,-12,3,gold);
-    if(it.owner)shape(gold,-14,-9,14,-9,14,10,0,15,-14,10);
+    if(it.parts){
+      for(const side of [-1,1]){
+        shape(gold,side*9,-8,side*20,-13,side*17,6,side*8,12);
+        dot(side*15,-4,3,ITEMS[it.parts[side>0?1:0]].tint||ivory);
+      }
+      dot(0,1,14,gold);
+    }else if(it.owner)shape(gold,-14,-9,14,-9,14,10,0,15,-14,10);
     else dot(0,1,14,gold);
     dot(0,1,11,c);
     g.fillStyle=ink;g.font='bold 14px serif';g.textAlign='center';g.fillText(it.ch,0,6);
@@ -132,6 +141,36 @@ function itemPicture(id){
   }else if(id==='shui'||id==='gem'){
     shape(id==='shui'?'#5bbdda':'#8fc8a3',0,-19,14,-1,12,10,0,17,-13,9,-14,-1);
     line(ivory,2,-9,3,-8,-3,0,-11);line(ink,1.5,-12,6,1,11,12,6);
+  }else if(id==='fence'){
+    for(const y of [-7,6])line('#9f5b3d',5,-19,y,19,y);
+    for(const x of [-13,0,13])shape('#dfaf70',x-4,15,x-4,-11,x,-17,x+4,-11,x+4,15);
+  }else if(id==='wallstone'){
+    for(let i=0;i<3;i++){
+      const y=-14+i*10,mid=i===1?-7:6;
+      for(const [a,b] of [[-18,mid],[mid,18]])shape(i===1?'#97a6b6':'#bfccd7',a,y,b,y,b,y+10,a,y+10);
+      line(ivory,1.5,-17,y+2,16,y+2);
+    }
+  }else if(id==='campfire'){
+    line('#a46542',6,-17,15,15,7);line('#c97f49',6,15,15,-16,7);
+    shape('#ee6035',-3,-19,5,-11,7,-4,12,-9,14,3,5,10,-6,10,-14,1,-9,-11,-6,-4);
+    shape('#ffdb70',-1,-9,6,4,2,10,-5,6);
+  }else if(id==='anvil'){
+    shape('#b5c9d7',-20,-12,17,-12,17,-5,7,1,7,8,15,13,-13,13,-6,8,-6,0,-14,-3);
+    line(ivory,2,-15,-9,13,-9);line('#627c91',4,-3,1,5,1);
+  }else if(id==='bench'){
+    for(const x of [-12,12])line('#c98f59',5,x,-1,x,15);
+    shape('#da9955',-19,-6,19,-6,19,1,-19,1);
+    line('#ffe0a7',3,7,-12,-4,-4);line('#95bdca',7,0,-17,10,-7);
+  }else if(id==='beacon'){
+    line('#a67552',5,0,-8,0,16);line('#daad66',6,-10,15,10,15);
+    shape(gold,-10,-10,11,-10,8,5,-8,5);shape('#643936',-15,-9,0,-18,15,-9);dot(0,-3,5,ivory);
+  }else if(id==='spike'||id==='trap'){
+    if(id==='trap')dot(0,1,17,'#65453a');
+    for(const x of [-10,0,10])shape('#bedbe2',x-5,10,x,-16+Math.abs(x)*.52,x+5,10);
+    line('#b47b4d',5,-16,12,16,12);
+  }else if(id==='ballista'){
+    line('#ab7046',7,-11,15,0,3,11,15);line('#d4a06c',6,0,8,0,-13);
+    line(gold,4,-17,2,0,-9,17,2);line(ivory,2,0,-17,0,4);shape(ivory,0,-20,-5,-11,5,-11);
   }else if(id==='chest'){
     shape('#905334',-17,-10,12,-10,18,-4,18,13,-17,13);
     line(gold,3,-17,-1,17,-1);line(gold,2,-13,-8,-13,12);line(gold,2,13,-6,13,12);dot(0,1,4,gold);
@@ -152,7 +191,7 @@ function itemPicture(id){
       line(ivory,1.5,x-r*.54,y-4,x+1,y-r+2,x-1,y+3);
     }
   }
-  if(!source&&it.ch&&it.kind!=='use'){
+  if(!source&&it.ch&&!['use','place','build'].includes(it.kind)&&!it.find&&!it.owner){
     dot(12,12,7,ink);g.fillStyle=ivory;g.font='bold 10px serif';g.textAlign='center';g.fillText(it.ch,12,15);
   }
   g.restore();

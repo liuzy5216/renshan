@@ -1308,7 +1308,7 @@ function startSwing(power,art={}){
   var half=art.spin?Math.PI:m.arc/2;
   var a0=aim-half*dir, a1=aim+half*dir;
   P.swing={
-    reach,spin:art.spin,aim,t:0, dur:Math.min(0.16, m.swingCd*0.82),
+    reach,finisher:art.finisher,spin:art.spin,aim,t:0, dur:Math.min(0.16, m.swingCd*0.82),
     a0:a0, a1:a1, dir:dir, angle:a0, prev:a0,
     hits:new Set(), nodeHits:new Set(), dmg:m.dmg*power, half:half, echo:false
   };
@@ -1320,6 +1320,7 @@ function startSwing(power,art={}){
 }
 function triggerHandRelics(m){
 
+  if(wearing('arrow')&&P.swings%4===0)soulShots(m.dmg,3,.19,.77,'slow',3);
   if(m.shock>0){
     rings.push({x:P.x,y:P.y,r:24,maxR:m.bladeLen*1.55,life:0.44,max:0.44,
       dmg:m.dmg*(0.30+0.15*m.shock), hit:new Set()});
@@ -1378,12 +1379,20 @@ function updateSwing(dt){
       s.hits.add(e.id);
       const weapon=META.equip.blade;
       const tip=m.wtype==='spear'&&d>s.reach*.76;
+      if(weapon==='hookaxe')applySoulEffect(e,'pull');
+      if(weapon==='tidespear'&&tip){
+        rings.push({x:e.x,y:e.y,r:12,maxR:98,life:.34,max:.34,dmg:m.dmg*.55,hit:new Set(),soulEffect:'slow'});
+      }
+      if(weapon==='cindermaul')applySoulEffect(e,'burn');
+      const lightning=weapon==='duskblade'&&s.hits.size===1&&s.finisher;
+      if(weapon==='duskblade'&&s.hits.size===1)restoreMana(4);
+      if(lightning)spawnBolt(P,e,.32,130);
       if(weapon==='spear2'&&tip||weapon==='sword_han')applySoulEffect(e,'slow');
       if(weapon==='axe2'||weapon==='blade2')applySoulEffect(e,'bleed');
       if(weapon==='sword_yu'&&s.hits.size===1)soulGuard(.19);
       if(weapon==='sword_yin'&&s.hits.size===1)P.mp=Math.min(m.maxMp,P.mp+5);
       if(weapon==='sword_jin'&&s.hits.size===1)G.rage=Math.min(100,G.rage+3);
-      hitEnemy(e,s.dmg,{melee:true,angle:ang,ignoreShield:weapon==='sword_mo',forceCrit:tip});
+      hitEnemy(e,s.dmg+(lightning?m.dmg*1.3:0),{melee:true,angle:ang,ignoreShield:weapon==='sword_mo',forceCrit:tip});
     }
   }
 
@@ -1540,13 +1549,17 @@ function tryDash(){
   var mg=hyp(dx,dy)||1; dx/=mg; dy/=mg;
   var sp = typeof equippedSoulProfile === 'function' ? equippedSoulProfile() : null;
   var dashKind = sp ? sp.combat.dash.kind : null;
-  emitNoise(360);
+  if(!wearing('shadow'))emitNoise(360);
+  else if(G.power?.id==='moon')G.power=null;
+  if(wearing('skywing')&&P.flight&&!P.flight.wingUsed&&overCloud(P.x,P.y)){
+    P.flight.energy=Math.min(100,P.flight.energy+12);P.flight.wingUsed=true;
+  }
   if(wearing('shoal'))restoreMana(5);
   P.dashT=0.17;
   P.dashCd=G.mods.dashCd;
   const dashEffect=({phase_guard:'bleed',ember_trail:'burn',venom_dash:'venom'})[dashKind];
   var invDur = (dashKind==='frost_escape'||dashEffect) ? 0.48 : 0.3;
-  P.invuln=Math.max(P.invuln, invDur);
+  P.invuln=Math.max(P.invuln,invDur+(wearing('shadow')?.12:0));
   var dMul = (G.mods && G.mods.dashDist) ? G.mods.dashDist : 1;
   if(dashKind==='blink_bolt') dMul *= 1.32;
   P.dvx=dx*780*dMul; P.dvy=dy*780*dMul;
@@ -1736,6 +1749,7 @@ function hitEnemy(e, dmg, opts){
   if(e.dead) return;
   if(G.auraDmg) dmg*=1+G.auraDmg;
   var isCrit = opts?.forceCrit || (G.mods.crit>0 && Math.random()<G.mods.crit*(opts?.rend?2:1));
+  if(e.type==='boss'&&e.hp<e.maxHp*.25&&wearing('king'))isCrit=true;
   if(isCrit) dmg*=1.8;
   if(e.type==='boss'&&wearing('kingSeal'))dmg*=1.12;
   if(isCrit&&wearing('moonSeal')&&G.t>=G.moonReady&&G.powerReady>G.t){
@@ -1782,6 +1796,8 @@ function killEnemy(e){
   if(e.dead) return;
   e.dead=true;
   if(e.guardKey)bossDone[e.guardKey]=1;
+  if(wearing('spring'))P.dashCd=Math.max(0,P.dashCd-.4);
+  if(wearing('wake'))G.powerReady=Math.max(0,G.powerReady-.5);
   if(wearing('waste'))earnCoins(2);
   if(wearing('marsh'))restoreMana(6);
   if(wearing('fangSeal'))P.hp=Math.min(P.maxHp,P.hp+(P.hp<P.maxHp*.3?10:4));
@@ -1875,6 +1891,7 @@ function hurtPlayer(dmg, sx, sy, isMyth){
   P.hp-=dmg;
   P.invuln=0.85;
   if(wearing('snow')&&P.hp>0&&G.t>=G.frostReady){
+    if(wearing('winter'))soulShots(G.mods.dmg,8,TAU/8,.82,'burn',2);
     G.frostReady=G.t+6;soulBlast(G.mods.dmg,148,.6,'slow');
   }
   if(G.mods?.thorns&&P.hp>0)soulBlast(G.mods.dmg,145,1.3,'push');

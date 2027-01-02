@@ -402,6 +402,7 @@ function drawMountain(){
     cam.x=cx+(sw-W)/2;cam.y=cy+(sh-H)/2-groundZ(P.x,P.y);
     ctx.scale(z,z*PITCH);ctx.translate(-cam.x,-cam.y);
     drawGroundWorld();drawDecals();
+    if(ghost)drawSiteGrid();
     if(realmId==='cave'||realmId==='tide'){
       const g=ctx.createRadialGradient(P.x,P.y,65,P.x,P.y,Math.max(W,H)*(realmId==='cave'?.48:.66));
       g.addColorStop(0,realmId==='cave'?'#9cf4df20':'#89edff20');

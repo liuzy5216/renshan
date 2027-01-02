@@ -74,13 +74,12 @@ dialog p{font-size:14px;line-height:1.85;margin:4px 0;color:#dbdfd6}
 .hud-tl .mat:not(.has),.hud-tl .mats:not(:has(.has)){display:none}
 .hud-tl .mat i{background:#18414a;border-color:#e1bd7c57}
 .hud-tr{gap:6px;top:14px;right:18px}
-#hud .icon-btn,.quickbar .quick-slot,#hud .day-hud{background:#0b2029db;color:#ffe8c2;border:1px solid #d2b78496;opacity:1;box-shadow:0 2px 5px #14232e44}
+#hud .icon-btn,#hud .day-hud{background:#0b2029db;color:#ffe8c2;border:1px solid #d2b78496;opacity:1;box-shadow:0 2px 5px #14232e44}
 #hud .icon-btn{border-radius:50%;width:40px;height:40px;font-size:17px}
 #hud .icon-btn.off{opacity:.65}
-#hud .icon-btn:hover,.quickbar .quick-slot:not(.empty):hover{background:#982919}
+#hud .icon-btn:hover{background:#982919}
 #hud .day-bar{background:#efdfbd47}
 #hud .day-bar i{background:#f6ba62}
-#hud .quick-slot.empty{opacity:.68}
 #hud .qk-num,#hud .qk-cnt{color:#f3c988}
 .hud-keys{display:none;color:#fff7da;background:linear-gradient(90deg,transparent,#061d26ae 12%,#061d26ae 88%,transparent);opacity:1;padding:6px 30px;letter-spacing:.06em}
 .bench-tip{bottom:104px;border:1px solid #e0bd81;color:#fae6be;white-space:nowrap;background:#11252bf5}
@@ -98,14 +97,12 @@ dialog p{font-size:14px;line-height:1.85;margin:4px 0;color:#dbdfd6}
   #hud .day-bar{width:28px}
   .hud-tl .meta{font-size:10px;max-width:40vw}
   .hud-tl .big-num{font-size:15px}
-  #hud .quick-slot{width:min(8vw,34px);height:33px}
   .bench-tip{bottom:68px;font-size:12px;padding:7px 10px}
 }
 @media(max-width:460px){
   #hud .hud-tr{width:145px;flex-wrap:wrap;justify-content:flex-end}
   #hud .day-hud{top:84px}
   #hudHero{max-width:98px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-  #hud .quickbar{bottom:4px}
   .bench-tip{bottom:145px}
 }
 #stage[inert] #title{opacity:0}
@@ -175,7 +172,7 @@ dialog p{font-size:14px;line-height:1.85;margin:4px 0;color:#dbdfd6}
 #purse{color:#835018}
 #omen:not(:empty){margin-top:6px;width:max-content;padding:4px 8px;color:#ffdc92;background:#152738db;font-size:12px;border-left:2px solid #d29a51}
 #manaFill{background:linear-gradient(90deg,#32879a,#95e5fc)}
-#hud #handActions{position:absolute;bottom:69px;left:50%;transform:translateX(-50%);display:flex;gap:6px;white-space:nowrap;z-index:9}
+#hud #handActions{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);display:flex;gap:6px;white-space:nowrap;z-index:9}
 #hud #handActions button{pointer-events:auto;cursor:pointer;font:600 13px var(--serif);border:1px solid #cbb17b;background:#152c39ed;color:#ffe5ae;padding:5px 12px;z-index:9}
 #hud #armWheel:not([hidden]){position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(circle,#0e2227ed 35px,#11282cdf 136px,#f3d28c 137px,#10212b66 139px);z-index:15;pointer-events:auto}
 #armWheel button{position:absolute;left:50%;top:50%;width:103px;height:103px;border:2px solid #b89259;border-radius:50%;background:#1b3845;color:#ffe6ae;font:600 14px var(--serif);display:grid;justify-items:center;align-content:center;cursor:pointer;gap:3px}
@@ -195,7 +192,7 @@ dialog p{font-size:14px;line-height:1.85;margin:4px 0;color:#dbdfd6}
 .design summary{cursor:pointer;padding:6px 0}
 .design p,.design small{font-size:13px;color:#675b48}
 .design details div{display:flex;justify-content:space-between;gap:12px;padding:5px;border-bottom:1px dotted #92826061}
-@media(max-width:600px){#loadout button{font-size:11px;padding:2px}#loadout .lootArt{width:21px;height:21px}#bag .bag-tabs button{padding:6px 9px}#hud #handActions{bottom:52px}}
+@media(max-width:600px){#loadout button{font-size:11px;padding:2px}#loadout .lootArt{width:21px;height:21px}#bag .bag-tabs button{padding:6px 9px}#hud #handActions{bottom:9px}}
 #chest i .lootArt{width:30px;height:30px;vertical-align:middle}
 .fch .lootArt,.eqc .lootArt{width:100%;max-width:32px;height:30px;object-fit:contain}
 
@@ -251,3 +248,41 @@ dialog p{font-size:14px;line-height:1.85;margin:4px 0;color:#dbdfd6}
 .find-row small{color:#675a45}
 .find-row em{font-size:12px;color:#236059;margin-left:12px;font-style:normal}
 @media(max-width:460px){#bag .bag-tabs{gap:4px}#bag .bag-tabs button{font-size:13px;letter-spacing:.06em;padding:7px 5px}}
+
+/* 建筑模式与战斗按钮互斥，轮盘沿屏幕右边缘放置。 */
+#hud #handActions[hidden],.build-bar.is-hidden{display:none}
+#hud #buildBtn{background:#275347;color:#ffebbd}
+.build-bar{
+  --diameter:min(252px,40vh,32vw);
+  position:absolute;right:16px;bottom:16px;z-index:8;display:grid;justify-items:center;
+  gap:6px;width:calc(var(--diameter) + 24px);padding:12px 8px;
+  color:#feeac2;background:linear-gradient(150deg,#112d32ef,#0d1c27ef);
+  border:1px solid #e4bb7799;box-shadow:0 5px 22px #07172066;font:14px var(--serif);
+  text-align:center;pointer-events:auto;max-height:95%;overflow:auto
+}
+#buildDial{
+  position:relative;width:var(--diameter);height:var(--diameter);border-radius:50%;
+  border:1px solid #c7b18066;background:radial-gradient(circle,#334d4e 22%,#829c8d66 23%,transparent 24% 52%,#f7db9e55 53%,transparent 54%)
+}
+.build-bar button{cursor:pointer;color:inherit;background:#17323a;border:1px solid #ccaf78;font-family:inherit;touch-action:manipulation}
+#buildDial button{
+  position:absolute;transform:translate(-50%,-50%);width:25%;aspect-ratio:1;border-radius:50%;
+  display:grid;justify-items:center;align-content:center;gap:1px;font-size:clamp(10px,1vw,12px);padding:0
+}
+#buildDial .unready{background:#14232c;color:#c4beb1;border-color:#84918b}
+#buildDial .unready img{opacity:.55}
+#buildDial button:hover,#buildDial button[aria-pressed=true]{background:#ffe1a1;color:#142d33;box-shadow:0 0 0 3px #f4c27655}
+#buildDial img{width:49%;height:auto}
+#buildDial .turn-page{left:50%;top:50%;border:none;background:none;font-size:14px}
+.build-bar small{font-size:11px;color:#d0d6c9}
+#buildBarName{letter-spacing:.12em;font-size:17px}
+#buildBarNum{color:#a8ebc6;line-height:1.45}
+#buildBarNum.short{color:#ffb393}
+#leaveBuild{padding:6px 18px}
+@media(max-width:700px),(max-height:570px){
+  .build-bar{--diameter:174px;bottom:5px;right:5px;padding:6px;width:190px;font-size:12px;gap:3px}
+  #buildDial .turn-page{font-size:12px}
+  #buildDial button{line-height:1.1}
+  #buildBarName{font-size:14px}
+  .build-bar>small{display:none}
+}

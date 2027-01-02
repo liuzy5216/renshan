@@ -1,4 +1,4 @@
-// 《刃山》HUD 状态同步、行囊背包、快捷栏、锻造/锻器台、大地图/小地图、存档界面
+// 《刃山》HUD 状态同步、行囊背包、锻造/锻器台、大地图/小地图、存档界面
 
 // ================= HUD =================
 var el = {
@@ -89,45 +89,7 @@ function syncHUD(){
     var df=$('dayFill'); if(df) df.style.transform='scaleX('+clamp(ds.prog,0,1).toFixed(3)+')';
   }
   renderMats();
-  renderQuickbar();
-}
 
-var quickCache='';
-function renderQuickbar(){
-  var qb=$('quickbar');
-  if(!qb) return;
-  var html='';
-  for(var i=0;i<5;i++){
-    var s=META.bag[i];
-    if(s && ITEMS[s.id]){
-      var it=ITEMS[s.id];
-      html+='<div class="quick-slot" data-qidx="'+i+'" title="'+it.name+'">'
-          +'<span class="qk-num">'+(i+1)+'</span>'
-          +it.ch
-          +(s.n>1?'<span class="qk-cnt">'+s.n+'</span>':'')
-          +'</div>';
-    } else {
-      html+='<div class="quick-slot empty" data-qidx="'+i+'">'
-          +'<span class="qk-num">'+(i+1)+'</span>'
-          +'</div>';
-    }
-  }
-  if(html!==quickCache){ quickCache=html; qb.innerHTML=html; }
-}
-
-function triggerQuickSlot(idx){
-  var s=META.bag[idx];
-  if(!s || !ITEMS[s.id]) return;
-  var it=ITEMS[s.id];
-  if(it.kind==='use'){
-    useItem(s.id);
-  } else if(it.kind==='gear'){
-    equipItem(s.id);
-  } else if(it.kind==='place'){
-    placeBench(s.id);
-  } else if(it.kind==='build'){
-    startBuild(s.id);
-  }
 }
 
 var matCache='';
@@ -660,6 +622,10 @@ function equipItem(id,slot){
   const slots=gearSlots(it);
   if(slot&&!slots.includes(slot))return false;
   if(slots.length>1){
+    const conflict=conflictSlot(id,slot);
+    if(conflict&&META.equip[conflict]!==id){
+      bagNote('与'+ITEMS[META.equip[conflict]].name+'共用部件，请先卸下或直接替换');return false;
+    }
     if(slots.some(s=>META.equip[s]===id)){
       toast('已佩戴'+it.name+'，同名饰品限戴一件');
       return false;
@@ -706,15 +672,6 @@ function migrateEquip(eq, bag){
       if(bag[j].id===id){ bag[j].n--; if(bag[j].n<=0) bag.splice(j,1); break; }
     }
   }
-}
-
-function placeBench(id){
-  if(bagCount(id)<=0) return;
-  var p={x:P.x+Math.cos(P.aim)*72, y:P.y+Math.sin(P.aim)*72};
-  for(var i=0;i<builds.length;i++){
-    if(builds[i].type===id && hyp(builds[i].x-p.x, builds[i].y-p.y)<108){ toast('已经有一张了'); return; }
-  }
-  if(!placeBuild(id, p.x, p.y)) toast('这里放不下');
 }
 
 function renderBagDetail(){
@@ -773,6 +730,10 @@ function renderRecipeList(box, where){
       var have=(where!=='bag')?stockCount(k):bagCount(k), inC=(where!=='bag')?chestCount(k):0;
       chips+='<span class="ck'+(have<cost[k]?' lack':'')+'" title="行囊 '+bagCount(k)+(inC?' · 箱中 '+inC:'')+'">'+MATCH[k]+cost[k]+'</span>';
     }
+    if(ITEMS[r.out]?.parts){
+      const need=ITEMS[r.out].parts.filter(id=>!stockCount(id));
+      chips=need.length?'<span class="ck lack">'+(need.some(id=>ACCESSORY_SLOTS.some(s=>META.equip[s]===id))?'请卸下部件':'缺 '+need.length+' 件')+'</span>':'<span class="ck">可合成</span>';
+    }
     var sub = r.lv ? ('已 '+lv+'/'+max+' · '+r.desc) : (r.desc||ITEMS[r.out].desc||'');
     html+='<button class="frow'+(full?' max':'')+'" type="button" data-recipe="'+r.id+'"'+(full?' disabled':'')+'>'
         + '<span class="fch">'+(r.out?itemArt(r.out):r.ch)+'</span>'
@@ -828,6 +789,7 @@ function renderBench(){
 }
 
 function openBag(){
+  if(buildMode)endBuild();
   if(!heroTrait()){openSaves();return}
   SFX.unlock();
   bagOpen=true;
@@ -1184,6 +1146,7 @@ function startRun(opts){
   drops.length=0; reviveQ.length=0; nodes.length=0;
 
   bagOpen=false; benchOpen=false; buildMode=false; buildItem=null;
+  $('handActions').hidden=false;$('buildBar').classList.add('is-hidden');
   hideOverlay('bag'); hideOverlay('bench'); hideOverlay('saves'); hideOverlay('anvil'); anvilOpen=false;
   updateBuildBar();
   hideOverlay('title'); hideOverlay('dead'); hideOverlay('paused');
@@ -1425,7 +1388,7 @@ function drawBigMap(){
   ctx.font='600 13px "Songti SC",serif';
   ctx.fillStyle='#f0c88d';
   var ly=y+vh+19;
-  ctx.fillText(realmId==='surface'?'洞 · 洞天　焚 / 溟 · 建门　'+windStatus():'归 · 返回'+REALMS[caveFrom].name+'　　'+(SUBSOILS[realmId]?'洞 · '+SUBSOILS[realmId]+'　':'')+REALMS[realmId].hint,W/2,ly,W-22);
+  ctx.fillText(realmId==='surface'?'洞 · 洞口　焚 / 溟 · 建门　'+windStatus():'归 · 返回'+REALMS[caveFrom].name+'　　'+(SUBSOILS[realmId]?'洞 · '+SUBSOILS[realmId]+'　':'')+REALMS[realmId].hint,W/2,ly,W-22);
   ctx.fillStyle='#d8e5df';
   ctx.font='12px "Songti SC",serif';
   ctx.fillText('靠近后按 E 或点提示　　红菱为守卫，金三角为祭坛',W/2,ly+18,W-26);

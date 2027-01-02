@@ -56,14 +56,17 @@ test('原石阶走位无加减速，空地能放置栅栏',()=>{
   }
 });
 
-test('五境的矮岭稀疏且固定，阻挡行走和建造，凿开后重载仍能通过',()=>{
+test('地表、空岛、异境和旧地下的矮岭稀疏且固定，阻挡行走和建造，凿开后重载仍能通过',()=>{
   const g=runtime();
   g.createHero('松柏','gale');
   g.enterMountain(0,'落霞');
   for(const realm of ['surface','cave','sky','ash','tide']){
     const sv={v:2,ob:3,realm,seed:573};
+    // 已探索的早期地下保留矮岭，未探索区域使用新岩层。
+    if(realm==='cave')sv.vis=Array.from({length:25},(_,i)=>(i%5-2)+','+(Math.floor(i/5)-2));
     g.initRealms(sv);
     g.loadRealmTerrain(sv);
+    if(realm==='cave')assert.ok(g.genChunk(6,6).smallRooms);
     const ridges=g.walls.filter(w=>w.ridge);
     assert.ok(ridges.length>0&&ridges.length<15,realm);
     assert.equal(new Set(ridges.map(w=>w.cx+','+w.cy)).size,ridges.length);

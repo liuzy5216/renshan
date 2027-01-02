@@ -53,7 +53,7 @@ function brushRect(g,x,y,w,h){
 
 // ================= 山场：无界山块 =================
 // 一座山 = 无穷多个 720×720 的山块。每块由（种子 + 块坐标）掷定：群系、石墙、料场、妖穴、遗迹。
-// 走到哪生成到哪，走回去还是原样；洞天、空岛在山块边界中央留出通道。
+// 走到哪生成到哪，走回去还是原样；洞口、空岛在山块边界中央留出通道。
 var BIOMES = {
   plain: {name:'原野', tint:[152,140,106,0.055], nodes:['cao','cao','tong','tong','tie','gu','yu','lingzhi'], foes:['dog','dog','fox','ink','charger','rakshasa','minotaur','scarab']},
   pine:  {name:'松林', tint:[74,102,78,0.075],   nodes:['mu','song','song','mu','teng','tong','tie','lingzhi'],      foes:['wolf','fox','dog','ink','spitter','charger','rakshasa','garuda','nine_fox']},
@@ -141,7 +141,7 @@ var OBST = {
   snowpine:{name:'雪松',   shape:'c', r:[22,30],  hp:80,  mat:'mu',   n:2},
   iceblk:  {name:'冰岩',   shape:'r', w:[60,120], h:[36,56], hp:90, mat:'shui', n:1, bonus:'han'},
   drift:   {name:'雪堆',   shape:'c', r:[24,36],  hp:22,  mat:'shui', n:1},
-  cavewall:{name:'洞天岩壁', shape:'r', hp:168, mat:'shi', n:2, bonus:'tie'},
+  cavewall:{name:'地下岩壁', shape:'r', hp:168, mat:'shi', n:2, bonus:'tie'},
   // 遗迹
   ruinwall:{name:'断墙',   shape:'r', w:[20,20],  h:[20,20], hp:150, mat:'shi', n:1, bonus:'brick'}
 };

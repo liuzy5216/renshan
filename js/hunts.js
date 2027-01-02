@@ -2,7 +2,7 @@
 const HUNTS=[
   {name:'初入刃山',need:1,ids:['wolfking','giant','stonebell','stormbird'],goal:'击败任意一位初境首领',tip:'猎野狗取兽骨，凿石堆取青石。在行囊制作唤狼令，找片空地使用。'},
   {name:'破山入泽',need:1,ids:['jiao','mandrill','sunhart','bloodbat'],goal:'击败任意一位凶煞首领',tip:'从洞口下探采铁，再用木料 ×4、铁矿 ×3 搭工作台，制作唤蛟令或惊魈令。也可去空岛日坛，或带镜莲灯去溟渊。'},
-  {name:'冰火双印',need:2,ids:['flame','frost','kiln','whale'],goal:'击败两位不同的极境首领',tip:'用令召来赤炎兽、雪魄，或去焚界、溟渊的祭坛，也可带枢心钥去洞天。每位首领只计一印。'},
+  {name:'冰火双印',need:2,ids:['flame','frost','kiln','whale'],goal:'击败两位不同的极境首领',tip:'用令召来赤炎兽、雪魄，或去焚界、溟渊的祭坛，也可带枢心钥去洞口。每位首领只计一印。'},
   {name:'六道业火',need:1,ids:['asura_king'],goal:'在焚界击败六臂阿修罗',tip:'在工作台制作修罗战令，前往焚界修罗坛献令。玉髓可用玉屑加工。'},
   {name:'巨蟒环世',need:1,ids:['jormungandr'],goal:'在空岛击败尘世巨蟒',tip:'在工作台制作诸神黄昏令，上空岛后使用。乘风或攀通天藤都能上岛，岛上打妖可得藤种。'},
   {name:'沉眠海眼',need:1,ids:['cthulhu'],goal:'在溟渊击败克苏鲁之影',tip:'在工作台制作旧日之令，潜入溟渊，在深渊坛献令。'}

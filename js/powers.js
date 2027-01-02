@@ -52,6 +52,8 @@ function castPower(){
   const s={id,x:origin.x,y:origin.y,r:a.r,age:0,next:0,dmg:G.mods.dmg,
     enhanced:ACCESSORY_SLOTS.some(slot=>META.equip[slot]==='seal_'+id)};
   P.mp-=a.mana;
+  if(wearing('dawn')&&P.hp<P.maxHp*.5)soulGuard(.8);
+  if(wearing('scale'))soulHeal(6);
   if(wearing('tide'))restoreMana(5);
   P.recovery=1.3;G.powerReady=G.t+a.cd;G.campGrace=false;
   G.power=s;

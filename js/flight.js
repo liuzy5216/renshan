@@ -4,7 +4,7 @@ function resetFlight(saved){
   P.flight={
     energy:clamp(saved?.energy??100,0,100),
     bank:anchor?{...anchor}:{x:P.x,y:P.y},
-    resting:!!saved?.resting
+    wingUsed:!!saved?.wingUsed,resting:!!saved?.resting
   };
   // 旧人物可能保存在云隙中，找一个最近的实地，避免耗尽时回到半空。
   const f=P.flight;
@@ -27,7 +27,7 @@ function tickFlight(dt){
     P.x=f.bank.x;P.y=f.bank.y;P.vx=P.vy=P.dashT=0;
   }
   if(!overCloud(P.x,P.y)){
-    f.energy=Math.min(100,f.energy+dt*34);
+    f.wingUsed=false;f.energy=Math.min(100,f.energy+dt*34);
     if(f.energy>=25)f.resting=false;
     if(!overCloud(P.x,P.y,3)){f.bank.x=P.x;f.bank.y=P.y}
     return;

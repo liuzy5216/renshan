@@ -1,5 +1,9 @@
 // 地形、守卫和工匠各有独立的饰品来源。只在装备栏中检查，备武不占饰品位。
 const FINDS={
+  lens:['隼眼片','隼','#92d3dc','弓弩和术书的瞄准收束速度提升 35%。',{}, {tong:3,gu:3,mo:2}],
+  stone:['石髓环','髓','#bfc5de','用镐或锤开凿岩层时，每击额外削减 1 点硬度。',{}, {brick:3,tie:3,gu:2}],
+  scale:['回生鳞','鳞','#82e1ab','施放主动天赋时回复 6 生命。',{}, {cao:6,teng:4,tong:3}],
+  spring:['棘轮扣','轮','#ebbd71','击杀敌人缩短闪身冷却 0.4 秒。',{}, {cog:2,cord:1,mu:3}],
   plain:['苇叶履','苇','#a0cb7a','行走不再惊动墙后的敌人，攻击与闪身仍会发声。',{}],
   pine:['松脂琥珀','珀','#e5ab5b','伐木和采松脂时，每次收获额外获得 1 份。',{}],
   bamboo:['竹节哨','竹','#6bcf9c','同伴与同行猎手造成的伤害提高 35%。',{}],
@@ -23,7 +27,44 @@ const FINDS={
 for(const [key,[name,ch,tint,desc,stats,cost]] of Object.entries(FINDS)){
   frontierItem('find_'+key,name,ch,{kind:'gear',slot:'relic',find:key,tint,desc,stats},cost,'bench');
 }
-function wearing(key){return ACCESSORY_SLOTS.some(s=>META.equip[s]==='find_'+key)}
+// 配方只接受基础饰品。继承数值由部件自动合计，事件型效果沿用部件原本的判定。
+const FUSIONS={
+  arrow:['鸣羽轮','鸣','#e4b765',['find_bolt','relic_bell'],'每第四次攻击向前发出三支贯穿冰箭。'],
+  shadow:['踏雾履','雾','#7ed3b6',['find_plain','find_spring'],'闪身时不发出声响，无敌时间额外增加 0.12 秒。'],
+  dig:['地心镜','地','#aea5ea',['find_stone','find_cave'],'击碎矿脉时回复 12 法力和 5 生命。'],
+  dawn:['朝生结','生','#92d589',['find_scale','find_thread'],'生命不足一半时使用天赋，获得 0.8 秒护体。'],
+  skywing:['逐云翼','翼','#a5daf6',['find_sky','find_shoal'],'飞行中闪身恢复 12 体力，每次着陆后可再次触发。'],
+  winter:['玄冰炉','炉','#f99a73',['find_snow','find_ember','find_ash'],'受伤触发寒潮时再发射八枚环形火弹。'],
+  wake:['潮汐星盘','汐','#86cedf',['find_marsh','find_tide','find_dial'],'击杀敌人额外缩短主动天赋冷却 0.5 秒。'],
+  king:['猎王冕','冕','#e57979',['find_fangSeal','find_kingSeal','find_moonSeal'],'首领生命低于四分之一时，攻击必定暴击。']
+};
+for(const [key,[name,ch,tint,parts,extra]] of Object.entries(FUSIONS)){
+  const stats={},cost={};
+  for(const id of parts){
+    cost[id]=1;
+    for(const [k,n] of Object.entries(ITEMS[id].stats))stats[k]=(stats[k]||0)+n;
+  }
+  const desc=parts.map(id=>ITEMS[id].desc).join(' ')+'  合成技 · '+extra;
+  const where=parts.length===2?'bench':'anvil';
+  frontierItem('find_'+key,name,ch,{kind:'gear',slot:'relic',find:key,parts,tint,stats,desc},cost,where);
+  const recipe=RECIPES.at(-1);
+  recipe.grp='饰品合成';
+  recipe.desc=parts.map(id=>ITEMS[id].name).join(' ＋ ')+'。保留部件效果，新增'+extra;
+}
+function wearing(key){
+  const id='find_'+key;
+  return ACCESSORY_SLOTS.some(slot=>{
+    const equipped=META.equip[slot];
+    return equipped===id||ITEMS[equipped]?.parts?.includes(id);
+  });
+}
+function conflictSlot(id,replace){
+  const parts=ITEMS[id].parts||[id];
+  return ACCESSORY_SLOTS.find(s=>{
+    const other=META.equip[s];
+    return s!==replace&&other&&(ITEMS[other].parts||[other]).some(k=>parts.includes(k));
+  });
+}
 function restoreMana(n){P.mp=Math.min(G.mods.maxMp,(P.mp||0)+n)}
 const HALL_WARDS={
   携狼牙:['brassbug','fangSeal'],
@@ -157,6 +198,8 @@ function tickFollowers(dt){
 // 展示所有本命印和适用人物。获取条件与奖励表共用物品编号。
 function renderFinds(){
   const sections=[
+    ['合成饰品',Object.entries(FUSIONS).map(([key,[,,,parts]])=>['find_'+key,
+      (parts.length===2?'灵术 · 符印 / 工作台':'御灵秘法 / 锻器台')+'　'+parts.map(k=>ITEMS[k].name).join(' ＋ ')])],
     ['本命印',Object.keys(POWERS).map(id=>['seal_'+id,HERO_TRAITS[id].name+' · 科技树研习本命印后在工作台制作'])],
     ['工作台',Object.entries(FINDS).filter(([,row])=>row[5]).map(([key,row])=>['find_'+key,'研习灵术 · 符印，备齐 '+costText(row[5])])],
     ['守卫遗珍',Object.entries(HALL_WARDS).map(([lock,[,id]])=>['find_'+id,sealHint({lock}).split(' · ')[0]+'，解封后击败守卫'])],
@@ -171,6 +214,6 @@ function renderFinds(){
   const total=sections.reduce((n,[,rows])=>n+rows.length,0);
   $('findPane').innerHTML='<header>已佩戴 '+equipped.length+' / 4　·　切换武器保留饰品</header>'+
     (equipped.length?equipped.map(id=>row([id,'在行囊中点选装备位可以卸下'])).join(''):'')+
-    '<h3>新增饰品 · '+total+' 件</h3>'+sections.map(([title,rows],i)=>
-      '<details'+(i?' open':'')+'><summary>'+title+' · '+rows.length+'</summary>'+rows.map(row).join('')+'</details>').join('');
+    '<h3>饰品手册 · '+total+' 件</h3><p>两件在工作台合成，三件在锻器台合成。先卸下材料饰品，合成会消耗每件各一个，成品只占一格，不能与原部件同戴。</p>'+sections.map(([title,rows],i)=>
+      '<details'+(i===1?'':' open')+'><summary>'+title+' · '+rows.length+'</summary>'+rows.map(row).join('')+'</details>').join('');
 }

@@ -16,10 +16,16 @@ const ARMORY=[
  ['moonfork','断潮戟','戟','glaive',10,{tie:6,teng:4,yin:3},'长柄横扫，回身补斩'],
  ['sandbook','流沙卷','沙','tome',4,{mo:3,teng:5,tong:3},'消耗 22 法力，在准星处卷起沙暴，持续牵引和减速。蓄力扩大范围并增伤'],
  ['cometbook','陨火经','陨','tome',10,{jin:4,mo:6,gem:1},'消耗 28 法力，在目标处落下火球，引燃范围内的敌人。蓄力扩大范围并增伤'],
+ ['reedbow','穿芦弩','芦','bow',4,{tong:4,song:3,teng:4},'蓄满后射出贯穿六个目标的锯齿箭，造成 3 秒流血。'],
+ ['hookaxe','牵山斧','牵','axe',4,{tie:5,mu:6,cord:2},'斧钩将敌人拉向自己并减速，连击可牵制远程敌人。'],
+ ['tidespear','惊潮枪','惊','spear',10,{yin:5,shui:3,silk:1},'枪尖命中时，从敌人脚下激起一圈冰浪。'],
+ ['springbook','回春录','春','tome',10,{cao:10,shui:4,gem:1},'消耗 32 法力，在准星处降下三轮灵雨，减速敌人。站在雨里每轮恢复 5 生命。'],
+ ['cindermaul','熔星锤','熔','hammer',10,{jin:4,alloy:2,shi:9},'重击引燃目标，蓄力震裂地面。开凿岩石与玄铁锤同级。'],
+ ['duskblade','暮雷剑','暮','blade',18,{alloy:3,yu:8,precision:2},'每刀首个目标为你恢复 4 法力，完整三叠斩的最后一击再引落雷。'],
  ['fold','折径杖','折','blink',18,{gem:2,precision:2,alloy:1},'消耗 26 法力，沿准星瞬移至可通行的位置，无伤害']
 ];
 for(const [id,name,ch,wtype,level,cost,desc] of ARMORY){
-  frontierItem(id,name,ch,{kind:'gear',slot:'blade',wtype,stats:{dmgMul:level===10?1.53:1,back:wtype==='glaive'?1:0},desc},cost,level===0?'bag':level===4?'bench':'anvil');
+  frontierItem(id,name,ch,{kind:'gear',slot:'blade',wtype,stats:{dmgMul:id==='duskblade'?1.92:level===10?1.53:1,back:wtype==='glaive'?1:0},desc},cost,level===0?'bag':level===4?'bench':'anvil');
 }
 frontierItem('precision','精密仪器','仪',{kind:'mat',desc:'精密机械掉落，也能在工作台组装。'},{cog:4,yin:2,tie:3},'bench');
 frontierItem('plan','机巧残图','图',{kind:'use',desc:'研读增加 3 点智慧。遗迹、机械兽和图师处可得。'});
@@ -148,14 +154,14 @@ function shootHand(){
     if(!travelled)return;
     P.invuln=Math.max(.28,P.invuln);spawnBolt({x:P.x-travelled*Math.cos(P.aim),y:P.y-travelled*Math.sin(P.aim)},P,.25);
   }else{
-    const bow=t==='bow',triple=id==='volley',spread=shotSpread(focus);
+    const bow=t==='bow',triple=id==='volley',barbed=id==='reedbow'&&focus>=1.04,spread=shotSpread(focus);
     const spacing=triple?spread*.6:0;
     const base=P.aim+rand(-spread+spacing,spread-spacing),volley=new Map();
     for(const i of triple?[-1,0,1]:[0]){
       const a=base+i*spacing;
       fireProjectile(P,a,bow?635:408,{gearShot:t,r:bow?5:11,life:1.6,dmg:m.dmg*(triple?1.12:bow?1.8:2.45),
-        hit:new Set(),pierce:triple?1:bow?(focus>=1.04?4:2):3,volley,homing:triple?3:0,arrowAim:triple?a:undefined,
-        chainShot:id==='thunderbook',soulEffect:id==='glacier'?'slow':null},16);
+        hit:new Set(),barbed,pierce:barbed?6:triple?1:bow?(focus>=1.04?4:2):3,volley,homing:triple?3:0,arrowAim:triple?a:undefined,
+        chainShot:id==='thunderbook',soulEffect:barbed?'bleed':id==='glacier'?'slow':null},16);
     }
   }
   emitNoise(t==='bow'?315:425);
@@ -176,7 +182,7 @@ function tickHand(dt,want){
   if(!WTYPE[G.mods.wtype].ranged){
     P.focus=null;
     if(want&&P.swingCd<=0&&P.swing===null)startSwing(1);
-  }else if(want)P.focus=Math.min(1.05,(P.focus||0)+dt*(1+(G.mods.focus||0)));
+  }else if(want)P.focus=Math.min(1.05,(P.focus||0)+dt*(1+(G.mods.focus||0))*(wearing('lens')?1.35:1));
   else if(P.focus!=null)shootHand();
 }
 function tossBomb(){
@@ -245,6 +251,7 @@ function drawHandShot(b){
     inkShape('#1b2934',-20,-2,6,-2,6,-6,15,0,6,6,6,2,-20,2);
     inkShape('#ffeeb1',-20,-1,9,-1,9,-3,14,0,9,3,-20,1);
     inkShape('#d95133',-9,0,-24,5,-19,0,-24,-5);
+    if(b.barbed)for(let j=0;j<3;j++)inkShape('#ee8557',12-j*5,0,3-j*5,-6,5-j*5,0,3-j*5,6);
   }else{
     const c=b.chainShot?'#f2c374':'#77ede5';
     bloom(0,0,23,c);inkShape(c,-22,0,-5,-9,9,0,-5,9);inkOval(0,0,5,5,'#fff9d5');

@@ -115,7 +115,7 @@ var BUILDS = {
   skyvine:{name:'通天藤',ch:'藤',size:46},
   bench:    {name:'工作台', ch:'台', size:76, bench:true},
   anvil:    {name:'锻器台', ch:'砧', size:64, anvil:true},
-  fence:    {name:'木栅栏', ch:'栏', size:54, block:true},
+  fence:    {name:'木栅栏', ch:'栏', size:64, block:true},
   wallstone:{name:'石垒',   ch:'垒', size:64, block:true},
   campfire: {name:'篝火',   ch:'火', size:40, r:132, heal:1.9},
   spike:    {name:'尖桩',   ch:'桩', size:44, r:44, dmg:7, cd:0.55},

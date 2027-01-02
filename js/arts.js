@@ -6,8 +6,8 @@ const CHARGE_ARTS={
   quake:{name:'崩山',time:.96,reach:1.38,power:1.94,count:1,tip:'重击后沿地面连续震裂三处'}
 };
 for(const [key,ids] of Object.entries({
-  flurry:['blade1','blade2','blade3','sword_tie','sword_yin','sword_jin','sword_han','sword_mo','sword_yu','torch'],
-  lance:['spear1','spear2','lance','fang'],wheel:['moonfork','axe2'],quake:['hammer2','maul']
+  flurry:['blade1','blade2','blade3','sword_tie','sword_yin','sword_jin','sword_han','sword_mo','sword_yu','torch','duskblade'],
+  lance:['spear1','spear2','lance','fang','tidespear'],wheel:['moonfork','axe2'],quake:['hammer2','maul','cindermaul']
 })){
   for(const id of ids){
     const item=ITEMS[id],art=CHARGE_ARTS[key];
@@ -16,6 +16,7 @@ for(const [key,ids] of Object.entries({
   }
 }
 const GROUND_ARTS={
+  springbook:{mana:32,r:108,time:2.65,delay:.2,interval:1,power:.48,color:'#89eed7'},
   sandbook:{mana:22,r:98,time:2.4,delay:.18,interval:.36,power:.67,color:'#ffce75'},
   cometbook:{mana:28,r:80,time:1.12,delay:.68,interval:2,power:4.4,color:'#ff8851'}
 };
@@ -54,7 +55,7 @@ function tickCombo(dt){
   const a=CHARGE_ARTS[c.key],flurry=c.key==='flurry';
   const aim=c.aim+(flurry?[.12,-.12,0][c.index]:0);
   const reach=a.reach-(flurry?.14*(2-c.index):0);
-  startSwing(a.power,{aim,reach,spin:c.key==='wheel',follow:c.index>0});
+  startSwing(a.power,{aim,reach,spin:c.key==='wheel',follow:c.index>0,finisher:flurry&&c.index===2});
   if(c.key==='quake'){
     for(let i=0;i<3;i++){
       const d=80+i*71;
@@ -89,22 +90,24 @@ function castField(id,focus){
 function tickFields(dt){
   const list=G.fields||[];
   for(let i=list.length-1;i>=0;i--){
-    const f=list[i],a=GROUND_ARTS[f.type],sand=f.type==='sandbook';
+    const f=list[i],a=GROUND_ARTS[f.type],sand=f.type==='sandbook',rain=f.type==='springbook';
     f.age+=dt;
     while(f.next<=f.age&&f.next<f.time){
       if(f.next===f.delay)emitNoise(sand?390:620,f);
       f.next+=a?.interval||2;
+      if(rain&&hyp(P.x-f.x,P.y-f.y)<=f.r&&clearSight(f.x,f.y,P.x,P.y))soulHeal(5);
       for(const e of enemies){
         if(e.dead||hyp(e.x-f.x,e.y-f.y)>f.r+e.r*.5||!clearSight(f.x,f.y,e.x,e.y))continue;
         const angle=shotAngle(f,e);
         hitEnemy(e,f.damage,{angle,quiet:true});
-        if(sand){
+        if(rain)e.slowT=Math.max(e.slowT,1.15);
+        else if(sand){
           const force=e.type==='boss'?160:460;
           e.kx-=Math.cos(angle)*force;e.ky-=Math.sin(angle)*force;
           e.slowT=Math.max(e.slowT,.48);
         }else if(f.type==='cometbook')applySoulEffect(e,'burn');
       }
-      if(!sand){
+      if(!sand&&!rain){
         G.shake=Math.max(G.shake,6);SFX.thunder?.();
         for(let j=0;j<22;j++){
           const ang=j*TAU/22;
@@ -141,7 +144,16 @@ function drawArts(point){
     ctx.globalAlpha=clamp((f.time-f.age)*3,0,1);
     ctx.lineWidth=3;ctx.strokeStyle=color;
     ctx.beginPath();ctx.arc(0,0,f.r,0,TAU);ctx.stroke();
-    if(f.type==='sandbook'){
+    if(f.type==='springbook'){
+      bloom(0,0,f.r*1.2,color);
+      for(let i=0;i<27;i++){
+        const angle=i*2.4,rad=f.r*Math.sqrt((i+.5)/27);
+        const x=rad*Math.cos(angle),y=rad*Math.sin(angle);
+        const phase=(f.age*1.8+i*.381)%1;
+        if(phase<.78)inkShape('#d0fff3',x,y-128+160*phase,x-2,y-113+160*phase,x+2,y-113+160*phase);
+        else{ctx.beginPath();ctx.arc(x,y,3+(phase-.78)*31,0,TAU);ctx.stroke()}
+      }
+    }else if(f.type==='sandbook'){
       for(let j=0;j<9;j++){
         const y=-j*12,spin=f.age*(5+j/4)+j*1.67;
         ctx.strokeStyle=j%2?'#ffdf8fbd':'#cd8a4890';ctx.lineWidth=4+j*.75;

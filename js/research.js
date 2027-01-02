@@ -22,7 +22,7 @@ function recipeNode(r){
   const cost=techCost(r),id=r.out,it=ITEMS[id];
   if(!cost)return it?.slot==='blade'||r.lv?'arms0':it?.kind==='use'||it?.slot==='relic'?'spirit0':'craft0';
   if(it?.owner)return 'personal';
-  if(['woodbow','volley','bomb','precision','cog','mazeMap','courtMap','botcall','steedcall','clock','bracer'].includes(id)||BUILDS[id]?.portal)return 'craft'+cost;
+  if(['woodbow','reedbow','volley','bomb','precision','cog','mazeMap','courtMap','botcall','steedcall','clock','bracer'].includes(id)||BUILDS[id]?.portal)return 'craft'+cost;
   if(['tome','blink'].includes(it?.wtype)||['relic','charm'].includes(it?.slot))return 'spirit'+cost;
   return 'arms'+cost;
 }
