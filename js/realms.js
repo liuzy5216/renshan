@@ -7,7 +7,7 @@ function terrainKey(id,parent){
 }
 var surfaceWind=null, passageMotion=null;
 var REALMS={
-  surface:{name:'刃山',ground:'#a0b0ad',glow:'#ffdb97',biomes:BIOME_KEYS,hint:'找洞口下探，乘风登岛 · 智慧 10 后建造跨境门'},
+  surface:{name:'刃山',ground:'#a0b0ad',glow:'#ffdb97',biomes:BIOME_KEYS,hint:'找洞口下探，乘风登岛 · 研发机关枢纽后建造跨境门'},
   cave:{name:'洞天',ground:'#687383',glow:'#acffeb',biomes:[],salt:0x1c956a3b,hint:'循磷光探矿，岩壁间有幽径'},
   sky:{name:'空岛',ground:'#bcc8c2',glow:'#fff0bb',biomes:[],salt:0x4bb321e9,hint:'御风消耗体力，落地恢复 · 沿垂云藤返回'},
   ash:{name:'焚界',ground:'#9e7865',glow:'#ffb267',biomes:[],salt:0x290d17cb,hint:'熔池灼身，绕开亮红的地火'},
@@ -316,7 +316,7 @@ function updateRealmPools(dt){
   if(p.tick>0 || hyp(P.x-p.x,P.y-p.y)>p.r) return;
   p.tick=1;
   if(realmId==='ash'){
-    if(P.dashT<=0) hurtPlayer(8,p.x,p.y);
+    if(P.dashT<=0&&!wearing('ash')) hurtPlayer(8,p.x,p.y);
   }else if(P.hp<P.maxHp){
     var hp=Math.min(5,P.maxHp-P.hp);
     P.hp+=hp;

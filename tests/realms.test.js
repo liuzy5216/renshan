@@ -11,7 +11,7 @@ function mountain(seed=7261) {
     window:{matchMedia:()=>({matches:false})},
     input:{}, SFX:{wave:noop}
   });
-  for(const name of ['config','hunts','terrain','items','world','flight','ruins','trade','entities','ui','realms','frontier','armory','arts','vision','perception','conditions','journey','illustrations','yuzu']){
+  for(const name of ['config','hunts','terrain','items','world','flight','ruins','trade','entities','ui','realms','frontier','armory','arts','vision','perception','conditions','journey','illustrations','discovery','yuzu']){
     const file=new URL('../js/'+name+'.js', import.meta.url);
     runInContext(readFileSync(file,'utf8'),game,{filename:file.pathname});
   }
@@ -114,9 +114,13 @@ test('野外洞口和气流可原路返回，空岛云隙和栈桥均可通行',
       assert.ok(!game.overCloud(360,0));
       assert.ok(!game.hitWall(0,0,game.P.r));
       assert.equal(game.NAV.block[game.navCell(0,0)],0);
+      assert.ok(!game.hitWall(360,0,game.P.r));
+      assert.notEqual(game.NAV.dist[game.navCell(360,360)],game.NAV_INF);
+    }else{
+      const rope=nearby(game,'surface');
+      assert.ok(!game.hitWall(rope.x,rope.y,game.P.r));
+      assert.notEqual(game.NAV.dist[game.navCell(rope.x,rope.y)],game.NAV_INF);
     }
-    assert.ok(!game.hitWall(360,0,game.P.r));
-    assert.notEqual(game.NAV.dist[game.navCell(360,360)],game.NAV_INF);
     travel(game,'surface');
     assert.equal(game.P.x,x);
     assert.equal(game.P.y,y);

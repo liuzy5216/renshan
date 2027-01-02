@@ -62,7 +62,7 @@ test('化形取消已蓄力的射击和近战残留，按 R 选择备武后恢�
   assert.equal(g.activeForm(),null);assert.equal(g.G.mods.wtype,'pick');
   assert.equal(g.P.formMotion,null);
 });
-test('洞室岩层占多数，跨块矿道连接落点，开掘和重载维持洞壁编号',()=>{
+test('洞室岩层占多数，洞口可落脚但洞室不全相通，开掘和重载维持洞壁编号',()=>{
   const g=play();
   for(const seed of [3,22,7261]){
     land(g,'cave',seed);
@@ -73,9 +73,10 @@ test('洞室岩层占多数，跨块矿道连接落点，开掘和重载维持�
     assert.ok(blocked/total>.51,seed+' '+blocked/total);
     for(const p of g.realmPassages){
       assert.ok(!g.hitWall(p.x,p.y,g.P.r));
-      assert.notEqual(g.NAV.dist[g.navCell(p.x,p.y)],g.NAV_INF);
     }
-    for(const n of g.nodes)assert.ok(!g.hitWall(n.x,n.y,8));
+    assert.ok(g.nodes.some(n=>n.buried));
+    for(const n of g.nodes)assert.equal(g.hitWall(n.x,n.y,8),!!n.buried);
+    assert.ok(Object.values(g.chunks).some(c=>g.NAV.dist[g.navCell(c.cx*720+360,c.cy*720+360)]===g.NAV_INF));
     const w=g.walls.find(w=>w.strata&&w.cx===0&&w.cy===0&&w.r>47&&w.maxHp===6);
     assert.ok(w);
     g.META.equip.blade='hammer1';g.computeMods();

@@ -5,7 +5,8 @@ function planHall(c,r){
   if((visitedKeys[key]||openedKeys[key])&&!bossDone[key+':hall'])return;
   c.grand=true;
   c.expanded=!visitedKeys[key]||!!bossDone[key+':extended'];
-  c.cottage=c.expanded&&r(620)>=.42&&r(620)<.56;
+  c.modern=!visitedKeys[key]&&!openedKeys[key]||!!bossDone[key+':v15'];
+  c.cottage=c.modern?r(620)<.68:c.expanded&&r(620)>=.42&&r(620)<.56;
   // 旧山图保留原来的开放院落和祭坛。
   c.vault=c.expanded?!c.cottage:r(620)<.42||r(620)>=.64;
 }
@@ -17,11 +18,18 @@ function vaultLock(x,y){
     const roll=crand(x,y,776);
     if(roll<.17)return '封王殿';
     if(roll<.34)return '千扉宫';
+    if(roll<.60&&(!visitedKeys[key]||bossDone[key+':v15'])){
+      return Object.keys(HALL_WARDS)[Math.floor(crand(x,y,778)*4)];
+    }
   }
   const count=visitedKeys[key]&&!bossDone[key+':newlock']?6:VAULT_LOCKS.length;
   return bossDone[key+':sigil0']?'':VAULT_LOCKS[Math.floor(crand(x,y,712)*count)];
 }
 function sealReady(lock){
+  if(lock==='携狼牙')return bagCount('trace_wolf')>0;
+  if(lock==='携狼王遗物')return bagCount('trace_wolfking')>0;
+  if(lock==='月隐')return currentHero()?.trait==='moon';
+  if(lock==='佩引魄铃')return bagCount('catcher')>0||ACCESSORY_SLOTS.some(s=>META.equip[s]==='catcher');
   if(lock==='斩野猪')return (codex().hunts.boar?.kills||0)>0;
   if(lock==='破狼王')return bossKilledCount('wolfking')>0;
   if(lock==='灭枢主')return bossKilledCount('clocklord')>0;
@@ -31,7 +39,7 @@ function sealReady(lock){
 }
 function vaultLanding(want=''){
   const cx=Math.floor(P.x/CHUNK),cy=Math.floor(P.y/CHUNK);
-  for(let ring=1;ring<=18;ring++){
+  for(let ring=1;ring<=60;ring++){
     const options=[];
     for(let i=-ring;i<=ring;i++)for(let j=-ring;j<=ring;j++){
       if(Math.max(Math.abs(i),Math.abs(j))!==ring)continue;
@@ -64,7 +72,10 @@ function buildVault(c,r){
   seal.traps=[-1,1].map((side,i)=>({x:mx+side*R.w*.15,y:R.y+R.h*.74,offset:r(713)*3.6+i*1.8}));
   c.chest.seal=seal;
   c.chest.y=R.y+R.h*.235;
-  if(c.lair){c.lair.x=mx;c.lair.y=R.y+R.h*.81}
+  if(c.lair){
+    c.lair.x=mx;c.lair.y=R.y+R.h*(c.lair.relic?.33:.81);
+    if(c.lair.relic)c.lair.seal=seal;
+  }
   function add(x,w,door=false){
     const block={k:'sealwall',shape:'r',x,y:split,w,h:22,solidSeal:true,door,seed:r(715),
       idx:c.walls.length,cx:c.cx,cy:c.cy,hp:1,maxHp:1,dead:door&&sealStage(seal)===3};
@@ -84,7 +95,7 @@ function sealHint(seal){
   if(seal.boss)return '封王殿 · '+BOSSDEF[seal.boss].name+' · 召唤后胜利或死亡解封';
   if(seal.lock==='千扉宫')return '千扉宫 · 迷墙不可破，寻三印和十二宝箱';
   if(seal.lock==='入地宫')return '入地宫 · 寻找三枚机关钮';
-  if(seal.lock)return ({灭枢主:'击败千机枢主',斩花母:'击败镜湖花母'}[seal.lock]||seal.lock)+' · '+(sealReady(seal.lock)?'已满足，可开门':'条件未满足');
+  if(seal.lock)return ({携狼牙:'携带'+ITEMS.trace_wolf.name,携狼王遗物:'携带'+ITEMS.trace_wolfking.name,月隐:'使用月隐',佩引魄铃:'携带或装备引魄铃',灭枢主:'击败千机枢主',斩花母:'击败镜湖花母'}[seal.lock]||seal.lock)+' · '+(sealReady(seal.lock)?'已满足，可开门':'条件未满足');
   return seal.order.split('').join(' → ')+'　'+sealStage(seal)+'/3';
 }
 function activatePlate(seal,plate){

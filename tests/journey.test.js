@@ -26,6 +26,7 @@ test('智慧门槛先于扣料，首次、重复制作与读图分别计入，�
   g.craft(recipe.id);assert.equal(g.wisdom(),2);
   g.craft(recipe.id);assert.equal(g.wisdom(),3);
   g.useItem('plan');assert.equal(g.wisdom(),6);
+  assert.ok(g.researchTech('craft4'));
   g.craft(bow.id);assert.equal(g.bagCount('woodbow'),1);
   g.renderTech();assert.match(g.$('techPane').innerHTML,/折径杖/);
   assert.equal(play('gearborn').wisdom(),6);
@@ -135,6 +136,7 @@ test('三才地宫可退出、续解，存档留在入口，解封后能回到�
 
 test('从制作到落成，传送门往返并在跨境存档后保留原门坐标',()=>{
   const store={};let g=play('porcelain',store);
+  for(const id of ['craft4','craft10'])assert.ok(g.researchTech(id));
   for(const [realm,x] of [['ash',455],['tide',255]]){
     const id='portal_'+realm;
     const recipe=g.RECIPES.find(r=>r.out===id);

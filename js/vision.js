@@ -3,7 +3,7 @@ function blocksSight(w){
   return !w.dead&&(w.solidSeal||w.ridge||!w.k||w.k==='cavewall'||w.k==='ruinwall'||w.k==='cliff'||w.k==='iceblk');
 }
 function trueSight(){
-  return !!G.mods?.wallSight||G.visionUntil>G.t;
+  return !!G.mods?.wallSight||G.visionUntil>G.t||G.power?.id==='horus';
 }
 function clearSight(x,y,u,v){
   const dx=u-x,dy=v-y,len2=dx*dx+dy*dy;

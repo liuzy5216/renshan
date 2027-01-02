@@ -582,6 +582,7 @@ function renderNpcModal(){
       if(have<tr.cost[k]) hasAll=false;
       chips+='<span class="ck'+(have<tr.cost[k]?' lack':'')+'">'+(MATCH[k]||k)+tr.cost[k]+'</span>';
     }
+    if(tr.price)chips='<span class="ck">'+tr.price+' 山钱</span>';
     if(!chips) chips='<span class="ck">免费</span>';
     html+='<button class="frow'+(full?' max':'')+'" type="button" data-npctrade="'+tr.id+'"'+(full?' disabled':'')+'>'
         + '<span class="fch">'+tr.ch+'</span>'
@@ -597,6 +598,7 @@ function doNpcTrade(tid){
   var tr=null;
   for(var i=0;i<curNpc.trades.length;i++) if(curNpc.trades[i].id===tid){ tr=curNpc.trades[i]; break; }
   if(!tr) return;
+  if(tr.price||['hire','work','collect'].includes(tid))return travelTrade(curNpc,tr);
   if(tr.once && META.craft && META.craft[tr.once]){ toast('已领过此礼'); return; }
   if(tr.lv){
     var lv=META.craft[tr.lv]|0;
@@ -1314,6 +1316,9 @@ function startSwing(power,art={}){
   slashes.push({a0:a0, a1:a1, dir:dir, life:0.26, max:0.26, r:reach});
   SFX.swing();
   if(art.follow)return;
+  triggerHandRelics(m);
+}
+function triggerHandRelics(m){
 
   if(m.shock>0){
     rings.push({x:P.x,y:P.y,r:24,maxR:m.bladeLen*1.55,life:0.44,max:0.44,
@@ -1536,6 +1541,7 @@ function tryDash(){
   var sp = typeof equippedSoulProfile === 'function' ? equippedSoulProfile() : null;
   var dashKind = sp ? sp.combat.dash.kind : null;
   emitNoise(360);
+  if(wearing('shoal'))restoreMana(5);
   P.dashT=0.17;
   P.dashCd=G.mods.dashCd;
   const dashEffect=({phase_guard:'bleed',ember_trail:'burn',venom_dash:'venom'})[dashKind];
@@ -1731,6 +1737,10 @@ function hitEnemy(e, dmg, opts){
   if(G.auraDmg) dmg*=1+G.auraDmg;
   var isCrit = opts?.forceCrit || (G.mods.crit>0 && Math.random()<G.mods.crit*(opts?.rend?2:1));
   if(isCrit) dmg*=1.8;
+  if(e.type==='boss'&&wearing('kingSeal'))dmg*=1.12;
+  if(isCrit&&wearing('moonSeal')&&G.t>=G.moonReady&&G.powerReady>G.t){
+    G.powerReady-=.6;G.moonReady=G.t+1;
+  }
   // 刑天残魂举盾格挡减伤
   if(e.type==='xingtian' && e.shieldUp && !(opts && opts.ignoreShield)){
     dmg*=0.35;
@@ -1772,6 +1782,10 @@ function killEnemy(e){
   if(e.dead) return;
   e.dead=true;
   if(e.guardKey)bossDone[e.guardKey]=1;
+  if(wearing('waste'))earnCoins(2);
+  if(wearing('marsh'))restoreMana(6);
+  if(wearing('fangSeal'))P.hp=Math.min(P.maxHp,P.hp+(P.hp<P.maxHp*.3?10:4));
+  if(e.lair?.relic)dropTrophy(e,e.lair.relic);
   if(e.lair){e.lair.state='done';bossDone[e.lair.key]=1}
   G.kills++;
   if(G.kills===3)toast('筑师鲁七已入驻 · 带木石和藤请他盖房');
@@ -1846,6 +1860,8 @@ function hurtPlayer(dmg, sx, sy, isMyth){
   if(G.state!=='playing') return;
   if(P.invuln>0) return;
   if(blockYuzuHit()) return;
+  if(absorbWithMirror())return;
+  if(P.hp<P.maxHp*.3&&wearing('thread'))dmg*=.8;
   dmg*=1-0.06*((G.mods && G.mods.guard)|0);
   if(G.mods && G.mods.dmgRed>0) dmg*=(1-G.mods.dmgRed);
   if(isMyth && G.mods && G.mods.mythRed>0) dmg*=(1-G.mods.mythRed);
@@ -1858,6 +1874,9 @@ function hurtPlayer(dmg, sx, sy, isMyth){
 
   P.hp-=dmg;
   P.invuln=0.85;
+  if(wearing('snow')&&P.hp>0&&G.t>=G.frostReady){
+    G.frostReady=G.t+6;soulBlast(G.mods.dmg,148,.6,'slow');
+  }
   if(G.mods?.thorns&&P.hp>0)soulBlast(G.mods.dmg,145,1.3,'push');
   P.flash=0.35;
   G.flash=Math.min(1, 0.5+dmg/70);
@@ -1919,10 +1938,11 @@ function update(dt){
   updateSwing(dt);
   if(!G.annex)updateNpcs(dt);
   if(G.campGrace && (G.elapsed>=45 || P.swings || realmId!=='surface' || hyp(P.x-START.x,P.y-START.y)>=95)) G.campGrace=false;
+  tickPower(dt);
   updateEnemies(dt);
   if(G.state==='dead')return;
   if(!G.annex)updateBuilds(dt);
-  tickCompanion(dt);tickBombs(dt);updateShells(dt);tickFields(dt);
+  tickFollowers(dt);tickCompanion(dt);tickBombs(dt);updateShells(dt);tickFields(dt);
   updateBullets(dt);
   if(G.state==='dead')return;
   updateHazards(dt);
@@ -2023,7 +2043,14 @@ function updateEnemies(dt){
     }
 
     var dx=P.x-e.x, dy=P.y-e.y, d=hyp(dx,dy)||1;
-    const sees=clearSight(e.x,e.y,P.x,P.y);
+    if(e.frozen>0){
+      e.frozen-=dt;
+      if(e.frozen<=0&&e.shatter){
+        hitEnemy(e,e.shatter,{quiet:true});e.shatter=0;
+      }
+      continue;
+    }
+    const sees=G.power?.id!=='moon'&&clearSight(e.x,e.y,P.x,P.y);
     e.seesPlayer=sees;
     // 初入山的白天，让山口里的人能先辨认入口。离开出生点或挥刀后解除。
     if(G.campGrace && d<310 && e.hp===e.maxHp && e.type!=='boss'){

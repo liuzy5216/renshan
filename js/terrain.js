@@ -186,6 +186,13 @@ function drawStrata(w){
     const color=w.maxHp===6?'#cea9ed':'#89ced7';
     inkShape(color,-r*.6,0,-r*.12,-r*.32,r*.44,-r*.21,-r*.14,-r*.17);
   }
+  if(w.vein&&!w.vein.dead&&(w.chip==null||w.chip===0)){
+    const color={tong:'#ef9c62',tie:'#acc3cd',jin:'#ffd366',yin:'#f3f2eb',han:'#79bcff',yu:'#71dfbf'}[w.vein.type];
+    for(let i=-1;i<=1;i++){
+      const x=i*r*.22,y=Math.abs(i)*r*.13;
+      inkShape(color,x-r*.08,y,x,y-r*.22,x+r*.1,y-r*.07,x,y+r*.06);
+    }
+  }
   if(w.hp<w.maxHp){
     ctx.strokeStyle='#ffda98';ctx.lineWidth=2;
     ctx.beginPath();ctx.arc(0,0,r*.68,-Math.PI/2,TAU*w.hp/w.maxHp-Math.PI/2);ctx.stroke();

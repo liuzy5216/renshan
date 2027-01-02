@@ -134,7 +134,7 @@ function huntDirection(id){
     label=points[0]?.name||REALMS[dest].name;
     if(!points.length&&['tide','ash'].includes(dest)){
       const id='portal_'+dest,name=ITEMS[id].name;
-      return bagCount(id)?'在刃山行囊选择'+name+'并落成':'智慧 10 · 工作台制作'+name+' · '+costText(RECIPES.find(r=>r.out===id).cost);
+      return bagCount(id)?'在刃山行囊选择'+name+'并落成':'研发机关枢纽（智慧 10） · 工作台制作'+name+' · '+costText(RECIPES.find(r=>r.out===id).cost);
     }
     if(!points.length&&dest==='sky')return '等待上升气流，按 M 找「风」';
   }else if(route.altar){

@@ -238,7 +238,9 @@ test('通过图鉴选择、设为主动怒斩与恢复基础怒斩，未获得�
 test('妖材可在工作台与锻器台秘炼为高阶装备并可正常装备生效', () => {
   const {game} = start();
   game.META.bag = [];
+  game.createHero('山客','storm');
   game.META.research=18;
+  for(const id of ['spirit4','spirit10','spirit18'])assert.ok(game.researchTech(id));
   game.bagAdd('trace_wolf', 2);
   game.bagAdd('trace_dog', 2);
   game.bagAdd('yin', 2);

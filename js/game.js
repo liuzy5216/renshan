@@ -113,6 +113,9 @@ cv.addEventListener('pointerdown', function(ev){
     if(ev.button===0){
       // 如果直接点中了附近的 NPC，则直接触发交互打开对话
       var clicked=terrainPoint(p.x,p.y+20*sceneZoom());
+      for(const n of talkers()){
+        if(hyp(clicked.x-n.x,clicked.y-n.y)<36&&hyp(P.x-n.x,P.y-n.y)<100&&clearSight(P.x,P.y,n.x,n.y)){openNpcModal(n);return}
+      }
       const guest=vaultGuest();
       if(guest&&clearSight(P.x,P.y,guest.x,guest.y)&&hyp(clicked.x-guest.x,clicked.y-guest.y)<36&&hyp(P.x-guest.x,P.y-guest.y)<100){openNpcModal(guest);return}
       for(var nci=0;nci<NPCS.length;nci++){
@@ -205,6 +208,7 @@ window.addEventListener('keydown', function(e){
     if(!e.repeat&&['r','escape','1','2','3'].includes(k)){weaponWheel(false);if(+k)switchHand(+k-1)}
     return;
   }
+  if(G.state==='playing'&&k==='f'){if(!e.repeat)castPower();return}
   if(G.state==='playing'&&k==='r'){if(!e.repeat)weaponWheel(true);return}
   if(G.state==='chest' && k!=='escape') return;
   if(G.state==='title' && e.target.tagName==='BUTTON' && (k==='enter'||k===' ')) return;
@@ -358,7 +362,11 @@ function drawWalls(i){
   var sh=w.shake||0;
   ctx.save();
   if(sh>0) ctx.translate(Math.sin(sh*70)*3*sh*4, Math.cos(sh*55)*2*sh*4);
-  if(w.solidSeal)drawSealWall(w);
+  if(w.woodDoor){
+    ctx.fillStyle='#46291a';ctx.fillRect(w.x,w.y-30,w.w,w.h+30);
+    ctx.fillStyle='#ac6741';ctx.fillRect(w.x+2,w.y-29,w.w-4,w.h+27);
+    ctx.fillStyle='#ecc781';for(const y of [-20,10,38])ctx.fillRect(w.x,w.y+y,w.w,4);
+  }else if(w.solidSeal)drawSealWall(w);
   else if(w.k && OBST[w.k]) drawRelief(w);
   else drawStoneWall(w,i);
   ctx.restore();
@@ -1323,7 +1331,7 @@ function drawEnemies(i){
     ctx.fillStyle=e.type==='boss'?'#A8332A':healing?'#6fffb6':'rgba(25,23,19,0.5)';
     ctx.fillRect(e.x-bw/2, by, bw*clamp(e.hp/e.maxHp,0,1), bh);
     if(e.type==='boss'||e.lair){
-      const name=e.lair?'遗迹守卫':e.name;
+      const name=e.lair?.relic?ITEMS[e.lair.relic].name+'守卫':e.lair?'遗迹守卫':e.name;
       ctx.save();
       ctx.font='bold 14px "Songti SC","STSong",serif'; ctx.textAlign='center';
       ctx.lineJoin='round';ctx.lineWidth=3;
@@ -1934,6 +1942,12 @@ document.addEventListener('click', function(e){
   if(!t) return;
   var w=t.getAttribute('data-close');
   if(w==='bag') closeBag(); else if(w==='bench') closeBench(); else if(w==='anvil') closeAnvil(); else if(w==='chest') closeChest(); else if(w==='npcModal') closeNpcModal();
+});
+$('powerBtn').addEventListener('click',castPower);
+$('techPane').addEventListener('click',e=>{
+  const btn=e.target.closest('button');
+  if(btn?.dataset.node)selectTech(btn.dataset.node);
+  if(btn?.dataset.study)researchTech(btn.dataset.study);
 });
 $('bagTabs').addEventListener('click', function(e){
   var t=e.target.closest && e.target.closest('[data-tab]');

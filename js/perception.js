@@ -1,5 +1,6 @@
 // 声音只在发生的瞬间留下一个位置。它与设备音量、玩家的透视效果无关。
 function emitNoise(radius,source=P){
+  if(source===P&&G.power?.id==='moon')G.power=null;
   for(const e of enemies){
     if(e.dead||hyp(e.x-source.x,e.y-source.y)>radius)continue;
     e.clue={x:source.x,y:source.y,life:5,heard:true};
@@ -7,7 +8,7 @@ function emitNoise(radius,source=P){
 }
 function footstep(dx,dy){
   const distance=hyp(dx,dy);
-  if(distance<.1||P.dashT>0)return;
+  if(distance<.1||wearing('plain')||P.dashT>0||G.power?.id==='moon')return;
   P.stepLeft=(P.stepLeft||0)-distance;
   if(P.stepLeft<=0){
     P.stepLeft=48;

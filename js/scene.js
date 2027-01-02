@@ -105,9 +105,6 @@ function wanderer(color,face,stride,bob,role){
     inkShape('#275273',-12,-34,-10,-46,1,-51,10,-44,11,-36,-2,-31);
     inkShape('#eab55a',5,-39,17,-38,15,-31,12,-35,4,-35);
     inkOval(5,-42,3,1.8,'#ffedbc');
-  }else if(lineage==='freyja'){
-    inkShape('#f3c275',-16,-21,-12,-46,-3,-51,8,-48,11,-39,3,-42,-5,-35,-4,-20);
-    inkShape('#feeac5',-9,-43,-16,-53,-7,-48,3,-53,6,-46,12,-50,8,-42);
   }else if(role==='guide'){
     inkShape('#fbf1dc',0,-36,8,-35,5,-19,1,-25);
     inkOval(0,-46,7,5,'#eff2dc');
@@ -368,7 +365,7 @@ function beastSprite(e,i){
   if(hit){ctx.scale(1+hit,1-hit)}
   if(e.mode==='dash')ctx.transform(1,0,-Math.sign(e.dvx||0)*.28,1,0,0);
   ctx.translate(-e.x,-e.y);
-  if(e.conceal){
+  if(e.conceal&&G.power?.id!=='horus'){
     ctx.globalAlpha*=1-(inSight(e)?.28:.93)*e.conceal;
     drawCreature(e);
     // 小怪伏下时只有一线偶尔闪烁的眼光，不显示名字和血条。
@@ -376,6 +373,11 @@ function beastSprite(e,i){
     const side=Math.cos(e.face)>=0?1:-1;
     for(const offset of [-3,3])inkOval(e.x+side*r*.42+offset,e.y-3,1.3,.85,'#fff0ab');
   }else drawEnemies(i);
+  if(e.frozen>0){
+    ctx.save();ctx.translate(e.x,e.y);
+    inkShape('#94e5ff94',-r*1.2,r, -r*1.12,-r*.5, 0,-r*1.54, r*1.13,-r*.4,r*1.18,r);
+    inkShape('#e8fbffcc',-r,-r*.35,-r*.1,-r*1.31,-r*.58,r*.32);ctx.restore();
+  }
   if(e.carried&&!e.conceal){
     ctx.save();ctx.translate(e.x,e.y+r*.62);ctx.rotate(e.face||0);ctx.scale(.64,.64);
     if(e.carried==='bomb')ctx.drawImage(itemPicture('bomb').tile,0,-10,24,24);
@@ -443,7 +445,7 @@ function drawMountain(){
       if(!canSee(lerp(near.x,P.x,.001),lerp(near.y,P.y,.001)))return;
       prop(c.x,c.y,w.solidSeal?Math.max(b.w,b.h)/2:b.w/2,()=>drawWalls(i),w.shape==='c'?230:b.h*.5+145,c.y+b.h*.24+(w.door?1:0));
     });
-    nodes.forEach((n,i)=>visible(n.x,n.y)&&canSee(n.x,n.y)&&prop(n.x,n.y,14,()=>{uprightAt(n.x,n.y,0);ctx.translate(-n.x,-n.y);drawNodes(i)},0,n.y,n.r*1.3));
+    nodes.forEach((n,i)=>visible(n.x,n.y)&&!oreCovered(n)&&canSee(n.x,n.y)&&prop(n.x,n.y,14,()=>{uprightAt(n.x,n.y,0);ctx.translate(-n.x,-n.y);drawNodes(i)},0,n.y,n.r*1.3));
     chests.forEach((c,i)=>visible(c.x,c.y)&&canSee(c.x,c.y)&&prop(c.x,c.y,23,()=>{uprightAt(c.x,c.y,15);ctx.translate(-c.x,-c.y);drawChests(i)},0,c.y,22));
     builds.forEach(b=>{
       if(!visible(b.x,b.y))return;
@@ -451,6 +453,9 @@ function drawMountain(){
       const ratio=radius?Math.min(1,(radius+1)/(Math.max(Math.abs(P.x-b.x),Math.abs(P.y-b.y))||1)):0;
       if(canSee(lerp(b.x,P.x,ratio),lerp(b.y,P.y,ratio)))prop(b.x,b.y,23,()=>drawBuildBody(b,1),65);
     });
+    for(const n of [...travelers(),...(G.escorts||[])]){
+      if(visible(n.x,n.y)&&canSee(n.x,n.y))prop(n.x,n.y,18,()=>pilgrim(n,2),0,n.y,45);
+    }
     const guest=vaultGuest();
     if(guest&&canSee(guest.x,guest.y))prop(guest.x,guest.y,18,()=>pilgrim(guest,3),0,guest.y,45);
     NPCS.forEach((n,i)=>residentHere(n)&&visible(n.x,n.y)&&canSee(n.x,n.y)&&prop(n.x,n.y,18,()=>pilgrim(n,i),0,n.y,45));
@@ -461,8 +466,8 @@ function drawMountain(){
     });
     const pet=G.companion;
     if(pet&&!pet.mount&&canSee(pet.x,pet.y))prop(pet.x,pet.y,14,()=>drawCompanion(pet),0,pet.y,20);
-    drawBombs();drawFormEffects();drawArts(spellPoint);
-    prop(P.x,P.y,17,renderPlayer,0,P.y,43);
+    drawBombs();drawFormEffects();drawArts(spellPoint);drawPower();
+    prop(P.x,P.y,17,()=>{if(G.power?.id==='moon')ctx.globalAlpha*=.48;renderPlayer()},0,P.y,43);
     queue.sort((a,b)=>a.depth-b.depth);
     for(const obj of queue){
       ctx.save();

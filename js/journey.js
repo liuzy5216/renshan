@@ -17,7 +17,7 @@ function tickCompanion(dt){
   p.y=p.mount?P.y:lerp(p.y,target.y,Math.min(1,dt*8));
   if((p.cd-=dt)>0||!foe)return;
   const d=hyp(foe.x-p.x,foe.y-p.y);
-  const power=(9+plState().lv*.8)*(1+.25*G.mods.tame);
+  const power=(9+plState().lv*.8)*(1+.25*G.mods.tame)*(wearing('bamboo')?1.35:1);
   if(stag||bite){
     if(d>foe.r+(stag?47:26)||stag&&hyp(P.vx,P.vy)<50)return;
     hitEnemy(foe,power*(stag?2.6:1.6),{quiet:true,angle:shotAngle(p,foe)});
@@ -160,7 +160,7 @@ function activeForm(){
 }
 function changeForm(id){
   if(id&&(!FORM_ATTACKS[id]||!soulHunt(id).earned))return;
-  cancelHand();codex().equipped=id||null;
+  cancelHand();G.power=null;codex().equipped=id||null;
   P.focus=P.swing=P.formMotion=null;
   P.ultT=P.echoPending=0;P.swingCd=Math.max(.12,P.swingCd||0);
   slashes.length=0;input.mouseDown=input.attack=false;

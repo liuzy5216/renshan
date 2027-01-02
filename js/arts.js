@@ -23,7 +23,7 @@ function cancelHand(){
   P.focus=P.charge=P.combo=null;
 }
 function clearArts(){
-  cancelHand();G.fields=[];
+  cancelHand();G.fields=[];G.power=null;
 }
 function chargeArt(){
   return !activeForm()&&ITEMS[META.equip.blade]?.charge;
@@ -84,7 +84,7 @@ function castField(id,focus){
   const k=clamp(focus/1.05,0,1);
   addField(id,q.x,q.y,a.r*(1+.19*k),G.mods.dmg*a.power*(1+.66*k),a.delay);
   P.mp-=a.mana;P.recovery=1.3;P.swingCd=Math.max(G.mods.swingCd,.74);
-  emitNoise(380);P.swings++;SFX.wave();
+  emitNoise(380);P.swings++;triggerHandRelics(G.mods);SFX.wave();
 }
 function tickFields(dt){
   const list=G.fields||[];

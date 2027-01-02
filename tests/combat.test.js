@@ -99,6 +99,7 @@ test('旧铭和法宝能混搭四件，满格选替换，重载、卸下和重�
 test('六件技能饰品都有可用配方，挥斩、闪身、反击和怒斩可组合触发',()=>{
   const g=start();
   g.META.research=18;
+  for(const id of ['spirit4','spirit10','spirit18'])assert.ok(g.researchTech(id));
   const recipes=g.RECIPES.filter(r=>r.grp==='技能饰品');
   assert.equal(recipes.length,6);
   for(const r of recipes){

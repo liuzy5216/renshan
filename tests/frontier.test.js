@@ -45,7 +45,7 @@ test('陡坡阻止直接上行，下行与缓坡允许通过',()=>{
   o.x=x+dx;o.y=y+dy;g.walkSlope(o,-dx,-dy,9);assert.equal(o.x,x);
   m[i+1]=5;g.walkSlope(o,dx,dy,9);assert.equal(o.x,x+dx);
 });
-test('十三种出身的独门修行各有五式，前置生效且不同角色不能互学',()=>{
+test('十种出身的独门修行各有五式，前置生效且不同角色不能互学',()=>{
   const g=play(),ids=new Set();
   for(const trait of runInContext('Object.keys(HERO_TRAITS)',g)){
     g.currentHero().trait=trait;
@@ -54,7 +54,7 @@ test('十三种出身的独门修行各有五式，前置生效且不同角色�
       ids.add(skill.id);assert.ok(skill.desc());
     }
   }
-  assert.equal(ids.size,65);
+  assert.equal(ids.size,50);
   g.currentHero().trait='forge';
   const p=g.plState();p.lv=8;p.pp=3;
   const hp=g.computeMods().maxHp;
@@ -121,6 +121,7 @@ test('新首领的召唤、专武与图鉴一致，配方有材料来源',()=>{
   assert.equal(g.craft('cog'),false);
   assert.equal(g.bagCount('tong'),3);
   g.META.research=4;
+  assert.ok(g.researchTech('craft4'));
   g.craft('cog');assert.equal(g.bagCount('cog'),1);
 });
 test('新召唤物跨境不误耗，实战打出专属弹道、掉落和任务战绩',()=>{

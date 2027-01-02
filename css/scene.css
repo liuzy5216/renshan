@@ -82,7 +82,7 @@ dialog p{font-size:14px;line-height:1.85;margin:4px 0;color:#dbdfd6}
 #hud .day-bar i{background:#f6ba62}
 #hud .quick-slot.empty{opacity:.68}
 #hud .qk-num,#hud .qk-cnt{color:#f3c988}
-.hud-keys{color:#fff7da;background:linear-gradient(90deg,transparent,#061d26ae 12%,#061d26ae 88%,transparent);opacity:1;padding:6px 30px;letter-spacing:.06em}
+.hud-keys{display:none;color:#fff7da;background:linear-gradient(90deg,transparent,#061d26ae 12%,#061d26ae 88%,transparent);opacity:1;padding:6px 30px;letter-spacing:.06em}
 .bench-tip{bottom:104px;border:1px solid #e0bd81;color:#fae6be;white-space:nowrap;background:#11252bf5}
 #banner{text-shadow:0 1px 5px #051523,0 0 15px #091f29;max-width:94vw;white-space:normal;width:max-content}
 #banner .b-main{color:#fff4d3;font-size:clamp(24px,4vw,42px)}
@@ -175,7 +175,8 @@ dialog p{font-size:14px;line-height:1.85;margin:4px 0;color:#dbdfd6}
 #purse{color:#835018}
 #omen:not(:empty){margin-top:6px;width:max-content;padding:4px 8px;color:#ffdc92;background:#152738db;font-size:12px;border-left:2px solid #d29a51}
 #manaFill{background:linear-gradient(90deg,#32879a,#95e5fc)}
-#hud #wheelBtn{pointer-events:auto;cursor:pointer;position:absolute;bottom:69px;left:50%;transform:translateX(-50%);font:600 13px var(--serif);border:1px solid #cbb17b;background:#152c39ed;color:#ffe5ae;padding:5px 12px;z-index:9}
+#hud #handActions{position:absolute;bottom:69px;left:50%;transform:translateX(-50%);display:flex;gap:6px;white-space:nowrap;z-index:9}
+#hud #handActions button{pointer-events:auto;cursor:pointer;font:600 13px var(--serif);border:1px solid #cbb17b;background:#152c39ed;color:#ffe5ae;padding:5px 12px;z-index:9}
 #hud #armWheel:not([hidden]){position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(circle,#0e2227ed 35px,#11282cdf 136px,#f3d28c 137px,#10212b66 139px);z-index:15;pointer-events:auto}
 #armWheel button{position:absolute;left:50%;top:50%;width:103px;height:103px;border:2px solid #b89259;border-radius:50%;background:#1b3845;color:#ffe6ae;font:600 14px var(--serif);display:grid;justify-items:center;align-content:center;cursor:pointer;gap:3px}
 #armWheel button:first-child{transform:translate(-50%,-131%)}
@@ -194,6 +195,59 @@ dialog p{font-size:14px;line-height:1.85;margin:4px 0;color:#dbdfd6}
 .design summary{cursor:pointer;padding:6px 0}
 .design p,.design small{font-size:13px;color:#675b48}
 .design details div{display:flex;justify-content:space-between;gap:12px;padding:5px;border-bottom:1px dotted #92826061}
-@media(max-width:600px){#loadout button{font-size:11px;padding:2px}#loadout .lootArt{width:21px;height:21px}#bag .bag-tabs button{padding:6px 9px}#hud #wheelBtn{bottom:52px}}
+@media(max-width:600px){#loadout button{font-size:11px;padding:2px}#loadout .lootArt{width:21px;height:21px}#bag .bag-tabs button{padding:6px 9px}#hud #handActions{bottom:52px}}
 #chest i .lootArt{width:30px;height:30px;vertical-align:middle}
 .fch .lootArt,.eqc .lootArt{width:100%;max-width:32px;height:30px;object-fit:contain}
+
+/* 研发页。每列从基础工艺向下进阶，人物印记保留独立的说明。 */
+#powerBtn:disabled{opacity:.7}
+.research-title,.research-detail header,.research-recipe,.personal-design{
+  display:flex;align-items:center;justify-content:space-between;gap:10px
+}
+.research-title{font:700 18px var(--serif);color:#2d5149}
+.tech-hint{color:#655c4e;font-size:13px;margin:7px 0 14px}
+.research-branches{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.research-node{
+  position:relative;width:100%;padding:8px 3px;min-height:78px;display:grid;align-content:center;gap:3px;
+  background:#b4a38026;border:1px solid #a99776;color:#655a49;font:15px var(--serif);cursor:pointer
+}
+.research-node:first-child{min-height:54px}
+.research-node+.research-node{margin-top:15px}
+.research-node+.research-node::before{
+  position:absolute;content:"";width:10px;height:15px;bottom:100%;left:calc(50% - 5px);
+  background:currentColor;clip-path:polygon(40% 0,60% 0,60% 60%,100% 60%,50% 100%,0 60%,40% 60%)
+}
+.research-node.learnt{color:#235448;background:#5e9f8129;border-color:#578073}
+.research-node.available{color:#832e1d;background:#ce945b29;border-color:#b6663f}
+.research-node[aria-pressed=true]{outline:2px solid #953522;outline-offset:2px}
+.research-node:hover{box-shadow:inset 0 0 0 1px currentColor}
+#techPane small,.research-node span{display:block;font-size:12px;line-height:1.4}
+.personal-design{margin:15px 0;padding:10px 0;border-block:1px solid #94826666}
+.personal-design svg{width:38px;height:38px}
+.personal-design button{width:52%}
+.research-detail header{background:#213d40;color:#f9e6ba;padding:10px 14px}
+.research-detail h4{margin:14px 0 2px;color:#904332}
+.research-recipe{padding:5px 0;border-bottom:1px dotted #94826680}
+.research-recipe span{flex:auto}
+.research-recipe small{max-width:54%;text-align:right}
+@media(max-width:600px){
+  .research-branches{gap:7px}
+  .research-node{font-size:13px;min-height:72px}
+  #techPane .research-branches small{display:none}
+  #techPane .research-node span{font-size:11px}
+  .personal-design svg{display:none}
+  #techPane .personal-design{font-size:13px}
+  .research-detail header{font-size:13px;padding:8px}
+}
+#techPane .research-detail [data-study]{color:#293a32;background:#ffe5aa;border:1px solid #d7a558;min-height:36px;font-weight:700;white-space:nowrap}
+#techPane .research-detail [data-study]:hover{background:#fff5d1}
+#findPane{max-width:620px;margin:auto;text-align:left}
+#findPane header{padding:11px;background:#213d40;color:#fff0cb;text-align:center}
+#findPane summary{cursor:pointer;font-weight:700;background:#9471471c;color:#75392e;padding:9px;margin-top:7px}
+.find-row{display:flex;align-items:center;gap:14px;padding:12px;border-bottom:1px solid #72532840}
+.find-row.worn{background:#6087771c}
+.find-row .lootArt{width:42px;height:42px;flex-shrink:0}
+.find-row p{margin:3px 0;font-size:14px}
+.find-row small{color:#675a45}
+.find-row em{font-size:12px;color:#236059;margin-left:12px;font-style:normal}
+@media(max-width:460px){#bag .bag-tabs{gap:4px}#bag .bag-tabs button{font-size:13px;letter-spacing:.06em;padding:7px 5px}}

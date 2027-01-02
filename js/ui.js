@@ -60,6 +60,7 @@ function syncHUD(){
   if(!G.mods) return;
   syncBossHUD();
   syncFlightHUD();
+  syncPowerHUD();
   $('manaFill').style.transform='scaleX('+clamp(P.mp/G.mods.maxMp,0,1)+')';
   setText($('manaNum'),Math.floor(P.mp||0));
   const form=activeForm();
@@ -329,7 +330,8 @@ function updateBagTabs(){
   for(var i=0;i<bs.length;i++){
     var t=bs[i].getAttribute('data-tab');
     bs[i].classList.toggle('on', t===bagTab);
-    var label={inv:'行囊', skill:'修行', pets:'宠物',tech:'科技'}[t];
+    var label={inv:'行囊', skill:'修行', pets:'宠物',tech:'科技树',finds:'饰品'}[t];
+    if(t==='tech'&&canResearchAny())label+='<span class="dot"></span>';
     if(t==='skill' && (p.pts>0||p.pp>0)) label+='<span class="dot"></span>';
     if(bs[i].innerHTML!==label) bs[i].innerHTML=label;
   }
@@ -341,6 +343,7 @@ function setBagTab(t){
   if(t==='skill') renderSkill();
   if(t==='pets') renderPets();
   if(t==='tech')renderTech();
+  if(t==='finds')renderFinds();
   updateBagTabs();
 }
 
@@ -439,7 +442,7 @@ function renderAnvil(){
   var w=$('anvilWear');
   if(w){
     var id=META.equip.blade;
-    w.textContent='手上　'+handName(id)+' · 智慧 '+wisdom()+' · 在行囊的科技页查看设计';
+    w.textContent='手上　'+handName(id)+' · 智慧 '+wisdom()+' · 在行囊的科技树查看设计';
   }
 }
 function openAnvil(){
@@ -541,7 +544,9 @@ function craft(id){
   var r=null, i, k;
   for(i=0;i<RECIPES.length;i++) if(RECIPES[i].id===id) r=RECIPES[i];
   if(!r) return;
-  if(wisdom()<techCost(r)){toast('需要智慧 '+techCost(r)+' · 制作物品或研读残图');return false}
+  if(!recipeKnown(r)){
+    toast('请在行囊的科技树研发「'+TECH_TREE[recipeNode(r)].name+'」');return false;
+  }
   var lv = r.lv ? (META.craft[r.lv]|0) : 0;
   if(r.lv && lv>=(r.max||5)) return;
   var cost = recipeCost(r);
@@ -651,6 +656,7 @@ function gearSlots(it){
 function equipItem(id,slot){
   var it=ITEMS[id];
   if(!it || it.kind!=='gear') return false;
+  if(it.owner&&currentHero()?.trait!==it.owner){bagNote('仅限'+HERO_TRAITS[it.owner].name+'佩戴');return false}
   const slots=gearSlots(it);
   if(slot&&!slots.includes(slot))return false;
   if(slots.length>1){
@@ -748,9 +754,12 @@ function renderBagDetail(){
 function renderRecipeList(box, where){
   if(!box) return;
   var html='', lastGrp='';
+  if(where!=='bag'&&RECIPES.some(r=>r.where===where&&recipeForHero(r)&&!recipeKnown(r))){
+    html+='<p class="tech-hint">更多配方可在行囊的「科技树」页研发</p>';
+  }
   for(var i=0;i<RECIPES.length;i++){
     var r=RECIPES[i];
-    if(r.where!==where||techCost(r)>wisdom()) continue;
+    if(r.where!==where||!recipeKnown(r)) continue;
     if(r.trace && !bagCount(r.trace)) continue;
     if(where!=='bag' && r.grp && r.grp!==lastGrp){
       lastGrp=r.grp;
@@ -797,6 +806,7 @@ function renderBag(){
   if(bagTab==='skill') renderSkill();
   if(bagTab==='pets') renderPets();
   if(bagTab==='tech')renderTech();
+  if(bagTab==='finds')renderFinds();
   updateBagTabs();
   renderRecipeList($('bagRecipes'), 'bag');
 }
@@ -818,7 +828,7 @@ function renderBench(){
 }
 
 function openBag(){
-  if(!currentHero()){ openSaves(); return; }
+  if(!heroTrait()){openSaves();return}
   SFX.unlock();
   bagOpen=true;
   renderBag();
@@ -1377,6 +1387,7 @@ function drawBigMap(){
   // 料场
   ctx.fillStyle='rgba(44,70,82,0.42)';
   for(var nd=0;nd<nodes.length;nd++){
+    if(oreCovered(nodes[nd]))continue;
     ctx.beginPath(); ctx.arc(SX(nodes[nd].x), SY(nodes[nd].y), 1.8, 0, TAU); ctx.fill();
   }
   drawMapMarks(SX, SY, sc, 1);
@@ -1481,7 +1492,7 @@ function drawMinimap(){
   if(mm>=100){
     ctx.fillStyle='rgba(44,70,82,0.55)';
     for(var nd=0;nd<nodes.length;nd++){
-      if(!canSee(nodes[nd].x,nodes[nd].y))continue;
+      if(oreCovered(nodes[nd])||!canSee(nodes[nd].x,nodes[nd].y))continue;
       ctx.beginPath(); ctx.arc(MX(nodes[nd].x), MY(nodes[nd].y), 1.5, 0, TAU); ctx.fill();
     }
   }

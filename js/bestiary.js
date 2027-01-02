@@ -112,7 +112,7 @@ function pickupTrophy(item,counted=false){
     if(!stack.n) delete book.pending[item];
   }else{
     stack.counted++;
-    book.unread=it.bossId||it.source;
+    book.unread=it.guardId||it.bossId||it.source;
   }
   if(it.source&&!counted) collectTrace(it.source,1);
   pushText(P.x,P.y-(it.slot==='relic'?123:it.bossId?96:69),0,(fits?'+1 ':'图鉴待领 · ')+it.name,it.bossId?18:15,false);
@@ -302,7 +302,8 @@ const codexIds=Object.keys(SOULS).filter(id=>!BOSSDEF[id]).concat(HUNTS.flatMap(
 let codexTab='全部', codexId='dog', huntPage=0;
 function pendingItems(id){
   const pending=codex().pending;
-  return ['spirit_'+id,'relicMyth_'+id,'relicWeapon_'+id,'trace_'+id].filter(key=>pending[key]);
+  const claims=['spirit_'+id,'relicMyth_'+id,'relicWeapon_'+id,'trace_'+id].filter(key=>pending[key]);
+  return claims.concat(Object.keys(pending).filter(k=>ITEMS[k]?.guardId===id));
 }
 const codexFilters={
   '主线':()=>false,
@@ -453,7 +454,7 @@ function renderBestiary(reveal){
     (rec.earned?
       '<div class="codex-act"><button type="button" id="equipSoul">'+(equipped?'卸下化形魄':'装备化形魄')+'</button>'+
       '<span>'+(equipped?'当前怒斩已替换为「'+def.skill+'」 · ':'')+'怒气满按右键 / Q 施放</span></div>':
-      '<p class="codex-reward">智慧 4 后在工作台制作引魄铃。佩戴后击杀该妖物有'+(boss?14:4)+'% 概率掉落化形魄。</p>');
+      '<p class="codex-reward">研发「灵术 · 符印」后在工作台制作引魄铃。佩戴后击杀该妖物有'+(boss?14:4)+'% 概率掉落化形魄。</p>');
   codexPortrait(detail.querySelector('canvas'),id,true);
   detail.scrollTop=0;
   syncSoulButton();

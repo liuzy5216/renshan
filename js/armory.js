@@ -1,10 +1,3 @@
-// 智慧随人物保存。科技层级同时约束制作和配方展示，材料不足时不计研究进度。
-const TECH=[
-  [0,'生存','刀斧、短镐、建造与基本加工'],
-  [4,'机括','弩、爆罐、引魄与机械零件'],
-  [10,'灵术','术书、重武器、机巧宠物与跨境门'],
-  [18,'天工','神话装备、跃迁杖与机关坐骑']
-];
 Object.assign(WTYPE,{
   form:{name:'魄',dmg:1,len:1,cd:1},
   pick:{name:'镐',dmg:.84,len:1.03,cd:.92,arc:1.62},
@@ -54,6 +47,8 @@ SLOTNAME.pet='宠';SLOTFULL.pet='宠物';
 frontierItem('mazeMap','千扉图','迷',{kind:'use',secretTp:true,vault:'千扉宫',desc:'抵达本境一座未开箱的迷宫南门。'},{plank:3,mo:3,tong:4},'bench');
 frontierItem('courtMap','封王图','殿',{kind:'use',secretTp:true,vault:'封王殿',desc:'寻访封王殿，殿内召唤首领后胜利或死亡才能离开。'},{plank:3,mo:3,tie:4},'bench');
 function techCost(r){
+  if(r.trace)return 0;
+  if(ITEMS[r.out]?.owner)return 6;
   if(r.out==='mazeMap'||r.out==='courtMap')return 4;
   const arm=ARMORY.find(row=>row[0]===r.out);
   if(arm)return arm[4];
@@ -69,28 +64,6 @@ function techCost(r){
 }
 function wisdom(){
   return (META.research||0)+(heroTrait()?.mind||0);
-}
-function study(n){
-  const old=wisdom();
-  META.research=(META.research||0)+n;
-  const level=TECH.find(([cost])=>old<cost&&wisdom()>=cost);
-  if(level)banner('研习 · '+level[1],'智慧 '+wisdom()+' · 新设计已解锁');
-  else toast('智慧 +'+n+' · 当前 '+wisdom());
-  metaDirty=true;
-}
-function renderTech(){
-  const level=wisdom();
-  let html='<p class="lvl-pts">智慧 <b>'+level+'</b>　首次制作 +2 并获经验，重复制作 +1，研读机巧残图 +3</p>';
-  for(const [cost,name,desc] of TECH){
-    const learned=level>=cost,rs=RECIPES.filter(r=>techCost(r)===cost&&!r.trace);
-    html+='<section class="design '+(learned?'known':'')+'"><b>'+name+' · '+(learned?'已掌握':'智慧 '+cost)+'</b><p>'+desc+'</p>';
-    for(const [where,loc] of [['bag','随身'],['bench','工作台'],['anvil','锻器台']]){
-      const list=rs.filter(r=>r.where===where);
-      if(list.length)html+='<details><summary>'+loc+' · '+list.length+' 张设计</summary>'+list.map(r=>'<div>'+r.name+'　<small>'+costText(recipeCost(r))+'</small></div>').join('')+'</details>';
-    }
-    html+='</section>';
-  }
-  $('techPane').innerHTML=html;
 }
 function kit(){return [META.equip.blade||null,...META.reserve]}
 function handName(id){return ITEMS[id]?.name||'本命刀'}
@@ -135,7 +108,7 @@ function toolRate(kind){
   return .12;
 }
 function resetArmory(){
-  clearArts();P.stepLeft=0;G.visionUntil=0;G.shells=[];P.formMotion=null;
+  clearArts();G.powerReady=G.frostReady=G.moonReady=0;G.escorts=[];P.stepLeft=0;G.visionUntil=0;G.shells=[];P.formMotion=null;
   P.mp=G.mods.maxMp;P.focus=null;P.recovery=0;G.companion=null;G.bombs=[];
   $('armWheel').hidden=true;
 }
@@ -186,7 +159,9 @@ function shootHand(){
     }
   }
   emitNoise(t==='bow'?315:425);
-  P.mp-=def.mana||0;P.recovery=.8;P.swingCd=m.swingCd;P.swings++;SFX.swing();
+  P.mp-=def.mana||0;P.recovery=.8;P.swingCd=m.swingCd;P.swings++;
+  if(t!=='blink')triggerHandRelics(G.mods);
+  SFX.swing();
 }
 function tickHand(dt,want){
   P.recovery=Math.max(0,(P.recovery||0)-dt);
@@ -201,7 +176,7 @@ function tickHand(dt,want){
   if(!WTYPE[G.mods.wtype].ranged){
     P.focus=null;
     if(want&&P.swingCd<=0&&P.swing===null)startSwing(1);
-  }else if(want)P.focus=Math.min(1.05,(P.focus||0)+dt*(1+(G.mods.focus||0)+(currentHero()?.trait==='yi'?.4:0)));
+  }else if(want)P.focus=Math.min(1.05,(P.focus||0)+dt*(1+(G.mods.focus||0)));
   else if(P.focus!=null)shootHand();
 }
 function tossBomb(){

@@ -86,6 +86,13 @@ function itemPicture(id){
     g.rotate(-.55);
     shape(c,-10,-14,10,-14,7,14,-8,14);line(gold,3,-10,-11,10,-11);line(gold,3,-9,11,9,11);
     for(const y of [-8,-3,2])line(ink,2,-8,y,8,y+5);
+  }else if(it.owner||it.find){
+    line(red,3,-9,-19,0,-10,9,-19);line(red,3,-4,18,0,10,4,19);
+    dot(0,-12,3,gold);
+    if(it.owner)shape(gold,-14,-9,14,-9,14,10,0,15,-14,10);
+    else dot(0,1,14,gold);
+    dot(0,1,11,c);
+    g.fillStyle=ink;g.font='bold 14px serif';g.textAlign='center';g.fillText(it.ch,0,6);
   }else if(it.slot){
     const n=5+(seed%4);
     line(ink,2,-7,-16,0,-9,7,-16);dot(0,-13,4,gold);

@@ -149,6 +149,7 @@ test('已有击杀的旧角色首次再战可得神话饰品，跨山图不重�
 
 test('三件神话饰品能重铸并同时佩戴，分别联动闪身、挥斩与两类怒斩',()=>{
   const g=battle();g.META.research=18;
+  for(const id of ['spirit4','spirit10','spirit18'])assert.ok(g.researchTech(id));
   for(const id of myths){
     const key='relicMyth_'+id;
     const recipe=g.RECIPES.find(r=>r.out===key);
