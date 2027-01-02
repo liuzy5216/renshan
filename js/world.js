@@ -624,6 +624,9 @@ function syncWorld(force){
     if(c.altar) altars.push(c.altar);
     for(i=0;i<c.pits.length;i++) pits.push(c.pits[i]);
   }
+  for(const n of G.craters||[]){
+    if(!n.dead&&want[Math.floor(n.x/CHUNK)+','+Math.floor(n.y/CHUNK)])nodes.push(n);
+  }
   for(i=0;i<legacyWalls.length;i++) walls.push(legacyWalls[i]);
   for(i=0;i<legacyPits.length;i++) pits.push(legacyPits[i]);
   rebuildSolids();
@@ -890,6 +893,7 @@ function drawChunkDeco(ch){
   if(ch.ruinRect){
     ctx.save();drawRuinFloor(ch);drawTerraces(ch);ctx.restore();
   }
+  if(realmId==='surface')return;
   if(fl){
     var bi=BIOMES[ch.biome].detail||ch.biome;
     for(i=0;i<fl.length;i++){
@@ -1031,15 +1035,20 @@ function drawGroundWorld(){
   var r0=Math.floor(cam.y/CHUNK)-1, r1=Math.floor((cam.y+H)/CHUNK)+1;
   for(var cy=r0;cy<=r1;cy++){
     for(var cx=c0;cx<=c1;cx++){
-      var b=BIOMES[pickBiome(cx,cy)];
+      var chBiome=pickBiome(cx,cy),b=BIOMES[chBiome];
       var gx=cx*CHUNK+CHUNK*0.5, gy=cy*CHUNK+CHUNK*0.5;
       var gk=cx+','+cy, g=gradCache[gk];
       if(!g){
         g=ctx.createRadialGradient(gx,gy,CHUNK*0.10, gx,gy,CHUNK*0.82);
-        var ta=Math.min(0.30, b.tint[3]*2.6);
-        g.addColorStop(0,'rgba('+b.tint[0]+','+b.tint[1]+','+b.tint[2]+','+ta.toFixed(3)+')');
-        g.addColorStop(0.62,'rgba('+b.tint[0]+','+b.tint[1]+','+b.tint[2]+','+(ta*0.66).toFixed(3)+')');
-        g.addColorStop(1,'rgba('+b.tint[0]+','+b.tint[1]+','+b.tint[2]+',0)');
+        var tone=realmId==='surface'&&FIELD_TONES[chBiome];
+        if(tone){
+          g.addColorStop(0,tone);g.addColorStop(.47,tone+'c9');g.addColorStop(1,tone+'00');
+        }else{
+          var ta=Math.min(0.30, b.tint[3]*2.6);
+          g.addColorStop(0,'rgba('+b.tint[0]+','+b.tint[1]+','+b.tint[2]+','+ta.toFixed(3)+')');
+          g.addColorStop(0.62,'rgba('+b.tint[0]+','+b.tint[1]+','+b.tint[2]+','+(ta*0.66).toFixed(3)+')');
+          g.addColorStop(1,'rgba('+b.tint[0]+','+b.tint[1]+','+b.tint[2]+',0)');
+        }
         gradCache[gk]=g;
       }
       ctx.fillStyle=g;
@@ -1048,7 +1057,7 @@ function drawGroundWorld(){
   }
 
   if(paperPat){
-    ctx.globalAlpha=0.5;
+    ctx.globalAlpha=.31;
     ctx.fillStyle=paperPat;
     ctx.fillRect(cam.x-4, cam.y-4, W+8, H+8);
     ctx.globalAlpha=1;
@@ -1332,6 +1341,7 @@ function hitNode(n, ang){
     if(n.hp>0)G.cuts[key]=n.hp;else delete G.cuts[key];
     metaDirty=true;
   }
+  if(n.type==='meteorite')metaDirty=true;
   n.shake=1;
   for(var i=0;i<4;i++){
     parts.push(makePart(n.x+rand(-6,6), n.y+rand(-6,6),
@@ -1344,7 +1354,10 @@ function hitNode(n, ang){
   if(!gn)return;
   if(rate>1)gn++;
   if((d.plant||d.mat==='cao')&&conditions().event==='百草生')gn++;
-  if(n.smallVein){if(n.hp>0)return;gn=rate>1?2:1}
+  if(n.type==='meteorite'||n.smallVein){
+    if(n.hp>0)return;
+    gn=rate>1?2:1;
+  }
   if((d.mat==='song'||d.mat==='mu')&&wearing('pine'))gn++;
   if(n.hp<=0&&(n.buried||DEEP_ORES.includes(n.type))){
     if(wearing('cave'))gn+=3;
@@ -1361,7 +1374,8 @@ function hitNode(n, ang){
       if(nodeChg[n.key].indexOf(n.nidx)<0) nodeChg[n.key].push(n.nidx);
     }
     metaDirty=true;
-    if(!n.smallVein)spawnDrop(n.x, n.y, d.mat, 2);
+    if(n.type==='meteorite'){if(Math.random()<.16)spawnDrop(n.x,n.y,'han',1)}
+    else if(!n.smallVein)spawnDrop(n.x, n.y, d.mat, 2);
     pushText(n.x, n.y-32, 0, d.label+'散了', 14, false);
     for(var k=0;k<7;k++) parts.push(makePart(n.x, n.y, rand(-150,150), rand(-160,40), rand(2,4.4), 'ink', rand(0.3,0.55)));
     var idx=nodes.indexOf(n);

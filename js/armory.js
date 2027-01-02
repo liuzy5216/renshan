@@ -108,7 +108,7 @@ function weaponWheel(show){
   }
 }
 function workTool(material){
-  if(['tie','tong','shi','jin','yu','yin','han','shui','mo','brick'].includes(material))return '岩';
+  if(['meteorite','tie','tong','shi','jin','yu','yin','han','shui','mo','brick'].includes(material))return '岩';
   if(['mu','song','teng'].includes(material))return '木';
   return '';
 }
@@ -167,7 +167,7 @@ function shootHand(){
       const a=base+i*spacing;
       fireProjectile(P,a,bow?635:408,{gearShot:t,r:bow?5:11,life:1.6,dmg:m.dmg*(triple?1.12:bow?1.8:2.45),
         hit:new Set(),barbed,pierce:barbed?6:triple?1:bow?(focus>=1.04?4:2):3,volley,homing:triple?3:0,arrowAim:triple?a:undefined,
-        chainShot:id==='thunderbook',soulEffect:barbed?'bleed':id==='glacier'?'slow':null},16);
+        starShot:id==='starbow'&&focus>=1.04,chainShot:id==='thunderbook',soulEffect:barbed?'bleed':id==='glacier'?'slow':null},16);
     }
   }
   emitNoise(t==='bow'?315:425);
@@ -229,12 +229,17 @@ function drawSight(){
   const y=H/2+((P.y-cam.y-H/2)*PITCH-ATTACK_HEIGHT)*z;
   const a=Math.atan2(Math.sin(P.aim)*PITCH,Math.cos(P.aim)),r=hyp(W,H);
   ctx.save();ctx.translate(x,y);
-  ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,r,a+Math.PI*2/9,a+TAU-Math.PI*2/9);
-  ctx.fillStyle='#08162738';ctx.fill();
-  const light=ctx.createRadialGradient(0,0,0,0,0,Math.max(310,W*.6));
-  light.addColorStop(0,'#fff1a622');light.addColorStop(1,'#fff6c400');
-  ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,r,a-Math.PI*2/9,a+Math.PI*2/9);
-  ctx.fillStyle=light;ctx.fill();ctx.restore();
+  // 以视线为中心平滑衰减，保留 80 度的识破范围。
+  const cone=ctx.createConicGradient?.(a+Math.PI,0,0);
+  if(cone){
+    for(const [offset,tint] of [[0,'#0816273d'],[.34,'#08162737'],[.39,'#08162716'],[.43,'#fff1a610'],
+        [.5,'#fff1a619'],[.57,'#fff1a610'],[.61,'#08162716'],[.66,'#08162737'],[1,'#0816273d']])cone.addColorStop(offset,tint);
+    ctx.fillStyle=cone;ctx.fillRect(-x,-y,W,H);
+  }else{
+    ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,r,a+Math.PI*2/9,a+TAU-Math.PI*2/9);
+    ctx.fillStyle='#08162738';ctx.fill();
+  }
+  ctx.restore();
 }
 function drawReticle(){
   if(!input.hasMouse)return;

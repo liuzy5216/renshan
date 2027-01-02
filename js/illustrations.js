@@ -22,7 +22,12 @@ function itemPicture(id){
     for(let j=0;j<p.length;j+=2)g.lineTo(p[j],p[j+1]);g.stroke();g.lineWidth=1.45;
   }
   const source=it.soulId||it.source;
-  if(source){
+  if(id==='meteorite'){
+    shape('#542a41',-17,7,-11,-10,1,-17,15,-8,17,8,4,16,-12,13);
+    shape('#fc6036',-12,5,-6,-8,0,-13,9,-4,7,8,1,12);
+    shape('#ffdf73',-7,4,0,-9,4,1,0,9);
+    shape('#fff5b4',8,-10,14,-19,13,-10,19,-9,12,-6,10,0);
+  }else if(source){
     const boss=BOSSDEF[source],r=boss?.r||ETYPES[source]?.r||16;
     if(it.soulId){dot(0,0,19,ink);dot(0,0,17,'#88d4be')}
     else shape('#e9d5a6',-14,-14,11,-17,17,3,1,19,-16,8);

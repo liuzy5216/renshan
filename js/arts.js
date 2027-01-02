@@ -61,7 +61,8 @@ function tickCombo(dt){
       const d=80+i*71;
       const x=P.x+d*Math.cos(aim),y=P.y+d*Math.sin(aim);
       if(!clearSight(P.x,P.y,x,y))break;
-      addField('fault',x,y,54+i*6,G.mods.dmg*.85,.18+i*.15);
+      if(c.id==='starmaul')callStar(x,y,G.mods.dmg*1.14,i*.14);
+      else addField('fault',x,y,54+i*6,G.mods.dmg*.85,.18+i*.15);
     }
   }
   c.wait=flurry?.18:.24;

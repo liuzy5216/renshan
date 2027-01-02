@@ -623,6 +623,7 @@ function drawObstacle(w){
 
 // 同一种矿的轮廓、倾角和晶面由山图坐标决定。矿块掉落时保留矿物的颜色和切面。
 const ORE_PALETTE={
+  meteorite:['#632e4c','#ff7437','#fff9a2'],
   shi:['#444f59','#859294','#c7d0ca'],
   tie:['#415571','#899eb2','#e3f0eb'],
   tong:['#994b37','#e5824d','#ffdda0'],
@@ -635,7 +636,7 @@ const ORE_PALETTE={
 function drawOreVein(n,x,y,loose=false){
   const [shade,body,shine]=ORE_PALETTE[n.type];
   const r=loose ? .35 : h32(n.x,n.y,4),s=loose ? .6 : h32(n.x,n.y,9);
-  const quartz=n.type==='shui'||n.type==='han', slab=n.type==='shi'||n.type==='tie';
+  const quartz=n.type==='meteorite'||n.type==='shui'||n.type==='han', slab=n.type==='shi'||n.type==='tie';
   ctx.save();ctx.translate(x,y);
   ctx.scale((s<.5?-1:1)*(.92+r*.19),(.88+s*.24)*(n.type==='shi' ? .69 : 1));
   // 偏向一侧的母岩，光线沿山脊折入暗面。
@@ -712,91 +713,27 @@ function drawNodes(i){
   }else if(ORE_PALETTE[n.type]){
     drawOreVein(n,x,y);
   } else if(n.type==='gu'){
-    ctx.strokeStyle='rgba(25,23,19,0.7)';
-    ctx.lineWidth=1.2;
-    ctx.fillStyle='rgba(240,234,219,0.95)';
-    ctx.beginPath(); ctx.ellipse(x-2,y-2,11,8,0.18,0,TAU); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle='rgba(240,234,219,0.95)';
-    ctx.lineWidth=3.2; ctx.lineCap='round';
-    ctx.beginPath(); ctx.moveTo(x+6,y+7); ctx.lineTo(x+18,y+12); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(x-17,y+9); ctx.lineTo(x-7,y+13); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(x-13,y-12); ctx.lineTo(x-5,y-9); ctx.stroke();
-    ctx.lineCap='butt';
-    ctx.fillStyle='rgba(25,23,19,0.75)';
-    ctx.beginPath(); ctx.arc(x-6,y-4,1.9,0,TAU); ctx.fill();
-    ctx.beginPath(); ctx.arc(x+2,y-4,1.9,0,TAU); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(x-2,y+2,2.6,1.4,0,0,TAU); ctx.fill();
-
-  } else if(n.type==='song'){
-    // 断桩：树皮外圈 + 木面 + 年轮 + 树脂
-    ctx.fillStyle='rgba(62,46,28,0.95)';
-    ctx.beginPath(); ctx.ellipse(x, y+5, 16.5, 12.5, 0, 0, TAU); ctx.fill();
-    ctx.fillStyle='rgba(150,112,68,0.96)';
-    ctx.beginPath(); ctx.ellipse(x, y+2, 12.5, 8.8, 0, 0, TAU); ctx.fill();
-    ctx.strokeStyle='rgba(88,62,32,0.8)'; ctx.lineWidth=1.1;
-    ctx.beginPath(); ctx.ellipse(x, y+2, 12.5, 8.8, 0, 0, TAU); ctx.stroke();
-    ctx.strokeStyle='rgba(104,74,40,0.8)'; ctx.lineWidth=1;
-    ctx.beginPath(); ctx.ellipse(x, y+2, 7.4, 4.9, 0, 0, TAU); ctx.stroke();
-    ctx.beginPath(); ctx.ellipse(x, y+2, 3.2, 2.1, 0, 0, TAU); ctx.stroke();
-    // 树皮裂
-    ctx.strokeStyle='rgba(46,34,22,0.55)'; ctx.lineWidth=1.1; ctx.lineCap='round';
-    ctx.beginPath(); ctx.moveTo(x-15,y-3); ctx.lineTo(x-13,y+4); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(x+14,y-4); ctx.lineTo(x+12,y+3); ctx.stroke();
-    ctx.lineCap='butt';
-    // 树脂：一小股垂下来的琥珀
-    ctx.fillStyle='rgba(230,168,56,0.95)';
-    ctx.beginPath();
-    ctx.moveTo(x+6,y+5); ctx.quadraticCurveTo(x+10,y+8, x+8.6,y+14);
-    ctx.quadraticCurveTo(x+6.4,y+16, x+4.6,y+13);
-    ctx.quadraticCurveTo(x+4,y+7, x+6,y+5);
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle='rgba(252,226,160,0.8)';
-    ctx.beginPath(); ctx.ellipse(x+6.6,y+8,0.9,2.2,0.15,0,TAU); ctx.fill();
-
-  } else if(n.type==='mu'){
-    ctx.fillStyle='rgba(58,52,40,0.92)';
-    ctx.beginPath();
-    ctx.moveTo(x-11, y+12);
-    ctx.quadraticCurveTo(x-9.5, y+2, x-8, y-8);
-    ctx.lineTo(x+8, y-8);
-    ctx.quadraticCurveTo(x+9.5, y+2, x+11, y+12);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle='rgba(238,231,214,0.8)';
-    ctx.beginPath(); ctx.ellipse(x, y-8, 8, 3.3, 0, 0, TAU); ctx.fill();
-    ctx.strokeStyle='rgba(58,52,40,0.55)';
-    ctx.lineWidth=1;
-    ctx.beginPath(); ctx.ellipse(x, y-8, 4.6, 1.7, 0, 0, TAU); ctx.stroke();
-    ctx.strokeStyle='rgba(58,52,40,0.9)';
-    ctx.lineWidth=4; ctx.lineCap='round';
-    ctx.beginPath(); ctx.moveTo(x-6, y-4); ctx.lineTo(x-15, y-15); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(x+7, y-2); ctx.lineTo(x+14, y-10); ctx.stroke();
-    ctx.lineCap='butt';
-    ctx.fillStyle='rgba(58,52,40,0.7)';
-    ctx.fillRect(x+12, y+9, 14, 4.5);
-    ctx.fillRect(x-21, y+11, 11, 4);
-
-  } else if(n.type==='teng'){
-    var sw2=Math.sin(n.t*1.1)*1.7;
-    ctx.strokeStyle='rgba(74,96,60,0.92)';
-    ctx.lineWidth=2.3; ctx.lineCap='round';
-    var vines=[[-11,12,-4,-16],[2,13,7,-18],[10,12,15,-7],[-4,13,-15,-5]];
-    for(var vv2=0;vv2<vines.length;vv2++){
-      var vn=vines[vv2];
-      ctx.beginPath();
-      ctx.moveTo(x+vn[0], y+vn[1]);
-      ctx.quadraticCurveTo(x+vn[0]+8+sw2, y+(vn[1]+vn[3])*0.5, x+vn[2]+sw2*1.3, y+vn[3]);
-      ctx.stroke();
+    ctx.save();ctx.translate(x,y);ctx.rotate(-.44);
+    inkShape('#665846',-8,1,-13,-13,-6,-9,0,-4,7,-11,14,-12,7,1,3,12,-3,10);
+    for(const s of [-1,1]){
+      mass(ctx,'#d2c5a4',0,-7,s*8,-5,s*7,1,s*3,5,0,14);
+      inkShape('#493d35',s*2,-3,s*7,-4,s*5,1,s*3,2);
+      mass(ctx,'#b3aa8c',s*6,-3,[s*17,-9,s*12,-19],[s*22,-12,s*6,1]);
     }
-    ctx.fillStyle='rgba(74,96,60,0.88)';
-    var leafs=[[-6,-8],[3,-13],[10,-3],[-13,1]];
-    for(var lf=0;lf<leafs.length;lf++){
-      ctx.beginPath();
-      ctx.ellipse(x+leafs[lf][0]+sw2, y+leafs[lf][1], 3.7, 2.1, 0.55, 0, TAU);
-      ctx.fill();
-    }
-    ctx.lineCap='butt';
-
+    inkShape('#332f2d',0,6,-1,12,2,11);ctx.restore();
+  } else if(n.type==='mu'||n.type==='song'){
+    ctx.save();ctx.translate(x,y);
+    const sap=n.type==='song',h=sap?10:17;
+    inkShape('#372824',-21,7,-13,-1,-12,-h,11,-h,14,1,24,8,8,6,1,11,-7,5);
+    inkShape('#744630',-19,7,-12,-h,5,-h,0,7,-5,-6,-8,4,-11,1);
+    inkShape('#aa7751',-13,-h,-8,-h,-11,-1,-19,7,-14,-1);
+    inkShape('#593623',3,-h,9,-h,12,-5,23,7,10,3,10,8,4,-3);
+    inkShape('#b08559',-13,-h,-10,-h-4,4,-h-6,12,-h,7,-h+4,-4,-h+5);
+    inkShape('#d3ad73',-9,-h,4,-h-5,7,-h-2,-3,-h+2);
+    inkShape('#422d25',1,-h+1,7,-h+1,13,-h,6,-h+3);
+    if(sap)leaf(ctx,'#efa437',7,-5,0,13,5);
+    else for(let i=0;i<6;i++)leaf(ctx,i%2?'#3d593c':'#87974d',-9,1,-13+i*3,-10-8*Math.sin(i),3);
+    ctx.restore();
   } else if(n.type==='bei'){
     ctx.save();
     ctx.translate(x, y);
@@ -822,22 +759,17 @@ function drawNodes(i){
     ctx.restore();
 
   } else {
-    var sway=Math.sin(n.t*1.2)*2.2;
-    ctx.strokeStyle='rgba(44,70,82,0.9)';
-    ctx.lineWidth=1.7; ctx.lineCap='round';
-    var blades=[[-9,3,-12,-14],[-3,4,-2,-20],[3,4,7,-16],[9,3,12,-10]];
-    for(var b=0;b<blades.length;b++){
-      var bl=blades[b];
-      ctx.beginPath();
-      ctx.moveTo(x+bl[0], y+bl[1]+3);
-      ctx.quadraticCurveTo(x+bl[0]+sway, y+(bl[1]+bl[3])*0.5, x+bl[2]+sway*1.7, y+bl[3]);
-      ctx.stroke();
+    const sway=Math.sin(n.t*1.2)*2.2,vine=n.type==='teng';
+    for(let k=-3;k<=3;k++){
+      const dx=k*6+sway,dy=-33+Math.abs(k)*5;
+      leaf(ctx,vine?'#20382c':'#193936',x,y+6,dx,dy,7);
+      leaf(ctx,vine?'#6b8a58':'#518074',x,y+5,dx+2,dy,3);
     }
-    ctx.lineCap='butt';
-    ctx.fillStyle='rgba(44,70,82,0.8)';
-    ctx.beginPath();
-    ctx.ellipse(x+sway*1.7, y-21, 2.6, 3.4, 0.3, 0, TAU);
-    ctx.fill();
+    for(let i=-2;i<3;i++){
+      const u=x+i*6+sway,v=y-16+Math.abs(i)*3;
+      leaf(ctx,vine?'#c58c4f':'#b6371b',u,v,i*2-3,-12,4.8);
+      leaf(ctx,vine?'#fdde81':'#ff8961',u-1,v-3,i*2-1,-11,1.8);
+    }
   }
 
   var dist=hyp(P.x-x, P.y-y);

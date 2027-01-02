@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>刃山 · 五境行 v1.9.0</title>
+<title>刃山 · 五境行 v1.10.0</title>
 <meta name="description" content="水墨斜视角动作冒险。踏遍五境，狩猎百怪，以妖技替换怒斩绝学。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23E9E1CE'/%3E%3Cpath d='M7 27 L21 5 L25 8 L11 30 Z' fill='%23191713'/%3E%3Cpath d='M7 27 L11 30 L6 31 Z' fill='%23A8332A'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/style.css?v=1.9.0">
-<link rel="stylesheet" href="css/scene.css?v=1.9.0">
-<link rel="stylesheet" href="css/heroes.css?v=1.9.0">
-<link rel="stylesheet" href="css/bestiary.css?v=1.9.0">
-<link rel="stylesheet" href="css/chest.css?v=1.9.0">
+<link rel="stylesheet" href="css/style.css?v=1.10.0">
+<link rel="stylesheet" href="css/scene.css?v=1.10.0">
+<link rel="stylesheet" href="css/heroes.css?v=1.10.0">
+<link rel="stylesheet" href="css/bestiary.css?v=1.10.0">
+<link rel="stylesheet" href="css/chest.css?v=1.10.0">
 </head>
 <body>
 <div id="stage">
@@ -392,12 +392,12 @@
       const tag=document.createElement('script');
       tag.onload=resolve;
       tag.onerror=()=>{tag.remove();reject(new Error(name))};
-      tag.src='js/'+name+'.js?v=1.9.0';
+      tag.src='js/'+name+'.js?v=1.10.0';
       document.body.appendChild(tag);
     });
   }
   try{
-    for(const name of ['config','hunts','bossMoves','terrain','audio','items','world','flight','ruins','trade','sunlight','entities','ui','scene','realms','frontier','armory','arts','vision','perception','conditions','journey','epochs','illustrations','bestiary','heroes','powers','research','discovery','construction','settlement','controls','yuzu','game']){
+    for(const name of ['config','hunts','bossMoves','terrain','audio','items','world','flight','ruins','trade','sunlight','entities','ui','scene','realms','frontier','armory','arts','vision','perception','conditions','journey','epochs','starfall','paint','illustrations','bestiary','heroes','powers','research','discovery','construction','settlement','controls','yuzu','game']){
       try{await load(name)}catch{await load(name)}
     }
     stage.inert=false;

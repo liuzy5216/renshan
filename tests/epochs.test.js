@@ -121,3 +121,73 @@ test('召唤挑战不能自然出现，受首领和地点限制，读档续打�
   assert.ok(runInContext('MACHINES.includes(enemies.find(e=>e.raid===G.raid).type)',h));
   h.tickRaid(h.G.raid,101);assert.ok(!h.G.raid);
 });
+
+test('天降流星伤敌和首领一次，不从玩家的装备借属性，隔墙不伤',()=>{
+  const g=start(),x=g.P.x+88,y=g.P.y;
+  const a=g.spawnEnemy('boar',x,y),b=g.spawnBoss('wolfking',x,y+8),c=g.spawnEnemy('dog',x+15,y);
+  const hp=b.hp;
+  g.G.mods.crit=1;g.G.mods.burn=2;g.G.mods.lifesteal=1;g.P.hp=36;
+  g.G.meteors=[{x,y,age:0,flight:.3,drift:110}];g.clearSight=(x,y,u,v)=>u!==c.x;
+  g.tickMeteors(.31);g.tickMeteors(.05);
+  assert.equal(b.hp,hp-64);assert.equal(a.hp,a.maxHp-48);assert.equal(c.hp,c.maxHp);
+  assert.ok(!b.burnT);assert.equal(g.P.hp,36);
+  b.hp=1;g.landMeteor({x:b.x,y:b.y});assert.ok(b.dead);assert.ok(g.bossKilledCount('wolfking'));
+});
+
+test('陨铁坑可跨地图续挖，采尽存档后不重生，连续流星不叠矿',()=>{
+  const store={},g=start(store);
+  g.G.elapsed=72;g.meteorShower();
+  const rich=g.G.meteors.filter(m=>m.metal);
+  assert.equal(rich.length,1);
+  g.tickMeteors(1);const n=g.G.craters[0];
+  assert.ok(n&&g.nodes.includes(n));g.leaveCrater(n);assert.equal(g.G.craters.length,1);
+  g.render();g.G.mods.wtype='hammer';g.hitNode(n,0);
+  assert.ok(n.hp>0&&n.hp<n.maxHp);g.saveNow();
+  const h=launchScene(store);h.heroPrimaryAction();
+  land(h,'cave');assert.equal(h.G.craters.length,0);
+  land(h,'surface');h.syncWorld(true);
+  const ore=h.G.craters[0];
+  assert.equal(ore.hp,n.hp);assert.equal(h.nodes.filter(p=>p===ore).length,1);
+  h.G.mods.wtype='pick';h.hitNode(ore,0);h.hitNode(ore,0);
+  assert.ok(ore.dead&&!h.nodes.includes(ore));
+  assert.equal(h.drops.filter(d=>d.type==='meteorite').reduce((t,d)=>t+d.n,0),2);
+  h.P.x=ore.x;h.P.y=ore.y;h.updateDrops(.05);assert.equal(h.bagCount('meteorite'),2);
+  h.loadRealmTerrain(h.snapshot());assert.equal(h.G.craters.length,0);
+});
+
+test('陨铁装备在铁砧锻造，武器引星和暴击星火不会伤己或造矿',()=>{
+  const g=start(),x=g.P.x,y=g.P.y;
+  for(const id of ['starmaul','starbow','starheart','starguard']){
+    const r=g.RECIPES.find(r=>r.out===id);
+    assert.equal(r.where,'anvil');assert.ok(r.cost.meteorite);
+    g.META.tech[g.recipeNode(r)]=true;
+    g.benchOpen=true;g.benchType='anvil';g.nearBench=()=>({type:'anvil'});
+    for(const [mat,n] of Object.entries(r.cost))g.bagAdd(mat,n);
+    g.craft(id);assert.equal(g.bagCount(id),1);assert.equal(g.bagCount('meteorite'),0);
+  }
+  g.META.equip.relic='starguard';g.P.mp=0;
+  const hp=g.P.hp;g.landMeteor({x,y});assert.equal(g.P.hp,hp);assert.equal(g.P.mp,12);
+  g.META.equip.relic='starheart';g.META.equip.blade='starmaul';g.computeMods();g.P.aim=0;
+  g.holdStrike(1.2);g.releaseStrike();assert.equal(g.G.meteors.length,3);
+  const e=g.spawnBoss('wolfking',x+30,y);
+  for(let i=0;i<2;i++)g.hitEnemy(e,1,{melee:true,forceCrit:true});
+  assert.equal(g.G.meteors.length,4);
+  g.tickMeteors(1);assert.equal(g.P.hp,hp);assert.equal(g.G.craters.length,0);
+  g.P.swing=null;g.P.swingCd=0;g.META.equip.blade='starbow';g.computeMods();
+  g.P.focus=1.05;g.shootHand();g.updateBullets(.02);
+  assert.equal(g.G.meteors.length,1);
+});
+
+test('每条元素分支新增两种独立敌人，首胜前后刷新、图鉴和化形同步',()=>{
+  const g=start();
+  for(const [boss,key,ids] of [['stormbird','thunderwood',['sparkhare','bellbud']],['jiao','riverbed',['surgeotter','pearlclam']],
+     ['frost','rime',['rimewolf','snowbell']],['kiln','cinder',['blazeboar','sunbud']]]){
+    assert.ok(ids.every(id=>!g.wildUnlocked(id)));
+    win(g,boss);
+    for(const id of ids){
+      assert.ok(g.wildPool(key).includes(id));assert.ok(g.codexLocations(id).includes('已解锁'));
+      assert.ok(runInContext('!!FORM_ATTACKS.'+id,g));
+      const foe=g.spawnEnemy(id,g.P.x+70,g.P.y);g.drawCreature(foe);g.killEnemy(foe);
+    }
+  }
+});

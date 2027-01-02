@@ -7,7 +7,7 @@ function terrainKey(id,parent){
 }
 var surfaceWind=null, passageMotion=null;
 var REALMS={
-  surface:{name:'刃山',ground:'#a0b0ad',glow:'#ffdb97',biomes:BIOME_KEYS,hint:'找洞口下探，乘风登岛 · 研发机关枢纽后建造跨境门'},
+  surface:{name:'刃山',ground:'#70837c',glow:'#ffdb97',biomes:BIOME_KEYS,hint:'找洞口下探，乘风登岛 · 研发机关枢纽后建造跨境门'},
   cave:{name:'洞口',ground:'#687383',glow:'#acffeb',biomes:[],salt:0x1c956a3b,hint:'看岩壁上的矿纹，用镐锤打通洞室'},
   sky:{name:'空岛',ground:'#bcc8c2',glow:'#fff0bb',biomes:[],salt:0x4bb321e9,hint:'御风消耗体力，落地恢复 · 沿垂云藤返回'},
   ash:{name:'焚界',ground:'#9e7865',glow:'#ffb267',biomes:[],salt:0x290d17cb,hint:'熔池灼身，绕开亮红的地火'},
@@ -100,12 +100,12 @@ function selectRealmSave(sv, target, parent='surface'){
   const from=terrainKey(current,sv.caveFrom),dest=terrainKey(target,parent);
   if(from===dest)return sv;
   var layers=Object.assign({},sv.layers);
-  layers[from]={cuts:sv.cuts,seed:sv.seed,caverns:sv.caverns,ob:sv.ob,dead:sv.dead,ndead:sv.ndead,builds:sv.builds,vis:sv.vis,
+  layers[from]={craters:sv.craters,cuts:sv.cuts,seed:sv.seed,caverns:sv.caverns,ob:sv.ob,dead:sv.dead,ndead:sv.ndead,builds:sv.builds,vis:sv.vis,
     opened:sv.opened,bd:g.bd};
   var base=layers.surface?layers.surface.seed:sv.seed^REALMS[current].salt;
   var next=layers[dest] || {seed:(base^REALMS[target].salt^REALMS[parent].salt)||1,ob:3,caverns:target==='cave'};
   delete layers[dest];
-  return Object.assign({},sv,{v:2,realm:target,caveFrom:parent,layers:layers,cuts:next.cuts,
+  return Object.assign({},sv,{v:2,realm:target,caveFrom:parent,layers:layers,craters:next.craters,cuts:next.cuts,
     seed:next.seed,caverns:next.caverns,ob:next.ob,dead:next.dead,ndead:next.ndead,builds:next.builds,vis:next.vis,
     opened:next.opened,g:Object.assign({},g,{bd:next.bd||[]})});
 }
@@ -663,8 +663,7 @@ function drawRealmPassages(){
       for(var k=0;k<11;k++){
         var u=(G.t*(moving?1.5:.63)+k/11)%1, a=G.t*5+k*2.4, r=15+u*26;
         ctx.globalAlpha=1-u*.82;
-        ctx.strokeStyle=k%2?'#fffdd7':'#e2fffd';
-        ctx.beginPath();ctx.ellipse(0,-u*top,r,5+u*6,-.18,a,a+4.8);ctx.stroke();
+        dab(ctx,0,-u*top,r,6+u*7,k%2?'#fffdd754':'#e2fffd85',-.18);
         var lx=r*Math.cos(a),ly=Math.sin(a)*7-u*top;
         realmPoly([[lx,ly],[lx+4,ly-5],[lx+10,ly-5],[lx+6,ly]],k%2?'#a94925':'#e5bd5c');
       }

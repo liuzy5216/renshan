@@ -10,10 +10,10 @@ const OMENS={
   百草生:{hint:'采药增收',lands:['surface','cave','sky']},
   星落:{lands:['surface','sky','ash']},
   机潮:{hint:'机械兽出没',boss:'clocklord',foes:MACHINES},
-  霜狩:{hint:'霜棱灵结群',boss:'frost',lands:['surface','sky'],foes:['iceling']},
-  火羽雨:{hint:'焰心鬼出没',boss:'flame',lands:['surface','ash'],foes:['flare']},
-  回澜:{hint:'洄潮灵出没',boss:'whale',lands:['surface','tide'],foes:['eddy']},
-  雷鸣:{hint:'鸣电隼出没',boss:'stormbird',lands:['surface','sky'],foes:['volta']}
+  霜狩:{hint:'霜棱灵结群',boss:'frost',lands:['surface','sky'],foes:['iceling','rimewolf','snowbell']},
+  火羽雨:{hint:'焰心鬼出没',boss:'flame',lands:['surface','ash'],foes:['flare','blazeboar','sunbud']},
+  回澜:{hint:'洄潮灵出没',boss:'whale',lands:['surface','tide'],foes:['eddy','surgeotter','pearlclam']},
+  雷鸣:{hint:'鸣电隼出没',boss:'stormbird',lands:['surface','sky'],foes:['volta','sparkhare','bellbud']}
 };
 const RAIDS={
   百兽围猎:{item:'beastcall',name:'引兽角',ch:'角',need:6,coins:55,seconds:75,tint:'#bb7252',
@@ -138,19 +138,24 @@ function meteorShower(){
       if((tx<ty?pickBiome(cx,py):pickBiome(px,cy))!==zone)continue;
     }
     if(wave.some(m=>hyp(m.x-x,m.y-y)<85))continue;
-    wave.push({x,y,age:-rand(0,.17),flight:rand(.47,.75),drift:drift+rand(-14,14),metal:Math.random()<.065});
+    wave.push({x,y,age:-rand(0,.17),flight:rand(.47,.75),drift:drift+rand(-14,14),metal:false});
+  }
+  if(Math.floor(G.elapsed/2)%3===0){
+    const sites=wave.filter(craterSite);
+    if(sites.length)sites[Math.floor(Math.random()*sites.length)].metal=true;
   }
   (G.meteors??=[]).push(...wave);
 }
 function tickMeteors(dt){
   const list=G.meteors??=[];
-  if(realmId==='cave'){list.length=0;return}
   for(let i=list.length-1;i>=0;i--){
-    const m=list[i];m.age+=dt;
+    const m=list[i];
+    if(!m.power&&!OMENS.星落.lands.includes(realmId)){list.splice(i,1);continue}
+    m.age+=dt;
     if(m.age>=m.flight&&!m.hit){
       m.hit=true;
-      if(m.metal)spawnDrop(m.x,m.y,'han',1,80);
-      if(hyp(P.x-m.x,P.y-m.y)<38&&clearSight(m.x,m.y,P.x,P.y))hurtPlayer(16,m.x,m.y);
+      landMeteor(m);
+      if(G.meteors!==list)return;
       for(let j=0;j<6;j++)parts.push(makePart(m.x,m.y,rand(-84,84),rand(-90,48),rand(2,4),'ember',.28));
     }
     if(m.age>m.flight+.24)list.splice(i,1);
@@ -190,9 +195,11 @@ function drawStrike(){
     const t=Math.max(0,1-m.age/m.flight),x=m.x+t*m.drift,y=m.y-t*620-groundZ(m.x,m.y);
     ctx.save();ctx.translate(x,y);
     if(!m.hit){
+      if(m.power){ctx.globalAlpha=.86;bloom(0,0,50,'#8ceeff')}
       inkShape('#ff9c5455',-10,-3,m.drift*.36,-220,10,3);
       inkShape('#ffe080',-5,0,m.drift*.21,-130,6,0);
-      bloom(0,0,36,'#ffab41');inkOval(0,0,8,11,'#fff9d1');
+      bloom(0,0,m.metal?53:36,m.power?'#62e5ff':'#ffab41');
+      inkOval(0,0,m.metal?13:8,m.metal?15:11,pigment(ctx,0,0,14,'#fff',m.power?'#bfffff':'#fff5bd',m.power?'#6189ef':'#ff6e27'));
     }else{
       const k=(m.age-m.flight)/.24;
       ctx.globalAlpha=1-k;bloom(0,0,28+42*k,'#ffaf54');

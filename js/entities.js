@@ -626,95 +626,6 @@ function doNpcTrade(tid){
   saveMeta(); metaDirty=true;
   renderBag(); renderMats(); syncHUD();
 }
-function drawQuad(e, look, col, r, ctx){
-  var gait=Math.sin(e.t*(look==='boar'?9:13))*r*(e.mode==='dash'?0.34:0.22), k;
-  // 腿
-  ctx.strokeStyle='rgba(25,23,19,0.75)'; ctx.lineWidth=Math.max(2, r*0.16); ctx.lineCap='round';
-  var legs=[[0.35,1],[0.35,-1],[-0.5,1],[-0.5,-1]];
-  for(k=0;k<4;k++){
-    var lx=legs[k][0]*r, sgn=legs[k][1], g=(k===0||k===3?gait:-gait);
-    ctx.beginPath(); ctx.moveTo(lx, sgn*r*0.35); ctx.lineTo(lx+g-r*0.12, sgn*r*0.59);
-    ctx.lineTo(lx+g+r*0.07,sgn*r*0.67); ctx.stroke();
-  }
-  // 尾
-  if(look==='fox'){
-    ctx.fillStyle=col;
-    ctx.beginPath(); ctx.ellipse(-r*1.3, Math.sin(e.t*5)*r*0.12, r*0.62, r*0.3, 0, 0, TAU); ctx.fill();
-    ctx.fillStyle='rgba(240,232,214,0.95)';
-    ctx.beginPath(); ctx.ellipse(-r*1.78, Math.sin(e.t*5)*r*0.12, r*0.2, r*0.17, 0, 0, TAU); ctx.fill();
-  } else if(look!=='boar'){
-    ctx.strokeStyle=col; ctx.lineWidth=Math.max(2, r*0.14);
-    ctx.beginPath(); ctx.moveTo(-r*0.95, 0); ctx.quadraticCurveTo(-r*1.35, Math.sin(e.t*6)*r*0.3, -r*1.55, Math.sin(e.t*6)*r*0.2); ctx.stroke();
-  }
-  // 身
-  ctx.fillStyle=col;
-  ctx.beginPath(); ctx.ellipse(-r*0.12, 0, r*0.98, r*(look==='boar'?0.66:0.52), 0, 0, TAU); ctx.fill();
-  // 逆光下的鬃毛与肩胛随步伐起伏。
-  var king=look==='wolfking';
-  ctx.fillStyle=look==='fox'?'#de884e':look==='boar'?'#614639':look==='dog'?'#a07a56':'#8d9aa7';
-  for(k=0;k<4;k++){
-    var back=(0.38-k*0.23)*r, lift=Math.sin(e.t*8+k)*0.035;
-    ctx.beginPath(); ctx.moveTo(back,-r*0.35); ctx.lineTo(back-r*0.5,(-0.51+lift)*r);
-    ctx.lineTo(back-r*0.18,-r*0.12); ctx.fill();
-  }
-  if(king){
-    // 鬃
-    ctx.fillStyle='#2a2c2e';
-    for(k=0;k<9;k++){
-      var ma=-Math.PI/2+k/8*Math.PI;
-      ctx.beginPath();
-      ctx.moveTo(r*0.45+Math.cos(ma)*r*0.35, Math.sin(ma)*r*0.5);
-      ctx.lineTo(r*0.3+Math.cos(ma)*r*0.85, Math.sin(ma)*r*(0.95+0.08*Math.sin(e.t*7+k)));
-      ctx.lineTo(r*0.45+Math.cos(ma+0.25)*r*0.35, Math.sin(ma+0.25)*r*0.5);
-      ctx.fill();
-    }
-  }
-  if(look==='boar'){
-    ctx.strokeStyle='rgba(20,16,12,0.7)'; ctx.lineWidth=1.4;
-    for(k=0;k<4;k++){ ctx.beginPath(); ctx.moveTo(-r*0.6+k*r*0.3, -r*0.55); ctx.lineTo(-r*0.5+k*r*0.3, -r*0.7); ctx.stroke(); }
-  }
-  // 头
-  var hr=r*(look==='boar'?0.48:0.42);
-  ctx.translate(0,Math.sin(e.t*6)*0.045*r);
-  ctx.fillStyle=col;
-  ctx.beginPath(); ctx.arc(r*0.82, 0, hr, 0, TAU); ctx.fill();
-  // 耳
-  if(look!=='boar'){
-    ctx.beginPath();
-    ctx.moveTo(r*0.78, -hr*0.6); ctx.lineTo(r*0.55, -hr*1.35); ctx.lineTo(r*0.98, -hr*0.8);
-    ctx.moveTo(r*0.78, hr*0.6); ctx.lineTo(r*0.55, hr*1.35); ctx.lineTo(r*0.98, hr*0.8);
-    ctx.fill();
-  }
-  if(king||look==='wolf'){
-    for(var side=-1;side<=1;side+=2){
-      ctx.fillStyle=king?'#f1b955':'#aab3c4';
-      ctx.beginPath(); ctx.moveTo(1.08*r,side*0.23*r); ctx.lineTo(0.31*r,side*0.49*r);
-      ctx.lineTo(0.79*r,side*0.12*r); ctx.fill();
-    }
-    if(king){
-      ctx.lineWidth=r*0.08; ctx.strokeStyle='#f9e9b7';
-      ctx.beginPath(); ctx.arc(0.43*r,0,0.21*r,1.2,5.1); ctx.stroke();
-    }
-  } else if(look==='dog'){
-    ctx.strokeStyle='#a53123'; ctx.lineWidth=r*0.16;
-    ctx.beginPath(); ctx.moveTo(0.43*r,-0.38*r);ctx.lineTo(0.43*r,0.38*r);ctx.stroke();
-    ctx.fillStyle='#ffd67e';ctx.beginPath();ctx.arc(0.43*r,-0.23*r,r*0.075,0,TAU);ctx.fill();
-  }
-  // 吻
-  ctx.fillStyle=(look==='fox')?'rgba(240,232,214,0.95)':'rgba(25,23,19,0.55)';
-  ctx.beginPath(); ctx.ellipse(r*1.18, 0, r*(look==='boar'?0.24:0.22), r*(look==='boar'?0.22:0.14), 0, 0, TAU); ctx.fill();
-  if(look==='boar'){
-    ctx.strokeStyle='rgba(240,232,214,0.95)'; ctx.lineWidth=2;
-    ctx.beginPath(); ctx.moveTo(r*1.1, -r*0.18); ctx.quadraticCurveTo(r*1.35, -r*0.3, r*1.3, -r*0.45); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(r*1.1, r*0.18); ctx.quadraticCurveTo(r*1.35, r*0.3, r*1.3, r*0.45); ctx.stroke();
-  }
-  // 眼
-  ctx.fillStyle=king?'#fa6348':'#ffe8af';
-  for(var eye=-1;eye<=1;eye+=2){
-    ctx.beginPath(); ctx.ellipse(r*0.92,eye*hr*0.4,Math.max(1.5,r*0.11),Math.max(0.8,r*0.048),eye*-0.6,0,TAU); ctx.fill();
-  }
-  ctx.lineCap='butt';
-}
 function drawBlobBoss(e, look, col, r, ctx){
   var k;
   if(look==='flame' || look==='frost'){
@@ -849,9 +760,9 @@ function drawMonster(e, ctx){
   ctx.translate(0, -hop*34);
   ctx.rotate(f);
   if(e.mode==='crouch') ctx.scale(0.88, 1.12);
-  if(OUTLAND[look])drawOutlander(ctx,e,look,r);
+  if(RUSH_BEASTS.has(look)||['dog','fox','wolf','boar','wolfking'].includes(look))paintedAnimal(ctx,e,look,r,f);
+  else if(OUTLAND[look])drawOutlander(ctx,e,look,r);
   else if(REALM_SKINS[look]) drawRealmCreature(ctx,e,look,col,r);
-  else if(look==='dog'||look==='fox'||look==='wolf'||look==='boar'||look==='wolfking') drawQuad(e, look, col, r, ctx);
   else if(look==='serpent'){
     ctx.fillStyle=col;
     ctx.beginPath(); ctx.ellipse(0, 0, r*1.15, r*0.78, 0, 0, TAU); ctx.fill();
@@ -1752,6 +1663,9 @@ function hitEnemy(e, dmg, opts){
   if(G.auraDmg) dmg*=1+G.auraDmg;
   var isCrit = opts?.forceCrit || (G.mods.crit>0 && Math.random()<G.mods.crit*(opts?.rend?2:1));
   if(e.type==='boss'&&e.hp<e.maxHp*.25&&wearing('king'))isCrit=true;
+  if(isCrit&&opts?.melee&&G.t>=(G.starReady||0)&&starEquipped('starheart')){
+    G.starReady=G.t+3;callStar(e.x,e.y,G.mods.dmg*1.25);
+  }
   if(isCrit) dmg*=1.8;
   if(e.type==='boss'&&wearing('kingSeal'))dmg*=1.12;
   if(isCrit&&wearing('moonSeal')&&G.t>=G.moonReady&&G.powerReady>G.t){
@@ -2112,11 +2026,11 @@ function updateEnemies(dt){
     } else if(e.type==='bat'||e.type==='geode'||e.type==='crane'||e.type==='kite'||e.type==='wick'||
        e.type==='salamander'||e.type==='ray'||e.type==='jelly'||e.type==='moth'||e.type==='thorn'){
       realmFoeAI(e, dt, d, Math.atan2(uy,ux), mx, my, spd);
-    } else if(e.type==='driller'||e.type==='brassbug'||e.type==='charger' || e.type==='boar' || e.type==='minotaur'){
+    } else if(RUSH_BEASTS.has(e.type)||e.type==='driller'||e.type==='brassbug'||e.type==='charger' || e.type==='boar' || e.type==='minotaur'){
       e.cd-=dt;
       if(e.mode==='walk'){
         e.x+=mx*spd*0.55*dt; e.y+=my*spd*0.55*dt;
-        if(d<360 && e.cd<=0 && e.los!==false){ e.mode='wind'; e.windT=(e.type==='minotaur'?.52:.62);
+        if(d<360 && e.cd<=0 && e.los!==false){ e.mode='wind'; e.windT=e.type==='sparkhare'?.32:e.type==='minotaur'?.52:.62;
           e.dashAngle=shotAngle(e,P);e.chargeLength=clamp(d+88,180,420); }
       } else if(e.mode==='wind'){
         e.windT-=dt;
@@ -2135,7 +2049,13 @@ function updateEnemies(dt){
           parts.push(makePart(e.x,e.y,rand(-30,30),rand(-30,30),rand(3,6),'ink',0.3));
           if(e.type==='minotaur'){ e.slowT=Math.max(e.slowT, 1.8); pushText(e.x, e.y-e.r-14, 0, '晕！', 13, false); }
         }
-        if(e.dashT<=0){ e.mode='walk'; e.cd=1.5; }
+        if(e.dashT<=0){
+          if(RUSH_BEASTS.has(e.type)){
+            const row=ELEMENTS[e.type];
+            foeVolley(e,e.dashAngle+Math.PI,row[11],row[12],row[13],row[9],{frost:e.type==='rimewolf'});
+          }
+          e.mode='walk';e.cd=1.5;
+        }
       }
     } else if(OUTLAND[e.type]){
       frontierAI(e,dt,d,ux,uy,mx,my,spd);
@@ -2336,6 +2256,7 @@ function updateBullets(dt){
         if(e.dead || b.hit.has(e.id) || Math.abs(e.x-b.x)>=e.r+b.r) continue;
         if(hyp(e.x-b.x, e.y-b.y) < e.r+b.r){
           b.hit.add(e.id);
+          if(b.starShot){b.starShot=false;callStar(e.x,e.y,b.dmg*.89)}
           // 同一轮的分裂弹对同一目标递减，穿过多个敌人仍分别计算首发伤害。
           const repeats=b.volley?.get(e.id)||0;
           if(b.volley)b.volley.set(e.id,repeats+1);

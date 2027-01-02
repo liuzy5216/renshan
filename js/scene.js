@@ -79,56 +79,74 @@ function drawWeather(title){
 function wanderer(color,face,stride,bob,role){
   const hero=!role;
   const coat=hero?({storm:'#162131',gale:'#0a413e',flame:'#752722',frost:'#466385',forge:'#6d412b',moon:'#403263',grove:'#2b6239',horus:'#155361',gearborn:'#5b352b',porcelain:'#30577c'})[currentHero()?.trait]||'#0d1b26':color;
+  const id=hero?currentHero()?.trait:null,metal=id==='gearborn'||id==='porcelain';
+  const dark='#08161e',silk=hero?(id==='frost'?'#ccebf0':'#a12316'):'#70604a';
+  const rim=metal?(id==='porcelain'?'#ccedea':'#e6ae67'):role==='guide'?'#e5e2d5':hero?'#768e91':color;
+  const s=Math.sin(G.t*4)*3+stride;
   ctx.save();ctx.scale(face,1);
-  for(let i of [-1,1]){
-    const x=i*(5+stride);
-    inkShape('#16222c',i*4-4,-14,i*4+4,-14,x+2,-3,x+6,-1,x+5,1,x-3,1);
+  if(!hero)ctx.scale(.91,.91);
+  for(const side of [-1,1]){
+    const x=side*(5+stride);
+    inkShape(dark,side*3-4,-26,side*3+4,-26,x+3,-4,x+8,-2,x+6,0,x-4,0,x-3,-8);
+    inkShape('#443c35',x-3,-12,x+3,-14,x+3,-11,x-3,-10);
   }
   ctx.translate(0,-bob);
-  inkShape(coat,-10,-32,5,-34,11,-26,8,-20,16,-5,6,-9,2,-4,-8,-5,-20,-1,-13,-15);
-  inkShape('#07141ba6',-10,-30,0,-17,-6,-7,-17,-3,-12,-15);
-  inkShape('#e1edf455',-10,-31,-2,-32,5,-17,0,-21,-12,-6,-5,-22);
-  inkShape('#0d151f',-11,-32,-2,-28,-9,-16,-16,-14);
-  inkShape('#ebe3c7',-9,-21,9,-22,8,-19,-10,-18);
-  inkShape(hero?color:'#e4b160',-8,-21,9,-22,8,-20,-8,-19,-11,-9);
-  inkOval(1,-38,8.5,10,'#101821');
-  inkShape('#ffd99b',2,-39,9,-39,8,-34,5,-33);
-  inkShape('#14212b',3,-37,10,-38,5,-35);
-  const lineage=hero?currentHero()?.trait:null;
-  if(lineage==='gearborn'||lineage==='porcelain'){
-    const enamel=lineage==='gearborn'?'#d59657':'#cee9ed';
-    inkShape(enamel,-11,-45,1,-52,13,-45,11,-32,-8,-32);
-    inkShape('#0b2432',-4,-42,13,-42,11,-36,-4,-37);
-    inkOval(6,-39,3,2,'#82ffda');inkOval(-10,-39,6,6,'#273943');inkOval(-10,-39,3,3,enamel);
-    inkShape(enamel,-15,-28,-6,-28,-3,-20,-13,-19);
-  }else if(lineage==='horus'){
-    inkShape('#275273',-12,-34,-10,-46,1,-51,10,-44,11,-36,-2,-31);
-    inkShape('#eab55a',5,-39,17,-38,15,-31,12,-35,4,-35);
-    inkOval(5,-42,3,1.8,'#ffedbc');
-  }else if(hero&&lineage!=='storm'){
-    drawHeaddress(lineage,color);
-  }else if(role==='guide'){
-    inkShape('#fbf1dc',0,-36,8,-35,5,-19,1,-25);
-    inkOval(0,-46,7,5,'#eff2dc');
-  }else if(role==='smith'){
-    inkShape('#b5452d',-8,-43,9,-42,8,-38,-10,-40,-16,-36);
-  }else{
-    inkOval(0,-41,21,5,'#07151c');
-    inkShape('#182832',-23,-41,-5,-52,1,-55,23,-42,11,-40,-10,-40);
-    inkShape('#577076',-23,-41,0,-55,-8,-44,2,-53,-2,-43);
-    inkShape('#e5d6ae',-23,-41,-5,-52,1,-55,14,-47,0,-52,-17,-41,16,-43,23,-42,2,-40);
-    inkShape('#0b1f27',-10,-43,-6,-47,-8,-43);
+  // 背披以肩为支点，腰下的散摆随步幅展开。上身轻微前俯。
+  mass(ctx,dark,0,-52,-11,-48,[-12,-27,-28-s,-10],-20,-13,-27,-6,-13,-10,-18,-3,3,-13,8,-29);
+  mass(ctx,coat,-6,-49,[-11,-23,-26-s,-12],-16,-15,-18,-9,-3,-16,1,-41);
+  mass(ctx,'#afc6bc37',-8,-47,[-12,-24,-22,-16],-11,-23,-8,-20,-3,-36);
+  inkShape(dark,-4,-52,11,-48,10,-39,6,-31,16,-12,7,-16,6,-10,-1,-14,-10,-9,-6,-31,-13,-45);
+  inkShape(coat,-9,-47,1,-52,10,-47,6,-33,0,-31,-7,-36);
+  inkShape('#d9ceb1ad',-2,-50,7,-47,3,-38,2,-43);
+  inkShape(coat,-3,-30,5,-30,9,-18,5,-20,3,-13,1,-22,-4,-15);
+  for(let i=0;i<4;i++)inkShape('#71868740',i*3-6,-30,i*4-10,-14-i%2*5,i*3-4,-24);
+  inkShape('#67352a',-8,-34,7,-35,8,-30,-8,-29);
+  inkShape('#d4ad6a',-7,-34,7,-35,3,-33,-7,-32);
+  inkShape(dark,-12,-46,-5,-43,-9,-29,-2,-27,-8,-23,-16,-26);
+  inkShape(coat,-12,-46,-6,-44,-12,-29,-14,-27);
+  inkShape(rim,-12,-46,-5,-49,-9,-46,-14,-39);
+  inkShape(dark,8,-46,12,-45,16,-31,11,-25,7,-26,10,-32);
+  inkShape('#ab8460',12,-30,15,-31,14,-26,10,-25);
+  if(role==='merchant'||role==='smith'){
+    inkShape('#553225',-16,-49,-8,-44,-11,-26,-19,-28);
+    inkShape('#cf9859',-18,-46,-9,-42,-10,-40,-19,-44);
   }
+  ctx.save();ctx.translate(1,-15);
+  inkShape(dark,-7,-35,-7,-46,-1,-50,6,-49,8,-43,7,-34,0,-32);
+  inkShape('#c6936d',3,-43,8,-42,9,-38,7,-38,6,-34,2,-35);
+  inkShape(dark,-3,-41,9,-41,6,-39,2,-39,1,-35,-8,-31);
+  if(metal){
+    const bronze=id==='gearborn'?'#975e35':'#638a97';
+    inkShape(bronze,-8,-34,-10,-45,-4,-51,3,-51,10,-45,8,-34,5,-31,1,-36);
+    inkShape(rim,-10,-45,-4,-52,4,-51,10,-45,-1,-49,-4,-42);
+    inkShape(dark,-2,-44,10,-43,9,-39,4,-40,6,-34,3,-35);
+    inkShape('#9dfaff',2,-42,9,-42,5,-40);
+    inkShape('#352c28',-7,-42,-2,-39,1,-32,-7,-36);
+    inkShape(rim,-9,-44,-6,-41,-4,-30,-7,-33);
+    for(const j of [-1,1])inkShape(bronze,j*6,-45,j*13-3,-56,j*9,-49,j*7,-41);
+  }else if(id==='horus'){
+    inkShape('#214052',-10,-34,-9,-46,1,-52,10,-44,9,-36,-1,-30);
+    inkShape('#d5aa5e',3,-40,15,-38,16,-33,12,-35,6,-35);
+    inkShape('#fff1b8',1,-44,7,-42,5,-41);
+  }else if(hero&&id!=='storm'){
+    drawHeaddress(id,color);
+  }else if(role==='guide'){
+    inkShape('#b2b3a6',-9,-29,-7,-46,-2,-51,5,-49,8,-43,2,-45,-3,-37);
+    inkShape('#f6ebcb',1,-37,9,-37,6,-23,5,-27,1,-20,3,-31);
+    inkOval(-1,-51,4,3,'#d2cdbb');
+  }else{
+    mass(ctx,dark,-23,-39,-3,-51,1,-53,23,-42,[4,-39,-23,-39]);
+    mass(ctx,'#425051',-22,-40,-2,-52,0,-53,17,-45,3,-47,-10,-42,-7,-46);
+    inkShape('#c5b089',-24,-39,-2,-53,1,-53,20,-44,1,-51,-15,-41,23,-43,19,-41);
+    inkShape('#687b76',-12,-43,0,-51,-6,-43);
+  }
+  ctx.restore();
   if(hero){
-    const s=Math.sin(G.t*6)*4;
-    inkShape(lineage==='flame'?'#a5201b':coat,-8,-35,10,-33,7,-27,-8,-29,-22,-25+s,-39,-32+s,-55,-24,-42,-36+s,-27,-33+s);
-    inkShape(lineage==='storm'?'#f14526':color,-9,-35,8,-33,3,-30,-11,-32,-27,-29+s,-43,-35+s,-26,-32+s);
-    inkShape(color,-8,-31,-27,-20+s,-39,-22+s,-57,-13+s,-41,-25+s,-28,-22+s);
-    inkOval(3,-30,2,2,color);
-    drawWornGear(lineage);
-  }else if(role==='merchant'){
-    inkShape('#67422b',-17,-35,-8,-34,-10,-13,-18,-15);
-    inkShape('#deb76b',-20,-34,-8,-36,-7,-32,-20,-31);
+    mass(ctx,silk,-1,-50,[-17,-50,-28,-44+s],[-38,-41+s,-53,-48+s],[-42,-40+s,-30,-41+s],-36,-38+s,[-18,-44+s,-4,-47]);
+    mass(ctx,'#d03e20',-2,-52,[-20,-47,-32,-52+s],[-46,-56+s,-62,-45+s],[-46,-53+s,-34,-50+s],[-17,-44+s,0,-50]);
+    inkShape(silk,-8,-52,7,-51,9,-46,-5,-48,-12,-46);
+    inkShape('#ed6635',-9,-51,6,-50,-5,-49);
+    ctx.save();ctx.translate(0,-12);ctx.scale(.83,1.06);drawWornGear(id);ctx.restore();
   }
   ctx.restore();
 }
@@ -193,33 +211,21 @@ function lantern(x,y){
   ctx.fillStyle='#44242a';ctx.fillRect(-6,10,12,3);ctx.fillRect(-6,33,12,3);ctx.restore();
 }
 function conifer(x,y,r,seed,snow){
-  ctx.save();ctx.translate(x,y);ctx.scale(r/30,r/30);
-  // 积雪与背光的松针分层，地面投影统一在 drawSunShadows 绘制。
-  inkShape('#18262d',-13,4,-6,-17,-4,-99,3,-97,6,-14,15,4,2,0,-3,5);
-  for(let i=0;i<6;i++){
-    const v=-18-i*16,b=53-i*6.4,off=Math.sin(seed*14+i*69)*6;
-    for(let sign of [-1,1]){
-      const n=b*sign;
-      inkShape(i%2?'#102830':'#172e37',off,v-37,n*.75,v-9,n,v-5,n*.75,v-4,n*.84,v+1,n*.43,v-1,n*.48,v+4,off-sign*6,v-2);
-      inkShape(sign===-1?'#385a5e':'#24444a',off,v-32,n*.63,v-14,n,v-7,n*.51,v-9,n*.63,v-5,n*.24,v-10,off,v-6);
-      for(let l=1;l<=9;l++){
-        const u=(.1+l*.085), h0=v-20+u*18, h1=h0+3+Math.sin(seed*31+l*27+i)*6;
-        inkShape(l%3?'#1a3540':'#24424b',n*u-4,h0-7,n*u+4,h0-7,n*u+sign*6,h1);
-      }
-      if(snow)inkShape('#c4d6d4',off,v-35,n*.57,v-16,n,v-7,n*.7,v-9,n*.35,v-12,n*.56,v-10,off,v-20);
-    }
-  }
-  ctx.restore();
+  canopy(x,y-r*.54,r,true,snow,seed||0);
 }
 function drawRelief(w){
   if(w.strata)return drawStrata(w);
   if(w.ridge){drawRidge(w);return}
   const k=w.k,p=obCenter(w), r=w.r;
+  if(k==='bush'||k==='grove'){
+    uprightAt(p.x,p.y);
+    canopy(0,0,r||w.w/2,false,false,w.seed||0);return;
+  }
   if(k==='pine'||k==='snowpine'){
     uprightAt(p.x,p.y);
     conifer(0,0,r,w.seed,k==='snowpine'||realmId==='sky');return;
   }
-  if(k==='deadtree'||k==='bamboo'||k==='grove'){
+  if(k==='deadtree'||k==='bamboo'){
     uprightAt(p.x,p.y);
     const dead=k==='deadtree';
     for(let j=-2;j<=2;j++){
@@ -237,11 +243,17 @@ function drawRelief(w){
     const magma=k==='basalt',ice=k==='drift';
     uprightAt(p.x,p.y);
     ctx.scale(r/36,r/36);
-    inkShape(ice?'#91b2c2':'#132834',-37,-14,-22,-40,2,-54,27,-37,36,-5,20,11,-10,14,-31,6);
-    inkShape(ice?'#c1d1d9':'#2b424a',-35,-14,-21,-40,-1,-52,3,-32,-8,9,-26,4);
-    inkShape(ice?'#e8f5ff':magma?'#904038':'#617676',-35,-16,-22,-42,0,-55,27,-37,8,-34,-12,-22,-13,-30);
-    inkShape(magma?'#fa7940':'#b5caca',-26,-35,-22,-43,1,-55,11,-47,-3,-49);
-    inkShape(magma?'#ff8846':'#41575e',16,-29,22,-20,12,-13,12,1,8,-11,18,-20);
+    const light=ice?'#eefaff':magma?'#c48358':'#99a9a4',mid=ice?'#739caf':magma?'#683733':'#405461';
+    const face=pigment(ctx,-9,-31,49,light,mid,'#142332');
+    inkShape(face,-35,3,-32,-25,-16,-42,8,-47,23,-31,34,-9,22,11,-12,9);
+    inkShape('#10202cd9',-11,8,0,-14,-5,-13,5,-34,17,-39,28,-30,38,1,11,10);
+    inkShape(light,-33,-17,-29,-31,-15,-44,8,-47,20,-36,1,-37,-14,-27,-12,-35);
+    inkShape(mid,12,-14,22,-31,34,-13,27,-19,15,0,18,-12);
+    inkShape('#a9b9ac88',-31,-21,-14,-26,-21,-14,-16,-15,-31,1);
+    for(let j=0;j<13;j++){
+      const x=sj(w,j)*35-25,y=-42+Math.abs(x+9)*.5+sj(w,j+11)*7;
+      inkShape(ice?'#e4ffff':magma?'#da6949':j%2?'#778359':'#385344',x,y,x+8,y-3,x+6,y+1,x-3,y+3);
+    }
     if(magma){ctx.globalAlpha*=.4;bloom(14,-14,28,'#ff8e42')}
     return;
   }
@@ -415,7 +427,7 @@ function drawMountain(){
     W=sw/z;H=sh/(z*PITCH);
     cam.x=cx+(sw-W)/2;cam.y=cy+(sh-H)/2-groundZ(P.x,P.y);
     ctx.scale(z,z*PITCH);ctx.translate(-cam.x,-cam.y);
-    drawGroundWorld();drawDecals();
+    drawGroundWorld();drawDecals();drawCraters();
     for(const b of builds)if(BUILDS[b.type]?.floor&&visible(b.x,b.y)&&canSee(b.x,b.y)){
       ctx.save();ctx.translate(0,-groundZ(b.x,b.y));drawBuildBody(b,1);ctx.restore();
     }
@@ -507,13 +519,14 @@ function drawMountain(){
 const groundTiles=new Map();
 function drawTerrainInk(ch){
   const x=ch.cx*CHUNK, y=ch.cy*CHUNK;
-  if(x>cam.x+W||x+CHUNK<cam.x||y>cam.y+H||y+CHUNK<cam.y)return;
-  const key=realmId+':'+SEED+':'+ch.cx+','+ch.cy;
+  const pad=realmId==='surface'?96:0;
+  if(x>cam.x+W+pad||x+CHUNK+pad<cam.x||y>cam.y+H+pad||y+CHUNK+pad<cam.y)return;
+  const key=realmId+':'+SEED+':'+ch.cx+','+ch.cy+':'+ch.biome;
   let tile=groundTiles.get(key);
   if(!tile){
     if(groundTiles.size>=18)groundTiles.delete(groundTiles.keys().next().value);
     tile=document.createElement('canvas');
-    tile.width=CHUNK; tile.height=CHUNK;
+    tile.width=tile.height=CHUNK+2*pad;
     const g=tile.getContext('2d');
     const [ink,light,accent]={
       surface:['#203844','#effbf5','#ae321a'],sky:['#3b6894','#fffaec','#bc7725'],
@@ -522,6 +535,9 @@ function drawTerrainInk(ch){
     }[realmId];
     let index=246;
     const roll=()=>crand(ch.cx,ch.cy,index++);
+    if(realmId==='surface'){
+      g.save();g.translate(pad,pad);paintMeadow(g,ch,roll);g.restore();
+    }else{
     function brush(u,v,w,h,color,alpha){
       g.fillStyle=color;g.globalAlpha=alpha;
       g.beginPath();
@@ -553,9 +569,10 @@ function drawTerrainInk(ch){
         }
       }
     }
+    }
     groundTiles.set(key,tile);
   }
-  ctx.drawImage(tile,x,y);
+  ctx.drawImage(tile,x-pad,y-pad);
 }
 
 function terrainCircle(x,y,r){
@@ -596,8 +613,11 @@ function drawWornGear(id){
   const eq=META.equip,metal={robe_cloth:'#ceb89a',robe_vine:'#8ca755',armor_bronze:'#d5874f',
     armor_meteor:'#5d7091',armor_jade:'#42dba8',mail:'#8297ad',veil:'#87cfcc',armor_frost_core:'#87cdf6'};
   if(id==='gearborn'){
-    inkShape('#d9a466',-9,-47,-8,-60,-5,-60,-5,-47,5,-47,6,-58,9,-58,9,-46);
-    inkOval(-7,-60,3,3,'#ff9049');
+    for(let i=0;i<3;i++){
+      const x=-17+i*2,y=-32+i*4;
+      inkShape('#966138',x,y,x+12,y+2,x+9,y+6,x-3,y+4);
+      inkShape('#ecc487',x,y,x+12,y+2,x+1,y+1);
+    }
   }
   if(id==='porcelain')for(const s of [-1,1])inkShape('#dcfbff',s*11,-46,s*21,-57,s*16,-38,s*10,-33);
   if(id==='horus')inkOval(-1,-54,7,7,'#f0b64f');
@@ -621,11 +641,11 @@ function carryWeapon(face,bob,behind){
   const type=G.mods.wtype||'blade',back=['bow','axe','pick','hammer'].includes(type);
   if(behind!==back)return;
   ctx.save();ctx.scale(face,1);ctx.translate(0,-bob);
-  if(back){ctx.translate(-4,-6);ctx.rotate(-2.05)}
+  if(back){ctx.translate(-4,-14);ctx.rotate(-2.05)}
   else if(type==='tome'||type==='blink'){
     ctx.translate(18,-30+Math.sin(G.t*4)*4);ctx.rotate(type==='blink'?-1.24:-.24);
   }else if(type==='spear'||type==='glaive'){ctx.translate(17,-12);ctx.rotate(-1.43)}
-  else{ctx.translate(7,-16);ctx.rotate(2.83)}
+  else{ctx.translate(10,-26);ctx.rotate(2.83)}
   ctx.scale(.66,.66);
   drawWeaponShape(type,type==='blade'?54:78,META.equip.blade);
   ctx.restore();

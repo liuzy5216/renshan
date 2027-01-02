@@ -9,7 +9,16 @@ const REGIONS={
   cinder:{name:'烬花谷',detail:'ember',tint:[207,73,36,.23],boss:['flame','kiln'],plant:'firebud',material:'烬花',foes:'boar salamander flare flare wick'}
 };
 const REGION_KEYS=Object.keys(REGIONS);
+const RUSH_BEASTS=new Set(['sparkhare','surgeotter','rimewolf','blazeboar']);
 const ELEMENTS={
+  sparkhare:['奔雷兔','雷须','闪身撞','#cfadff','thunderwood',31,164,14,14,'gold','push',2,.28,329],
+  bellbud:['悬铃兰妖','铃瓣','电铃阵','#b78cff','thunderwood',60,65,21,17,'gold','hunt',8,TAU/8,184],
+  surgeotter:['踏浪獭','浪尾','破浪扑','#51e6e4','riverbed',43,121,16,15,'water','drain',3,.32,248],
+  pearlclam:['镜珠蚌','虹贝','珠潮','#72edc4','riverbed',72,51,22,18,'water','drain',3,.17,301],
+  rimewolf:['霜鬃狼','寒鬃','裂冰撕咬','#bdeeff','rime',52,130,19,18,'frost','slow',4,.35,301],
+  snowbell:['雪灯水母','雪灯芯','霜幕','#91cafa','rime',39,96,18,15,'frost','slow',7,.21,194],
+  blazeboar:['熔背豚','炽牙','熔甲突击','#ff994b','cinder',68,105,21,20,'ember','burn',5,.28,209],
+  sunbud:['焚阳葵','日葵籽','日轮散华','#ffb346','cinder',48,66,20,17,'ember','burn',10,TAU/10,192],
   volta:['鸣电隼','电羽','雷翎连射','#c69aff','thunderwood',34,146,14,14,'gold','hunt',3,.13,386],
   eddy:['洄潮灵','潮眼','回潮','#62e7de','riverbed',45,103,17,13,'water','drain',6,TAU/6,213],
   iceling:['霜棱灵','冰棱','碎霜','#98e8ff','rime',49,101,18,16,'frost','slow',5,.28,268],
@@ -40,7 +49,12 @@ for(const [id,[name,loot,skill,color,key,hp,speed,r,dmg,col,fx,count,spread,velo
   BEASTCOL[id]=color;
   ETYPES[id]={hp,speed,r,dmg,tier:1,xp:8};
   FORM_ATTACKS[id]=salvo(skill,.71,count,spread,col,fx,velocity,7);
-  const land={volta:'sky',eddy:'tide',flare:'ash'}[id];
+  if(RUSH_BEASTS.has(id)){
+    FORM_ATTACKS[id]=claw(skill,.65,85,fx,128);
+    OUTLAND[id][10]=p=>soulLunge(p,225,2.8,fx,true);
+  }
+  if(!BIOMES[key].foes.includes(id))BIOMES[key].foes.push(id);
+  const land={thunderwood:'sky',riverbed:'tide',cinder:'ash'}[key];
   if(land)for(const biome of REALMS[land].biomes)BIOMES[biome].foes.push(id);
 }
 for(const [id,name,ch,cost,stats,desc] of [
@@ -96,9 +110,17 @@ function elementAttack(e,dt,d,ux,uy,spd){
   const [, , , , , , , , ,col,,count,spread,speed]=ELEMENTS[e.type];
   kiteMove(e,dt,d,ux,uy,spd);
   e.cd-=dt;
-  if(!e.los||e.cd>0||d>465)return;
+  if(e.los===false||e.cd>0||d>465)return;
   const aim=aimedShot(e,d);
-  if(e.type==='volta'){
+  if(e.type==='bellbud'||e.type==='sunbud'){
+    foeVolley(e,e.t,count,spread,speed,col);
+    e.cd=e.type==='sunbud'?2.6:2.2;
+  }else if(e.type==='pearlclam'){
+    foeVolley(e,aim,count,spread,speed,col,{r:9});
+    e.burst=!e.burst;e.cd=e.burst?.31:2.75;
+  }else if(e.type==='snowbell'){
+    foeVolley(e,aim,count,spread,speed,col,{frost:true,r:5});e.cd=2.65;
+  }else if(e.type==='volta'){
     foeVolley(e,aim,1,0,speed,col);
     e.burst=((e.burst||0)+1)%count;e.cd=e.burst ? .15 : 2.2;
   }else{
@@ -109,17 +131,51 @@ function elementAttack(e,dt,d,ux,uy,spd){
 }
 function drawElement(g,id,t,color,poly,oval){
   const dark='#1a2c42';
-  if(id==='volta'){
+  const light='#f9f4d3';
+  if(id==='pearlclam'){
+    for(let i=-3;i<=3;i++){
+      const a=i*.42;
+      g.save();g.rotate(a);
+      poly('#16343e',.59,0,-.58,-.51,-1.38,-.18,-1.16,.33,-.4,.47);
+      poly('#427977',.23,.09,-1.36,-.18,-.96,.21);
+      poly('#91b6a7',-.36,.11,-1.36,-.18,-1.19,.02);g.restore();
+    }
+    poly(dark,1.13,0,-.12,-.9,-.51,0,-.18,.9);
+    oval(.19,0,.34,.34,pigment(g,.19,0,.36,'#ffffff','#bee4db','#3a656c'));
+    for(const s of [-1,1])poly('#8bad9b',.55,.42*s,1.29,.25*s,.78,.66*s,-.66,1.04*s);
+    return;
+  }else if(id==='bellbud'||id==='sunbud'){
+    const sun=id==='sunbud',n=sun?10:8;
+    g.save();g.rotate(t*(sun?.42:-.52));
+    for(let i=0;i<n;i++){
+      g.rotate(TAU/n);
+      const end=1.29+.19*Math.sin(t*3+i*2);
+      poly(sun?'#60211e':'#282043',.1,-.22,.98,-.4,end+.16,-.17,1.19,-.13,end,.31,.59,.22);
+      poly(sun?'#c44e29':'#685085',.33,-.17,.91,-.31,end,-.23,.68,.18);
+      poly(color,.51,-.16,end,-.23,.86,-.05);
+      leaf(g,light,.42,.12,.41,.03,.046);
+    }
+    g.restore();
+  }else if(id==='snowbell'){
+    for(let i=-4;i<=4;i++){
+      const v=i*.19,u=-1.76+.38*Math.sin(t*3+i);
+      mass(g,i%2?'#5586ab':'#c6ebe9',.04,v,[u*.6,v+.51,u,v-.21],[u*.6,v+.23,.04,v-.12]);
+    }
+    mass(g,'#254260',-.34,-1.13,[1.94,-.57,.98,.48],[.67,1.12,-.34,1.22],-.04,.37,-.36,0,-.1,-.56);
+    for(const s of [-1,1])mass(g,'#a3c6d6',-.26,s*1.06,[.94,s*.68,1.07,0],.63,s*.34);
+  }else if(id==='volta'){
     for(const s of [-1,1]){
-      const k=s*(1.4+.32*Math.sin(t*10));
-      poly(dark,.7,0,-.83,k,-.55,.5*s,-1.5,.65*s,-.3,0);
+      const k=s*(1.3+.47*Math.sin(t*10));
+      for(let j=0;j<5;j++)leaf(g,j%2?'#8d74a2':dark,.42-j*.18,0,-.78-j*.26,k*(1-j*.13),.39);
       poly(color,.42,0,-.67,k*.85,-.11,s*.24,-1.13,s*.44,-.45,0);
     }
+    poly('#cba06e',.5,-.11,1.22,0,.52,.2);
   }else if(id==='eddy'){
     for(let i=0;i<3;i++){
       g.rotate(TAU/3);g.save();g.rotate(t*1.8);
-      poly(color,.5,-.4,.88,-.52,1.19,.13,.83,.88,.76,.22);
-      oval(1.22,.5,.12,.12,'#cfffff');g.restore();
+      mass(g,'#226364',.32,-.54,[1.43,-.68,1.25,.71],.46,1.24,.76,.22);
+      leaf(g,color,.6,-.45,.43,1.24,.29);
+      oval(1.22,.5,.09,.09,'#cfffff');g.restore();
     }
   }else if(id==='iceling'){
     for(let i=0;i<6;i++){
@@ -129,10 +185,14 @@ function drawElement(g,id,t,color,poly,oval){
       poly('#efffff',.5,0,.73,-.18,1.27,0);
     }
   }else{
-    for(let i=-1;i<=1;i++)poly('#df4b26',.6,i*.27,-1.42+.31*Math.sin(t*8+i*2),i*.7,-.37,i*.23-.45);
+    for(let i=-2;i<=2;i++)leaf(g,i%2?'#b93919':'#f09236',.55,i*.13,-1.97+.33*Math.sin(t*8+i*2),i*.4,.38);
   }
-  oval(0,0,.65,.62,dark);oval(.04,0,.51,.48,color);
-  oval(.18,0,.29,.33,'#fffbd0');oval(.29,0,.1,.19,dark);
+  poly(dark,.91,0,.38,-.56,-.29,-.64,-.63,0,-.29,.64,.38,.56);
+  for(const s of [-1,1]){
+    poly(color,.66,0,.07,s*.45,-.45,s*.37,-.16,s*.25,.35,s*.17);
+    poly(light,.52,s*.14,-.12,s*.32,.15,s*.15);
+  }
+  poly(color,.44,0,-.08,-.07,-.5,0,-.08,.07);
 }
 
 // 主线页按实际解锁条件列出新去处，不在行走时弹出整屏提示。
@@ -146,9 +206,10 @@ function chapterChanges(i){
 }
 function bossChanges(id){
   const additions=[];
-  for(const [type,row] of Object.entries(ELEMENTS)){
-    const region=REGIONS[row[4]];
-    if(region.boss.includes(id))additions.push(region.name+'、'+row[0]+'、'+region.material);
+  for(const [key,region] of Object.entries(REGIONS)){
+    if(!region.boss?.includes(id))continue;
+    const foes=Object.values(ELEMENTS).filter(row=>row[4]===key).map(row=>row[0]);
+    additions.push([region.name,...foes,region.material].join('、'));
   }
   for(const [name,rule] of Object.entries(OMENS))if(rule.boss===id)additions.push('异象「'+name+'」');
   for(const [name,rule] of Object.entries(RAIDS))if(rule.boss===id)additions.push(rule.name+'召唤「'+name+'」');

@@ -145,9 +145,9 @@ function soulBattleProfile(id){
   if(!id || !SOULS[id]) return null;
   if(SOULS[id].combat) return SOULS[id].combat;
   const boss = !!BOSSDEF[id];
-  const flameSet = new Set(['flare','rakshasa','asura','wick','salamander','flame','sunhart','kiln','asura_king']);
-  const frostSet = new Set(['iceling','eddy','wisp','lotus','deepone','medusa','geode','moth','ray','jelly','frost','whale','stonebell','jiao']);
-  const thunderSet = new Set(['volta','coil','needle','mender','clocklord','stormbird','garuda','kite','crane']);
+  const flameSet = new Set(['sunbud','blazeboar','flare','rakshasa','asura','wick','salamander','flame','sunhart','kiln','asura_king']);
+  const frostSet = new Set(['surgeotter','pearlclam','snowbell','rimewolf','iceling','eddy','wisp','lotus','deepone','medusa','geode','moth','ray','jelly','frost','whale','stonebell','jiao']);
+  const thunderSet = new Set(['sparkhare','bellbud','volta','coil','needle','mender','clocklord','stormbird','garuda','kite','crane']);
   const voidSet = new Set(['ink','spitter','splitter','mini','color','tentacle','cthulhu','nine_fox','anubis']);
   const bleedSet = new Set(['briar','brassbug','dog','wolf','boar','charger','minotaur','berserker','valkyrie','xingtian','bat','thorn','wolfking','giant','mandrill','bloodbat','scarab','cyclops']);
   if(id==='jormungandr'){

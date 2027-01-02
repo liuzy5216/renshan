@@ -1040,7 +1040,7 @@ function snapshot(){
     return items.length?[key,copyChestItems(items)]:key;
   });
   return {
-    v:2, ob:3, seed:SEED, caverns:G.caverns, at:Date.now(), realm:realmId, caveFrom, cuts:G.cuts, layers:realmLayers, wind:surfaceWind,
+    v:2, ob:3, seed:SEED, caverns:G.caverns, at:Date.now(), realm:realmId, caveFrom, craters:(G.craters||[]).filter(n=>!n.dead).map(n=>[n.x,n.y,n.hp]), cuts:G.cuts, layers:realmLayers, wind:surfaceWind,
     p:[Math.round(P.x), Math.round(P.y)],
     builds:bv, dead:dead, ndead:ndead, vis:vis, opened:opened,
     g:{elapsed:Math.round(G.elapsed*10)/10, kills:G.kills, foundVault:!!G.foundVault, returnGate:G.returnGate, threat:G.threat,
@@ -1058,7 +1058,7 @@ function loadRealmTerrain(sv){
   actCX=1e9; actCY=1e9;
   bossDone={};
   var gsv=sv.g||{};
-  G.cuts=sv.cuts||{};G.caverns=!!sv.caverns;
+  restoreCraters(sv.craters);G.starReady=0;G.cuts=sv.cuts||{};G.caverns=!!sv.caverns;
   G.raid=gsv.raid&&RAIDS[gsv.raid.name]?{...gsv.raid}:null;
   G.returnGate=gsv.returnGate;G.foundVault=!!gsv.foundVault;G.skyStrike=null;G.meteors=[];
   G.bossKills=gsv.bk|0; G.nextHunt=gsv.nextHunt??G.elapsed+20;
@@ -1177,7 +1177,7 @@ function startRun(opts){
   el.hud.classList.remove('is-hidden');
 
   var g=(opts.load && opts.load.g)||{};
-  G.notices=[];G.cuts={};G.caverns=false;G.returnGate=null;G.foundVault=false;G.skyStrike=null;G.meteors=[];
+  G.notices=[];G.craters=[];G.starReady=0;G.cuts={};G.caverns=false;G.returnGate=null;G.foundVault=false;G.skyStrike=null;G.meteors=[];
   G.elapsed=g.elapsed||0; G.kills=g.kills||0; G.matsGained=g.matsGained||0;
   G.threat=g.threat||1; G.deaths=g.deaths||0;
   G.spawnTimer=4; G.nextHunt=20; G.nodeTimer=9;

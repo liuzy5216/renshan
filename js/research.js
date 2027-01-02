@@ -20,7 +20,7 @@ const TECH_TREE={
 };
 const TECH_BRANCHES={arms:'armor',craft:'bow',spirit:'spell'};
 const TECH_SPECIALTIES={robe_vine:'armor6',armor_bronze:'armor6',mail:'armor10',veil:'armor10',
-  reedbow:'bow6',volley:'bow10',glacier:'spell6',thunderbook:'spell10',cometbook:'spell10'};
+  reedbow:'bow6',volley:'bow10',starbow:'bow10',glacier:'spell6',thunderbook:'spell10',cometbook:'spell10'};
 let selectedTech=null;
 function recipeForHero(r){
   const id=ITEMS[r.out]?.owner;
