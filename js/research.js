@@ -124,7 +124,7 @@ function renderTech(){
   html+='<section class="research-detail"><header><span><b>'+(id==='personal'?a.seal:def.name)+'</b> · '+recipes.length+' 张图纸'+
     (parent?'<small>前置「'+TECH_TREE[parent].name+'」 · 智慧 '+def.need+'</small>':'')+'</span>'+
     (status==='可研发'?'<button type="button" class="mini-btn" data-study="'+id+'">研发 · 1 点</button>':'<strong>'+status+'</strong>')+'</header>';
-  for(const [where,label] of [['bag','随身'],['bench','工作台'],['anvil','锻器台']]){
+  for(const [where,label] of [['bag','随身'],['bench','工作台'],['anvil','锻器台'],...Object.entries(WORKSHOPS)]){
     const rows=recipes.filter(r=>r.where===where);
     if(rows.length)html+='<h4>'+label+'</h4>'+rows.map(r=>'<div class="research-recipe">'+
       (r.out?itemArt(r.out):'<b>'+r.ch+'</b>')+'<span>'+r.name+'</span><small>'+costText(recipeCost(r))+'</small></div>').join('');

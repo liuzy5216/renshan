@@ -23,7 +23,7 @@ function vaultLock(x,y){
     }
   }
   const count=visitedKeys[key]&&!bossDone[key+':newlock']?6:VAULT_LOCKS.length;
-  return bossDone[key+':sigil0']?'':VAULT_LOCKS[Math.floor(crand(x,y,712)*count)];
+  return bossDone[key+':sigil0']&&!bossDone[key+':sigil:btn0']?'':VAULT_LOCKS[Math.floor(crand(x,y,712)*count)];
 }
 function sealReady(lock){
   if(lock==='携狼牙')return bagCount('trace_wolf')>0;
@@ -71,6 +71,7 @@ function buildVault(c,r){
   }
   seal.traps=[-1,1].map((side,i)=>({x:mx+side*R.w*.15,y:R.y+R.h*.74,offset:r(713)*3.6+i*1.8}));
   c.chest.seal=seal;
+  if(['入地宫','封王殿','千扉宫'].includes(seal.lock))return buildWalkIn(c,seal,r);
   c.chest.y=R.y+R.h*.235;
   if(c.lair){
     c.lair.x=mx;c.lair.y=R.y+R.h*(c.lair.relic?.33:.81);
@@ -86,7 +87,7 @@ function buildVault(c,r){
   seal.door=add(mx-56,112,true);
   seal.door.inscription={key:seal.key,order:seal.lock||seal.order,lock:seal.lock};
   add(mx+56,R.w/2-76);
-  if(seal.lock){seal.plates.push({x:mx,y:R.y+R.h*.66,ch:seal.boss?'战':seal.lock==='千扉宫'?'迷':seal.lock==='入地宫'?'下':'验'});return}
+  if(seal.lock){seal.plates.push({x:mx,y:R.y+R.h*.66,ch:'验'});return}
   for(const [i,ch] of [...'日月星'].entries()){
     seal.plates.push({x:mx+(i-1)*R.w*.29,y:R.y+R.h*.72,ch});
   }
@@ -101,9 +102,9 @@ function sealHint(seal){
 function activatePlate(seal,plate){
   if(G.state!=='playing'||!seal.plates.includes(plate)||hyp(P.x-plate.x,P.y-plate.y)>=62)return;
   let stage=sealStage(seal);
-  if(seal.lock==='千扉宫')return enterAnnex(seal);
+  if(seal.inline)return activateWalkIn(seal,plate);
   if(stage===3)return;
-  if(seal.boss||seal.lock==='入地宫')return enterAnnex(seal);
+
   if(seal.lock){
     if(!sealReady(seal.lock)){toast(sealHint(seal));return}
     bossDone[seal.key+0]=bossDone[seal.key+1]=1;
@@ -127,6 +128,13 @@ function activatePlate(seal,plate){
 }
 function drawSealWall(w){
   const {x,y,w:width,h}=w;
+  if(w.partition){
+    ctx.fillStyle='#162630';ctx.fillRect(x,y-16,width,h+16);
+    ctx.fillStyle=w.gate?'#923d32':'#486162';ctx.fillRect(x,y-17,width,h);
+    ctx.fillStyle=w.gate?'#ffae61':'#92b5a7';ctx.fillRect(x,y-18,width,2);
+    if(w.latch)drawLatch(w.latch);
+    return;
+  }
   const base=y+h,top=y-44;
   ctx.fillStyle='#162630';ctx.fillRect(x,top,width,base-top);
   for(let j=0;j<3;j++){
@@ -167,12 +175,14 @@ function drawSealWall(w){
 }
 function drawSeals(c){
   const s=c.seal,step=sealStage(s);
-  if(step===3&&s.lock!=='千扉宫')return;
-  if(step<3)for(const trap of s.traps)drawTrap(trap);
+  if(step===3&&!s.inline)return;
+  if(step<3)for(const trap of s.traps)if(canSee(trap.x,trap.y))drawTrap(trap);
   for(const p of s.plates){
-    const on=s.lock?step===3||sealReady(s.lock):s.order.slice(0,step).includes(p.ch);
-    const color=on?'#92ffdc':'#ffcf80';
+    if(s.inline&&(p.latch||!canSee(p.x,p.y)||p.summon&&(s.arena.won||G.arena)))continue;
+    const on=s.inline?p.pad||bossDone[p.id]:s.lock?step===3||sealReady(s.lock):s.order.slice(0,step).includes(p.ch);
+    const color=p.summon?'#ff8761':on?'#92ffdc':'#ffcf80';
     ctx.save();uprightAt(p.x,p.y);
+    if(s.inline)ctx.scale(.72,.72);
     if(on)bloom(0,0,55,'#63cbb4');
     inkOval(0,4,31,16,'#12202c');
     inkOval(0,0,30,15,color);
@@ -187,10 +197,10 @@ function trapPhase(t){
   return time<2?0:time<3?1:2;
 }
 function updateTraps(){
-  for(const {seal} of G.annex?[{seal:G.annex}]:chests){
+  for(const {seal} of chests){
     if(!seal||sealStage(seal)===3)continue;
     for(const t of seal.traps){
-      if(trapPhase(t)===2&&hyp(P.x-t.x,P.y-t.y)<39){
+      if(trapPhase(t)===2&&hyp(P.x-t.x,P.y-t.y)<(t.radius||39)&&clearSight(P.x,P.y,t.x,t.y)){
         hurtPlayer(G.mods.trapWard?12:24,t.x,t.y);
       }
     }
@@ -199,6 +209,7 @@ function updateTraps(){
 function drawTrap(t){
   const phase=trapPhase(t);
   ctx.save();ctx.translate(t.x,t.y);
+  if(t.radius)ctx.scale(t.radius/39,t.radius/39);
   inkOval(0,0,39,39,['#0e212883','#e77c1385','#bb2308bd'][phase]);
   ctx.lineWidth=2;ctx.strokeStyle=['#82988a','#ffd880','#ff8254'][phase];
   ctx.beginPath();ctx.arc(0,0,39,0,TAU);ctx.stroke();
@@ -208,188 +219,6 @@ function drawTrap(t){
     if(phase===2)inkShape('#ffdec2',x-5,y,x,y-40,x+6,y);
   }
   ctx.restore();
-}
-
-// 回廊只挂载本室的碰撞体。存档留在室外入口，机关记录随所属山层保存。
-const HALL_ORIGIN=720360;
-function enterAnnex(seal,resume){
-  if(G.annex||G.state!=='playing')return;
-  if(!resume&&bossBusy())return toast('首领在场，无法进入地宫');
-  const k=HALL_ORIGIN;
-  const room=G.annex={seal,key:seal.key+':btn',x:P.x,y:P.y,paused:[],traps:[],buttons:[]};
-  for(const list of [enemies,drops,reviveQ,hazards,bullets,rings,bolts,slashes]){
-    room.paused.push([list,list.splice(0)]);
-  }
-  for(const list of [walls,nodes,pits,chests,lairs,altars,realmPassages])list.length=0;
-  room.rx=400;room.ry=335;room.name='三才地宫';
-  if(seal.lock==='千扉宫')return buildMaze(room,resume);
-  if(seal.boss)return buildArena(room,resume);
-  for(const [x,y,w,h] of [[-440,-375,880,40],[-440,335,880,40],[-440,-335,40,670],[400,-335,40,670],
-    [-202,-335,31,440],[171,-335,31,440],[-400,1,102,30],[298,1,102,30],[-70,-32,140,36]]){
-    walls.push({x:k+x,y:k+y,w,h,shape:'r',solidSeal:true,k:'sealwall',seed:.42});
-  }
-  for(let i=0;i<3;i++){
-    const x=(i-1)*291;
-    room.buttons.push({x:k+x,y:k-234,ch:'天地人'[i],id:room.key+i});
-    room.traps.push({x:k+x,y:k-108,offset:i*1.2},{x:k+x,y:k+85,offset:i*1.2+1.8});
-  }
-  room.exit={x:k,y:k+257,exit:true,ch:'返'};
-  changeHallPosition(k,k+209);
-  banner('三才地宫','在三条回廊深处按 E 启动机关 · 南门返回');
-}
-function changeHallPosition(x,y){
-  clearArts();P.stepLeft=0;
-  P.x=x;P.y=y;P.vx=P.vy=P.dashT=P.ultT=P.echoPending=0;
-  P.swing=P.dashHits=P.focus=G.companion=G.skyStrike=null;
-  P.invuln=1.2;G.bombs=[];G.shells=[];P.formMotion=null;input.mouseDown=input.attack=false;
-  if(G.annex){
-    exploreMaze();
-    rebuildSolids();navUpdate(0);setText($('biomeTag'),G.annex.name);
-  }else syncWorld(true);
-  updateCam(1);saveNow();
-}
-function annexCount(){
-  return G.annex.buttons.filter(p=>!p.portal&&!p.summon&&bossDone[p.id]).length;
-}
-function annexTarget(){
-  const room=G.annex;
-  if(room.maze){
-    const door=room.latches.find(p=>hyp(p.x-P.x,p.y-P.y)<78);
-    if(door)return {kind:'annex',o:door};
-    const pad=room.pads.find(p=>hyp(p.x-P.x,p.y-P.y)<60);
-    if(pad)return {kind:'annex',o:pad};
-  }
-  for(const c of chests)if(hyp(c.x-P.x,c.y-P.y)<66&&clearSight(P.x,P.y,c.x,c.y))return {kind:'ruin',o:c};
-  const o=[...room.buttons,room.exit].find(p=>!bossDone[p.id]&&hyp(p.x-P.x,p.y-P.y)<66);
-  return o?{kind:'annex',o}:null;
-}
-function activateAnnex(t){
-  if(G.state!=='playing'||!t||annexTarget()?.o!==t.o)return;
-  const room=G.annex;
-  if(t.kind!=='annex')return;
-  exploreMaze();
-  if(t.o.latch)return useLatch(room,t.o);
-  if(t.o.pad){
-    const dest=room.pads.find(p=>p!==t.o);
-    if(room.padUntil>G.t)return;
-    room.padUntil=G.t+.6;changeHallPosition(dest.x,dest.y);SFX.wave();
-    toast(t.o.pad+' → '+dest.pad+' · 已抵达');return;
-  }
-  if(t.o.portal)return buildArena(room);
-  if(t.o.summon){
-    if(room.locked||room.won)return;
-    const lock=huntLock(room.boss);
-    if(lock)return toast(lock);
-    return sealArena(room);
-  }
-  if(t.o.exit){
-    if(room.locked)return toast('殿门已封 · 击败'+BOSSDEF[room.boss].name+'后离开');
-    if(room.parent){
-      const parent=G.annex=room.parent;
-      for(const list of [walls,chests,enemies,drops,hazards,bullets,rings,bolts,slashes])list.length=0;
-      walls.push(...parent.walls);chests.push(...parent.chests);drops.push(...parent.drops);
-      changeHallPosition(parent.gate.x,parent.gate.y);
-      return;
-    }
-    for(const [list,prior] of room.paused){list.length=0;list.push(...prior)}
-    G.annex=null;
-    changeHallPosition(room.x,room.y);
-    return;
-  }
-  bossDone[t.o.id]=1;SFX.pick();
-  if(annexCount()===3){
-    for(let i=0;i<3;i++)bossDone[room.seal.key+i]=1;
-    room.seal.door.dead=true;
-    banner('三才归位','北侧宝室已开 · 从南门返回遗迹');
-  }else toast('点亮'+t.o.ch+'钮 · '+annexCount()+'/3');
-  saveNow();
-}
-function drawAnnex(){
-  const room=G.annex,k=HALL_ORIGIN;
-  ctx.fillStyle='#080f1b';ctx.fillRect(cam.x,cam.y,W,H);
-  const theme=ruinTheme(room.seal.biome);
-  ctx.fillStyle=theme[0];ctx.fillRect(k-room.rx,k-room.ry,room.rx*2,room.ry*2);
-  ctx.save();ctx.translate(k,k);
-  ctx.strokeStyle=theme[1];ctx.lineWidth=2;ctx.globalAlpha=.17;
-  for(let i=0;i<3;i++)ctx.strokeRect(-room.rx+16+i*8,-room.ry+16+i*8,room.rx*2-32-i*16,room.ry*2-32-i*16);
-  if(room.maze)drawMazeFloor(room,theme);
-  if(room.boss){
-    for(let i=0;i<12;i++){
-      ctx.rotate(TAU/12);
-      inkShape(theme[1],0,-348,22,-223,0,-118,-22,-223);
-      ctx.strokeRect(-166,-166,332,332);
-    }
-    for(const r of [110,116,260,350]){ctx.beginPath();ctx.arc(0,0,r,0,TAU);ctx.stroke()}
-  }
-  ctx.restore();
-  if(!room.maze&&!room.boss)for(const p of room.buttons){
-    ctx.strokeStyle=bossDone[p.id]?'#5ebaa1':'#60594a';ctx.lineWidth=4;
-    ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x,k+181);ctx.lineTo(k,k+181);ctx.stroke();
-  }
-  if(annexCount()<3)for(const t of room.traps)drawTrap(t);
-  for(const p of [...room.buttons,room.exit,...(room.pads||[])]){
-    if(!canSee(p.x,p.y))continue;
-    const c=p.pad?'#57f5e6':room.locked||p.portal?'#ff8064':bossDone[p.id]?'#75ebca':p.exit?'#89d1ff':'#ffcf80';
-    ctx.save();uprightAt(p.x,p.y);bloom(0,0,80,c);
-    inkOval(0,4,33,20,'#0c1f26');inkOval(0,0,31,18,c);inkOval(0,0,28,16,'#18373c');
-    ctx.fillStyle=c;ctx.textAlign='center';ctx.font='bold 20px serif';ctx.fillText(p.ch,0,6);ctx.restore();
-  }
-}
-// 脚下的格子才会落笔。传送只记录两端，不补画中间穿过的格子。
-function mazeCell(room,x,y){
-  const col=Math.floor((x-HALL_ORIGIN+room.rx)/room.pitch);
-  const row=Math.floor((y-HALL_ORIGIN+room.ry)/room.pitch);
-  return col<0||row<0||col>=room.N||row>=room.N?-1:row*room.N+col;
-}
-function exploreMaze(){
-  const room=G.annex;
-  if(!room?.maze)return;
-  const i=mazeCell(room,P.x,P.y);
-  if(i>=0)room.explored.add(i);
-}
-function onMazeMap(room,p){
-  if(!room.maze)return true;
-  if(p.latch){
-    // 门闩位于两格之间，从任一侧走到门前即可记下。
-    return [-1,1].some(s=>room.explored.has(mazeCell(room,p.x+s*p.nx,p.y+s*p.ny)));
-  }
-  return room.explored.has(mazeCell(room,p.x,p.y));
-}
-function annexMap(big){
-  const room=G.annex,k=HALL_ORIGIN,s=big?Math.min(W-30,H-130,680):Math.min(W*.23,156);
-  const size=2*Math.max(room.rx,room.ry)+130,scale=s/size;
-  ctx.save();ctx.translate(big?W/2:W-15-s/2,big?H/2:118+s/2);ctx.scale(scale,scale);
-  ctx.fillStyle=room.maze?'#000':'#10212af2';ctx.fillRect(-size/2,-size/2,size,size);
-  ctx.save();
-  if(room.maze){
-    ctx.beginPath();
-    for(const i of room.explored){
-      const x=(i%room.N)*room.pitch-room.rx,y=Math.floor(i/room.N)*room.pitch-room.ry;
-      ctx.rect(x,y,room.pitch,room.pitch);
-    }
-    ctx.clip();
-    ctx.fillStyle='#365260';ctx.fillRect(-room.rx,-room.ry,room.rx*2,room.ry*2);
-    ctx.strokeStyle='#ac9b77';ctx.lineWidth=30;
-    ctx.strokeRect(-room.rx,-room.ry,room.rx*2,room.ry*2);
-  }
-  ctx.fillStyle='#ac9b77';for(const w of walls)ctx.fillRect(w.x-k,w.y-k,w.w,w.h);
-  ctx.restore();
-  const r=(big?5:2.6)/scale;
-  for(const p of [...room.buttons,room.exit])if(onMazeMap(room,p))inkOval(p.x-k,p.y-k,r,r,room.locked||p.portal?'#ff6350':p.exit?'#78caff':bossDone[p.id]?'#6ae7bb':'#ffb64b');
-  if(room.maze){
-    for(const door of room.latches)if(onMazeMap(room,door))inkOval(door.x-k,door.y-k,r*.63,r*.63,'#e3895b');
-    ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold '+(big?13:8)/scale+'px sans-serif';
-    for(const p of room.pads){
-      if(!onMazeMap(room,p))continue;
-      inkOval(p.x-k,p.y-k,r*2,r*2,'#61eee0');
-      ctx.fillStyle='#153540';ctx.fillText(p.pad,p.x-k,p.y-k);
-    }
-  }
-  if(big)for(const c of chests)if(!c.open&&onMazeMap(room,c)){
-    ctx.fillStyle='#ffe19c';ctx.fillRect(c.x-k-r,c.y-k-r,r*2,r*2);
-  }
-  inkOval(P.x-k,P.y-k,r*1.2,r*1.2,'#fff');ctx.restore();
-  if(big){ctx.save();ctx.fillStyle='#fff';ctx.font='16px serif';ctx.textAlign='center';ctx.fillText(room.name+' · '+(room.boss?(room.locked?'击败首领解封':'南侧蓝印返回'):annexCount()+'/3 · 南侧蓝印返回'),W/2,H/2-s*.52);ctx.restore()}
 }
 
 function ruinTheme(b){
@@ -424,214 +253,186 @@ function drawCottage(R,b){
   }
   ctx.restore();
 }
-function hallWall(x,y,w,h){
-  const wall={x:x+HALL_ORIGIN,y:y+HALL_ORIGIN,w,h,k:'sealwall',solidSeal:true,shape:'r',seed:.46};
-  walls.push(wall);return wall;
-}
-function hallFrame(room,x,y){
-  room.rx=x;room.ry=y;
-  hallWall(-x-40,-y-40,2*x+80,40);hallWall(-x-40,y,2*x+80,40);
-  hallWall(-x-40,-y,40,2*y);hallWall(x,-y,40,2*y);
-}
-function confineHall(e){
-  const {rx,ry}=G.annex,k=HALL_ORIGIN;
-  e.x=clamp(e.x,k-rx+e.r,k+rx-e.r);e.y=clamp(e.y,k-ry+e.r,k+ry-e.r);
-}
-function annexLabel(p){
-  const room=G.annex,action=isTouch?'轻触':'按 E';
-  if(p.latch)return latchInside(p)?action+' · 从内侧开闩':'门从里面闩住了';
-  if(p.pad)return action+' · '+p.pad+' → '+(p.pad==='A'?'B':'A')+' 双向传送';
-  if(p.portal)return action+' · 进入隐藏的封王殿';
-  if(p.summon)return (huntLock(room.boss)||action+' · 召唤'+BOSSDEF[room.boss].name+' · 胜利或死亡解封');
-  if(p.exit&&room.locked)return '殿门已封 · 击败首领解封';
-  if(p.exit)return action+' · 返回'+(room.parent?'千扉宫':'遗迹');
-  return action+' · 按下'+p.ch+'钮 · '+annexCount()+'/3';
-}
-// 先在相互分隔的厅室外铺设能走通的廊道，再给每厅留入口与内闩捷径。
-// 只有新进入时抽取布局。箱子及机关沿用遗迹编号，反复出入不能刷新奖励。
-function buildMaze(room,resume){
-  const k=HALL_ORIGIN;
-  room.seed=resume?.seed??Math.floor(Math.random()*4294967296);
-  let state=room.seed>>>0;
-  function pick(n){
-    state=(Math.imul(1664525,state)+1013904223)>>>0;
-    return Math.floor(n*state/4294967296);
-  }
-  function shuffle(list){
-    for(let i=list.length-1;i>0;i--){
-      const j=pick(i+1);[list[i],list[j]]=[list[j],list[i]];
-    }
-    return list;
-  }
-  const N=11+pick(3)*2,pitch=180+pick(4)*10,half=N*pitch/2,start=N*N-Math.ceil(N/2);
-  const point=i=>({x:k-half+((i%N)+.5)*pitch,y:k-half+(Math.floor(i/N)+.5)*pitch});
-  const adj=i=>[i-N,i+N,i-1,i+1].filter(j=>j>=0&&j<N*N&&Math.abs(i%N-j%N)<=1);
-  const edge=(a,b)=>Math.min(a,b)*N*N+Math.max(a,b);
-  Object.assign(room,{maze:true,name:'千扉宫',N,pitch,chambers:[],latches:[],pads:[]});
-  room.explored=new Set((resume?.explored||[]).filter(i=>Number.isInteger(i)&&i>=0&&i<N*N));
-  hallFrame(room,half,half);
-  const halls=new Map(),paths=new Set(),shortcuts=new Map();
-  const columns=N===11?2:3,rows=2+pick(2);
-  for(let row=0;row<rows;row++)for(let col=0;col<columns;col++){
-    const sector=(n,size)=>1+Math.floor(n*(N-1)/size);
-    const left=sector(col,columns),top=sector(row,rows);
-    const width=sector(col+1,columns)-left-1,height=sector(row+1,rows)-top-1;
-    const w=2+pick(width-1),h=2+pick(height-1);
-    const x=left+pick(width-w+1),y=top+pick(height-h+1);
-    const hall={x:k-half+x*pitch,y:k-half+y*pitch,w:w*pitch,h:h*pitch,tiles:[]};
-    room.chambers.push(hall);
-    for(let u=x;u<x+w;u++)for(let v=y;v<y+h;v++){
-      const i=u+N*v;halls.set(i,hall);hall.tiles.push(i);
-    }
-  }
-  // 随机深搜只走走廊，少量回路给迷宫保留岔路。
-  const stack=[start],visited=new Set(stack);
-  while(stack.length){
-    const i=stack.at(-1),choices=adj(i).filter(j=>!halls.has(j)&&!visited.has(j));
-    if(!choices.length){stack.pop();continue}
-    const j=choices[pick(choices.length)];
-    paths.add(edge(i,j));visited.add(j);stack.push(j);
-  }
-  for(const hall of room.chambers){
-    const sides=[];
-    for(const i of hall.tiles)for(const j of adj(i)){
-      if(halls.has(j))paths.add(edge(i,j));
-      else sides.push([i,j]);
-    }
-    shuffle(sides);
-    const [inside,outside]=sides.pop();
-    paths.add(edge(inside,outside));
-    const [i,j]=sides.find(([a,b])=>Math.abs(outside-b)>1&&inside!==a)||sides[0];
-    shortcuts.set(edge(i,j),point(i));
-  }
-  // A 点与南门之间始终留一条通路，避免两者仅隔一墙却要绕完整座迷宫。
-  const padA=start+(pick(2)?-1:1);
-  paths.add(edge(start,padA));
-  const ends=[],tiles=[];
-  for(let i=0;i<N*N;i++){
-    const a=point(i);
-    for(const j of adj(i)){
-      if(j<i||paths.has(edge(i,j)))continue;
-      if(!halls.has(i)&&!halls.has(j)&&pick(13)===0){paths.add(edge(i,j));continue}
-      const b=point(j),x=(a.x+b.x)/2,y=(a.y+b.y)/2,vertical=j===i+1;
-      const wide=vertical?32:pitch+32,tall=vertical?pitch+32:32;
-      const wall=hallWall(x-k-wide/2,y-k-tall/2,wide,tall);
-      const inner=shortcuts.get(edge(i,j));
-      if(inner){
-        const door={x,y,nx:Math.sign(inner.x-x),ny:Math.sign(inner.y-y),wall,latch:true};
-        wall.latch=door;room.latches.push(door);
-      }
-    }
-    if(i!==start&&!halls.has(i))tiles.push(i);
-  }
-  const used=new Set([start]);
-  const take=i=>{used.add(i);return point(i)};
-  // 一端在入口附近，另一端放到北侧大厅，双向可用。
-  const north=room.chambers[pick(columns)];
-  room.pads=[{...take(padA),pad:'A',ch:'A'},
-    {...take(north.tiles[pick(north.tiles.length)]),pad:'B',ch:'B'}];
-  for(const h of shuffle(room.chambers)){
-    const i=shuffle(h.tiles).find(i=>!used.has(i));
-    ends.push(i);
-  }
-  const loose=shuffle(tiles.filter(i=>!used.has(i)));
-  loose.sort((i,j)=>adj(i).filter(n=>paths.has(edge(i,n))).length-adj(j).filter(n=>paths.has(edge(j,n))).length);
-  ends.push(...loose);
-  const next=()=>take(ends.shift());
-  room.exit={...point(start),exit:true,ch:'返'};
-  room.buttons=[...'天地人'].map((ch,i)=>({...next(),id:room.key+i,ch}));
-  if(room.seal.hiddenKing){
-    room.gate={...next(),portal:true,ch:'战'};room.buttons.push(room.gate);
-  }
-  for(let i=0;i<12;i++){
-    const ruinKey=room.key+':box'+i,saved=openedKeys[ruinKey];
-    chests.push({...next(),ruinKey,rich:i<4,items:Array.isArray(saved)?saved:[],open:!!saved&&!saved.length});
-  }
-  for(let i=0;i<14;i++)room.traps.push({...next(),offset:i*.51});
-  if(resume&&room.gate)return buildArena(room,resume);
-  changeHallPosition(room.exit.x,room.exit.y-16);
-  banner('千扉宫','M 查看已走过的路 · 青印 A / B 双向传送 · 金色一侧开闩');
-}
-function latchInside(door){
-  return (P.x-door.x)*door.nx+(P.y-door.y)*door.ny>0;
-}
-function useLatch(room,door){
-  if(!latchInside(door))return toast('门闩在内侧 · 绕路进入厅室');
-  const index=walls.indexOf(door.wall);
-  if(index<0)return;
-  walls.splice(index,1);room.latches.splice(room.latches.indexOf(door),1);
-  rebuildSolids();navUpdate(0);emitNoise(270,door);SFX.pick();toast('门闩已开 · 可双向通行');
-}
-function drawMazeFloor(room,theme){
-  for(const hall of room.chambers){
-    const x=hall.x-HALL_ORIGIN,y=hall.y-HALL_ORIGIN;
-    ctx.fillStyle=theme[1];ctx.globalAlpha=.09;ctx.fillRect(x,y,hall.w,hall.h);
-    ctx.globalAlpha=.47;ctx.strokeRect(x+28,y+28,hall.w-56,hall.h-56);
-    ctx.strokeRect(x+35,y+35,hall.w-70,hall.h-70);
-    ctx.save();ctx.translate(x+hall.w/2,y+hall.h/2);
-    const r=Math.min(hall.w,hall.h)*.24;
-    ctx.globalAlpha=.2;
-    for(let i=0;i<8;i++){
-      ctx.rotate(TAU/8);
-      inkShape(theme[1],0,-r,12,-r*.5,0,-10,-12,-r*.5);
-    }
-    ctx.restore();
-  }
-}
 function drawLatch(door){
   const {x,y,nx,ny}=door;
-  ctx.save();ctx.translate(x,y-17);ctx.rotate(Math.atan2(ny,nx));
+  ctx.save();ctx.translate(x,y-17);ctx.scale(.54,.54);ctx.rotate(Math.atan2(ny,nx));
   ctx.fillStyle='#412f25';ctx.fillRect(-17,-54,34,108);
   ctx.fillStyle='#b06940';ctx.fillRect(-12,-50,24,100);
   ctx.fillStyle='#f8c865';ctx.fillRect(8,-44,5,88);
   inkShape('#ffdf8b',19,0,37,-13,30,0,37,13);
   inkOval(16,0,8,8,'#fff2aa');ctx.restore();
 }
-function buildArena(room,resume){
-  const k=HALL_ORIGIN;
-  if(room.maze){
-    const parent=room;
-    parent.walls=walls.splice(0);parent.chests=chests.splice(0);parent.drops=drops.splice(0);
-    room=G.annex={parent,seal:parent.seal,x:parent.x,y:parent.y,buttons:[],traps:[],key:parent.key+':inner'};
-    for(const list of [hazards,bullets,rings,bolts,slashes])list.length=0;
+
+// 大遗迹与周围地形共用同一批墙、宝箱和坐标。布局由山图种子决定。
+function buildWalkIn(c,s,r){
+  const R=c.ruinRect,x=R.x+20,y=R.y+20,w=R.w-40,h=R.h-40;
+  s.inline=true;s.traps=[];s.buttons=[];
+  s.entry={x:x+w/2,y:y+h-32};
+  delete c.lair;delete c.chest.lair;
+  for(const n of c.nodes)if(ptInRect(n.x,n.y,R,0))n.dead=true;
+  function wall(x,y,w,h){
+    const block={x,y,w,h,k:'sealwall',shape:'r',solidSeal:true,partition:true,idx:c.walls.length,
+      cx:c.cx,cy:c.cy,hp:1,maxHp:1,seed:r(715)};
+    c.walls.push(block);return block;
   }
-  room.name='封王殿';room.boss=room.seal.boss||({surface:'mandrill',sky:'sunhart',cave:'clocklord',ash:'kiln',tide:'lotus'})[realmId];
-  hallFrame(room,805,620);
-  room.exit={x:k,y:k+538,exit:true,ch:'返'};
-  room.won=!!bossDone[room.key+':won'];
-  if(!room.won){
-    room.buttons.push({x:k,y:k,summon:true,ch:'召'});
+  function arena(rect,gate){
+    const key=s.key+':btn'+(s.hiddenKing?':inner':'');
+    const boss=s.boss||({surface:'mandrill',sky:'sunhart',cave:'clocklord',ash:'kiln',tide:'lotus'})[realmId];
+    gate.dead=gate.gate=true;
+    const summon={x:rect.x+rect.w/2,y:rect.y+rect.h/2,summon:true,ch:'召'};
+    s.arena={key,sealKey:s.key,rect,gate,boss,summon,hidden:s.hiddenKing,won:!!bossDone[key+':won']};
+    s.plates.push(summon);
+  }
+  if(s.boss){
+    arena({x,y,w,h},wall(x+w/2-56,y+h,112,20));
+    c.chest.y=y+55;return;
+  }
+  let next;
+  if(s.lock==='入地宫'){
+    for(const i of [1,2])wall(x+w*i/3-7,y,14,h*.74);
+    const order=[0,1,2];if(r(804)<.5)order.reverse();
+    next=()=>({x:x+w*(order.shift()+.5)/3,y:y+80});
+    c.chest.y=y+h*.80;
+    for(let i=0;i<6;i++)s.traps.push({x:x+w*((i%3)+.5)/3,y:y+h*(i<3?.36:.62),offset:i*.72});
+  }else{
+    // 先打通厅室，再用随机生成树接通余下的廊道。所有门闩都只是捷径。
+    const N=9,pitch=w/N,cells=Array.from({length:N*N},(_,i)=>i),parent=cells.slice();
+    const tile=i=>({x:x+(i%N+.5)*pitch,y:y+(Math.floor(i/N)+.5)*pitch});
+    const owner=Array(N*N).fill(0),edges=[];
+    let salt=900;
+    function shuffle(a){
+      for(let i=a.length-1;i>0;i--){
+        const j=Math.floor(r(salt++)*(i+1));[a[i],a[j]]=[a[j],a[i]];
+      }
+      return a;
+    }
+    function room(id,col,row,size){
+      for(let i=0;i<size;i++)for(let j=0;j<size;j++)owner[(row+i)*N+col+j]=id;
+    }
+    room(1,0,0,s.hiddenKing?5:3);room(2,6,0,3);room(3,1,6,2);room(4,6,5,2);
+    const king=i=>s.hiddenKing&&owner[i]===1;
+    const root=i=>parent[i]===i?i:parent[i]=root(parent[i]);
+    function join(i,j){
+      const a=root(i),b=root(j);
+      if(a===b)return false;
+      parent[a]=b;return true;
+    }
+    for(const i of cells)for(const j of [i+1,i+N]){
+      if(j>=cells.length||j===i+1&&j%N===0)continue;
+      if(owner[i]&&owner[i]===owner[j]||i===75&&j===76)join(i,j);
+      else edges.push([i,j]);
+    }
+    s.latches=[];const latched=new Set();
+    for(const [i,j] of shuffle(edges)){
+      const royal=king(i)!==king(j),passage=royal&&i===38&&j===47;
+      if(passage||!royal&&join(i,j))continue;
+      const a=tile(i),b=tile(j),mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
+      const side=j===i+1,dx=side?5:pitch/2+5,dy=side?pitch/2+5:5;
+      const block=wall(mx-dx,my-dy,2*dx,2*dy);
+      const id=owner[i]||owner[j];
+      if(!royal&&id&&!latched.has(id)){
+        latched.add(id);
+        const dir=owner[i]?-1:1,nx=side?dir:0,ny=side?0:dir;
+        const key=s.key+':latch'+id;
+        if(bossDone[key]){block.dead=true;continue}
+        const latch=block.latch={x:mx,y:my,nx,ny};
+        s.latches.push(latch);
+        for(const face of [-1,1])s.plates.push({x:mx+nx*face*19,y:my+ny*face*19,latch,id:key,wall:block});
+      }
+    }
+    if(s.hiddenKing)arena({x,y,w:5*pitch,h:5*pitch},wall(x+2*pitch,y+5*pitch-5,pitch,10));
+    const pool=shuffle(cells.filter(i=>!king(i)&&i!==75&&i!==76));
+    next=()=>tile(pool.pop());
+    const north=pool.splice(pool.findIndex(i=>i<N*2),1)[0];
+    s.pads=[{...tile(75),pad:'A',ch:'A'},{...tile(north),pad:'B',ch:'B'}];
+    s.plates.push(...s.pads);
+    Object.assign(c.chest,next(),{compact:true});
+    c.extraChests=Array.from({length:12},(_,i)=>{
+      const ruinKey=s.key+':btn:box'+i,saved=openedKeys[ruinKey];
+      return {...next(),ruinKey,compact:true,region:s.biome,rich:i<4,items:Array.isArray(saved)?saved:[],open:!!saved&&!saved.length};
+    });
+    for(let i=0;i<10;i++)s.traps.push({...next(),radius:27,offset:i*.51});
+  }
+  s.buttons=[...'天地人'].map((ch,i)=>({...next(),id:s.key+':btn'+i,ch}));
+  s.plates.push(...s.buttons);
+}
+function litButtons(s){return s.buttons.filter(p=>bossDone[p.id]).length}
+function latchInside(d){return (P.x-d.x)*d.nx+(P.y-d.y)*d.ny>0}
+function walkInLabel(s,p){
+  const action=isTouch?'轻触':'按 E';
+  if(p.summon)return action+' · 召唤'+BOSSDEF[s.arena.boss].name+' · 胜利或死亡解封';
+  if(p.pad)return action+' · 青印 '+p.pad+' → '+(p.pad==='A'?'B':'A');
+  if(p.latch)return latchInside(p.latch)?action+' · 开闩':'门闩在另一侧';
+  return action+' · 点亮「'+p.ch+'」 · '+litButtons(s)+'/3';
+}
+function setSealWall(w,closed){
+  w.dead=!closed;
+  const index=walls.indexOf(w);
+  if(index>=0&&!closed)walls.splice(index,1);
+  if(index<0&&closed)walls.push(w);
+  rebuildSolids();navUpdate(0);
+}
+function activateWalkIn(s,p){
+  if(G.arena||p.id&&bossDone[p.id]||!clearSight(P.x,P.y,p.x,p.y))return;
+  if(p.latch){
+    if(!latchInside(p.latch))return toast('从厅内开闩');
+    setSealWall(p.wall,false);bossDone[p.id]=1;
+    emitNoise(270,p);SFX.pick();toast('门闩已开 · 可双向通行');
+  }else if(p.pad){
+    if(s.padUntil>G.t)return;
+    const dest=s.pads.find(q=>q!==p);s.padUntil=G.t+.6;
+    P.x=dest.x;P.y=dest.y;P.vx=P.vy=P.dashT=0;
+    recordSteps();updateCam(1);navUpdate(0);SFX.wave();toast(p.pad+' → '+dest.pad);
+  }else if(p.summon){
+    if(s.arena.won)return;
+    const lock=huntLock(s.arena.boss);
+    if(lock||bossBusy())return toast(lock||'请先结束当前首领战');
+    sealArena(s.arena);
+  }else{
+    bossDone[p.id]=1;SFX.pick();
+    if(litButtons(s)===3){
+      for(let i=0;i<3;i++)bossDone[s.key+i]=1;
+      banner('三才归位','机关停转 · 宝箱已解封');
+    }else toast('点亮'+p.ch+'钮 · '+litButtons(s)+'/3');
+  }
+  saveNow();
+}
+function tickWalkIn(){
+  for(const {seal} of chests){
+    const a=seal?.arena;
+    if(!a||a.won||!ptInRect(P.x,P.y,a.rect,0))continue;
     const guards={surface:['boar','wolf','dog'],sky:['kite','crane','wisp'],cave:['needle','bat','geode'],ash:['wick','salamander','brassbug'],tide:['ray','jelly','coil']}[realmId];
     for(let i=0;i<9;i++){
-      const a=i*TAU/9,d=room.key+':guard'+i;
-      if(!bossDone[d])spawnEnemy(guards[i%3],k+Math.cos(a)*580,k+Math.sin(a)*393).guardKey=d;
+      const t=i*TAU/9,key=a.key+':guard'+i;
+      if(bossDone[key]||enemies.some(e=>e.guardKey===key))continue;
+      spawnEnemy(guards[i%3],a.summon.x+Math.cos(t)*a.rect.w*.34,a.summon.y+Math.sin(t)*a.rect.h*.34).guardKey=key;
     }
-    if(resume)sealArena(room);
   }
-  changeHallPosition(k,k+435);
-  banner(room.name,room.won?'王座已空 · 南侧蓝印可离开':'中央召唤'+BOSSDEF[room.boss].name+' · 胜利或死亡解封');
 }
-function sealArena(room){
-  room.locked=true;room.exit.ch='封';room.buttons=[];
-  const e=spawnBoss(room.boss,HALL_ORIGIN,HALL_ORIGIN-312);
+function confineArena(e){
+  const {x,y,w,h}=G.arena.rect,r=e.r+6;
+  e.x=clamp(e.x,x+r,x+w-r);e.y=clamp(e.y,y+r,y+h-r);
+}
+function sealArena(a){
+  G.arena=a;setSealWall(a.gate,true);confineArena(P);tickWalkIn();
+  const e=spawnBoss(a.boss,a.summon.x,a.summon.y-a.rect.h*.25);
   e.sealedKing=true;e.hp=e.maxHp=Math.ceil(e.maxHp*1.2);
-  banner('殿门已封','击败'+e.name+'，或死亡后回到出生点');saveNow();
+  banner('殿门已封','击败'+e.name+'，或死亡后回到出生点');
+}
+function unsealArena(){
+  setSealWall(G.arena.gate,false);G.arena=null;
 }
 function winArena(){
-  const room=G.annex;
-  if(!room?.locked)return;
-  room.locked=false;room.won=true;room.exit.ch='返';bossDone[room.key+':won']=1;
-  if(!room.parent){
-    for(let i=0;i<3;i++)bossDone[room.seal.key+i]=1;
-    room.seal.door.dead=true;
-  }
-  toast('殿门已开 · 拾取战利品后从南侧蓝印离开');
+  const a=G.arena;
+  if(!a)return;
+  a.won=true;bossDone[a.key+':won']=1;
+  if(!a.hidden)for(let i=0;i<3;i++)bossDone[a.sealKey+i]=1;
+  unsealArena();toast('殿门已开 · 可直接离开');
 }
-function arenaRecord(){
-  const r=G.annex;
-  return r?.locked?{key:r.seal.key,seed:r.parent?.seed,explored:r.parent?[...r.parent.explored]:undefined}:undefined;
-}
+function arenaRecord(){return G.arena?{key:G.arena.sealKey}:undefined}
 function restoreArena(save){
-  const seal=chests.find(c=>c.seal?.key===save.key)?.seal;
-  if(seal?.boss||seal?.hiddenKing)enterAnnex(seal,save);
+  const a=chests.find(c=>c.seal?.key===save.key)?.seal.arena;
+  if(!a||a.won)return;
+  if(!ptInRect(P.x,P.y,a.rect,0)){P.x=a.summon.x;P.y=a.summon.y}
+  sealArena(a);
 }

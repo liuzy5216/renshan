@@ -112,22 +112,9 @@ function selectRealmSave(sv, target, parent='surface'){
     opened:next.opened,g:Object.assign({},g,{bd:next.bd||[]})});
 }
 
-function enterPassage(gate){
-  if(realmId==='cave'&&gate?.target==='sky')return;
-  if(G.annex||G.state!=='playing' || realmPassages.indexOf(gate)===-1) return;
-  var sv=selectRealmSave(snapshot(),gate.target,realmId);
-  sv.p=passageLanding(gate);
-  if(realmId==='cave'&&caveFrom==='sky'&&gate.target==='surface')sv.p=null;
-  if(gate.built){
-    const p=routeAt(0,0,gate.kind);
-    sv.p=[p.x,p.y];sv.g.returnGate=[gate.x,gate.y,gate.kind];
-  }else if(gate.target==='surface'&&G.returnGate?.[2]===gate.kind){
-    sv.p=G.returnGate.slice(0,2);sv.g.returnGate=null;
-  }
-  initRealms(sv);
+function finishTravel(){
   enemies.length=bullets.length=hazards.length=drops.length=reviveQ.length=0;
   parts.length=texts.length=rings.length=slashes.length=bolts.length=0;
-  loadRealmTerrain(sv);
   resolveWalls(P,P.r);
   P.vx=P.vy=P.dashT=P.ultT=P.echoPending=0;
   P.swing=P.dashHits=null;
@@ -140,6 +127,21 @@ function enterPassage(gate){
   syncHUD();
   SFX.wave();
   G.passageAt=G.t;
+}
+function enterPassage(gate){
+  if(realmId==='cave'&&gate?.target==='sky')return;
+  if(G.arena||G.state!=='playing' || realmPassages.indexOf(gate)===-1) return;
+  var sv=selectRealmSave(snapshot(),gate.target,realmId);
+  sv.p=passageLanding(gate);
+  if(realmId==='cave'&&caveFrom==='sky'&&gate.target==='surface')sv.p=null;
+  if(gate.built){
+    const p=routeAt(0,0,gate.kind);
+    sv.p=[p.x,p.y];sv.g.returnGate=[gate.x,gate.y,gate.kind];
+  }else if(gate.target==='surface'&&G.returnGate?.[2]===gate.kind){
+    sv.p=G.returnGate.slice(0,2);sv.g.returnGate=null;
+  }
+  initRealms(sv);
+  loadRealmTerrain(sv);finishTravel();
   var land=REALMS[realmId];
   const hint=caveFrom!=='surface'?'按 M 找「归」 · 攀绳返回'+REALMS[caveExit()].name:
     realmId==='sky'&&canGrowVine()&&!META.craft?.skyvine
@@ -194,6 +196,8 @@ function chunkPassages(cx,cy){
 
 // 每股风持续 18~32 秒，再歇 3~7 秒。计时跟随山图，打开背包和山图不会错过风。
 function windClear(x,y){
+  const c=chunks[Math.floor(x/CHUNK)+','+Math.floor(y/CHUNK)];
+  if(c?.ruinRect&&ptInRect(x,y,c.ruinRect,30))return false;
   if(hyp(x-START.x,y-START.y)<212||hitWall(x,y,56)||hyp(x-YUZU_HOME.kidX,y-YUZU_HOME.kidY)<120) return false;
   if(NPCS.some(n=>residentHere(n)&&hyp(x-START.x-n.ox,y-START.y-n.oy)<123)) return false;
   if([builds,nodes,altars,chests,lairs].some(list=>list.some(p=>hyp(x-p.x,y-p.y)<90))) return false;
@@ -234,6 +238,7 @@ function windStatus(){
 
 // 先让角色走入地貌，再随气流升起或下潜。过渡中不重载地形，最后一帧才切换山图。
 function beginPassage(gate){
+  if(G.arena)return;
   if(realmId==='cave'&&gate?.target==='sky')return;
   if(G.state!=='playing'||!realmPassages.includes(gate)||hyp(P.x-gate.x,P.y-gate.y)>=PASSAGE_RANGE) return;
   if(gate.end<=G.elapsed) return;
@@ -248,6 +253,7 @@ function beginPassage(gate){
 function passageLift(){
   if(!passageMotion) return 0;
   var m=passageMotion, t=clamp((m.t/m.duration-.18)/.82,0,1);
+  if(m.fall)return -200*t*t;
   return m.up?(m.gate.kind==='sky'?215:130)*t*t:Math.sin(Math.PI*t)*7-64*t*t;
 }
 function tickPassage(dt){
@@ -262,6 +268,7 @@ function tickPassage(dt){
   if(m.t<m.duration) return;
   passageMotion=null;
   G.state='playing';
+  if(m.fall)return finishFall(m);
   enterPassage(m.gate);
 }
 
@@ -388,10 +395,10 @@ function skyMargin(x,y){
   return best;
 }
 function overCloud(x,y,r=0){
-  return realmId==='sky'&&!G.annex&&skyMargin(x,y)<r;
+  return realmId==='sky'&&skyMargin(x,y)<r;
 }
 function cloudLift(x,y){
-  if(realmId!=='sky'||G.annex)return 0;
+  if(realmId!=='sky')return 0;
   return clamp(-skyMargin(x,y)/18,0,1)*(12+2*Math.sin(G.t*5));
 }
 function settleSkyChunk(c){
@@ -720,12 +727,12 @@ function drawRealmPassages(){
 
 function drawRealmMapEdges(fx,fy,scale,mini=false){
   if(realmId!=='sky')return;
-  for(const key in visitedKeys){
+  for(const key in exploredChunks()){
     const [cx,cy]=key.split(',').map(Number);
     if(mini&&(Math.abs(cx-actCX)>3||Math.abs(cy-actCY)>3))continue;
     ctx.fillStyle='#598ea9';ctx.fillRect(fx(cx*CHUNK),fy(cy*CHUNK),CHUNK*scale+1,CHUNK*scale+1);
   }
-  for(const key in visitedKeys){
+  for(const key in exploredChunks()){
     const [i,j]=key.split(',').map(Number);
     if(mini&&(Math.abs(i-actCX)>3||Math.abs(j-actCY)>3))continue;
     const c=chunks[key];
@@ -744,6 +751,7 @@ function drawPassageMarks(fx,fy,sc,mini){
   ctx.textAlign='center';ctx.textBaseline='middle';
   ctx.font='600 '+Math.round(radius*1.36)+'px "Songti SC",serif';
   function dot(gate){
+    if(!mapped(gate))return;
     var x=fx(gate.x), y=fy(gate.y), style=PASSAGES[gate.kind];
     if(gate.end){
       ctx.strokeStyle='#bb7c28';ctx.lineWidth=1.5;
@@ -758,7 +766,7 @@ function drawPassageMarks(fx,fy,sc,mini){
   }
   if(mini) realmPassages.forEach(dot);
   else{
-    for(var key in visitedKeys){
+    for(var key in exploredChunks()){
       var q=key.split(',');
       chunkPassages(+q[0],+q[1]).forEach(dot);
     }

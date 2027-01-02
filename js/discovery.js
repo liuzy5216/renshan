@@ -94,7 +94,6 @@ const HELPERS={
   cave:{name:'矿猎·寒川',ch:'川',col:'#547f98',cost:{salve:1},supply:{cao:2,teng:1},out:'salve',n:4}
 };
 function travelers(){
-  if(G.annex)return [];
   const list=[];
   for(const c of chests){
     if(!c.visitor||bossDone[c.ruinKey+':hired']||c.seal&&sealStage(c.seal)<3)continue;
@@ -113,7 +112,7 @@ function travelers(){
   return list;
 }
 function helperHome(){
-  return realmId==='surface'&&!G.annex&&builds.find(b=>b.type==='lodge'&&hyp(b.x-P.x,b.y-P.y)<155);
+  return realmId==='surface'&&builds.find(b=>b.type==='lodge'&&hyp(b.x-P.x,b.y-P.y)<155);
 }
 function workConversation(n){
   const h=HELPERS[n.origin],job=META.helpers[n.origin];

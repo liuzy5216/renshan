@@ -1,55 +1,55 @@
-// 体力与上一个实地落脚点跟随人物在该山图的访问记录。换境时重新蓄满。
+// 只保存当前体力，云隙中体力耗尽会坠入同一座山的地表。
 function resetFlight(saved){
-  const anchor=saved?.bank;
-  P.flight={
-    energy:clamp(saved?.energy??100,0,100),
-    bank:anchor?{...anchor}:{x:P.x,y:P.y},
-    wingUsed:!!saved?.wingUsed,resting:!!saved?.resting
-  };
-  // 旧人物可能保存在云隙中，找一个最近的实地，避免耗尽时回到半空。
-  const f=P.flight;
-  if(realmId==='sky'&&overCloud(f.bank.x,f.bank.y)){
-    for(let n=1;n<=20;n++){
-      for(const [dx,dy] of [[1,1],[1,-1],[-1,1],[-1,-1]]){
-        const x=P.x+dx*n*12,y=P.y+dy*n*12;
-        if(!overCloud(x,y,P.r)&&!hitWall(x,y,P.r)){f.bank={x,y};return}
-      }
-    }
-    f.bank={x:START.x,y:START.y};
-  }
+  P.flight={energy:clamp(saved?.energy??100,0,100),wingUsed:!!saved?.wingUsed};
 }
 function tickFlight(dt){
-  if(G.annex)return;
-  if(realmId!=='sky')return;
+  if(realmId!=='sky'||G.state!=='playing')return;
   if(!P.flight)resetFlight();
   const f=P.flight;
-  if(f.resting&&overCloud(P.x,P.y)){
-    P.x=f.bank.x;P.y=f.bank.y;P.vx=P.vy=P.dashT=0;
-  }
   if(!overCloud(P.x,P.y)){
-    f.wingUsed=false;f.energy=Math.min(100,f.energy+dt*34);
-    if(f.energy>=25)f.resting=false;
-    if(!overCloud(P.x,P.y,3)){f.bank.x=P.x;f.bank.y=P.y}
-    return;
+    f.wingUsed=false;f.energy=Math.min(100,f.energy+dt*34);return;
   }
   f.energy=Math.max(0,f.energy-dt*(G.mods.soar?16:24));
-  if(f.energy>0&&!f.resting)return;
-  if(!f.resting)toast('体力耗尽，御风返回岸边 · 恢复至 25 再起飞');
-  f.resting=true;
-  P.x=f.bank.x;P.y=f.bank.y;
-  P.vx=P.vy=P.dashT=0;P.dashHits=null;
-  resolveWalls(P,P.r);
-  updateCam(1);
+  if(f.energy>0)return;
+  if(buildMode)endBuild();
+  cancelHand();input.attack=input.mouseDown=false;
+  passageMotion={fall:true,x:P.x,y:P.y,t:0,duration:.68,gate:{kind:'sky',target:'surface',x:P.x,y:P.y}};
+  G.state='traversing';P.vx=P.vy=P.dashT=0;
+  SFX.passage?.('sky',false);updateBenchTip();
+}
+function finishFall(m){
+  const sv=selectRealmSave(snapshot(),'surface');
+  sv.p=[Math.round(m.x),Math.round(m.y)];sv.g.returnGate=null;
+  if(META.airTrips)delete META.airTrips[routeSeed()];
+  G.state='traversing';
+  initRealms(sv);loadRealmTerrain(sv);
+  // 避开树、封闭遗迹和玩家房屋，优先落在正下方附近的野外。
+  let landed=false;
+  for(let ring=0;ring<=32&&!landed;ring++){
+    for(let i=0;i<Math.max(1,ring*8);i++){
+      const a=TAU*i/(ring*8||1),x=m.x+ring*26*Math.cos(a),y=m.y+ring*26*Math.sin(a);
+      const c=chunks[Math.floor(x/CHUNK)+','+Math.floor(y/CHUNK)];
+      if(!c||hitWall(x,y,P.r+5)||c.ruinRect&&ptInRect(x,y,c.ruinRect,24)||builds.some(b=>hyp(b.x-x,b.y-y)<56))continue;
+      P.x=x;P.y=y;landed=true;break;
+    }
+  }
+  if(!landed){P.x=START.x;P.y=START.y}
+  G.state='playing';syncWorld(true);finishTravel();
+  const loss=Math.ceil(P.maxHp*.25);
+  P.hp=Math.max(0,P.hp-loss);P.flash=.45;G.flash=.52;G.shake=13;
+  SFX.hurt();syncHUD();
+  if(!P.hp)return die();
+  banner('失足坠地','体力耗尽 · 生命 −'+loss);saveNow();
 }
 function syncFlightHUD(){
   const meter=$('flightMeter');
-  meter.hidden=realmId!=='sky'||!!G.annex;
+  meter.hidden=realmId!=='sky';
   if(meter.hidden)return;
   const energy=P.flight?.energy??100;
   $('flightFill').style.transform='scaleX('+(energy/100)+')';
   meter.classList.toggle('tired',energy<25);
   setText($('flightValue'),Math.ceil(energy));
-  setText($('flightLabel'),P.flight?.resting?'歇':'飞');
+  setText($('flightLabel'),energy<25?'危':'飞');
 }
 function canGrowVine(){
   const stage=huntStage();
@@ -64,7 +64,6 @@ function skySeedReward(e){
   }
 }
 function syncVines(){
-  if(G.annex)return;
   if(realmId!=='surface')return;
   for(let i=realmPassages.length-1;i>=0;i--)if(realmPassages[i].vine||realmPassages[i].built)realmPassages.splice(i,1);
   for(const b of builds){

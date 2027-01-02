@@ -29,6 +29,7 @@ function buildPlan(id){
   const stock=bagCount(id);
   if(stock)return {cost:{[id]:1},available:true,label:'成品 ×'+stock};
   const recipe=RECIPES.find(r=>r.out===id);
+  if(WORKSHOPS[recipe?.where])return {label:'需在'+WORKSHOPS[recipe.where]+'制作 · '+costText(recipe.cost)};
   if(!recipe)return {label:'需要'+ITEMS[id].name};
   if(!recipeKnown(recipe))return {label:'先研发「'+TECH_TREE[recipeNode(recipe)].name+'」'};
   const cost=BASIC_COSTS[id]||recipeCost(recipe);
@@ -37,7 +38,7 @@ function buildPlan(id){
 }
 function startBuild(id='fence'){
   if(!BUILDS[id]||!BUILD_PAGES.some(page=>page.includes(id)))return;
-  if(G.annex)return toast('秘境中无法建造');
+  if(G.arena)return toast('封殿战斗中无法建造');
   if(bagOpen)closeBag();
   if(G.state!=='playing')return;
   SFX.unlock();cancelHand();
@@ -67,7 +68,8 @@ function updateBuildBar(message){
   $('removeBuild').setAttribute('aria-pressed',String(demolishing));
   const plan=buildPlan(buildItem),page=buildPage(),ids=BUILD_PAGES[page];
   setText($('buildBarName'),demolishing?'拆除模式':BUILDS[buildItem].name);
-  setText($('buildBarNum'),message||(demolishing?'点选建筑退回原料':plan.label));
+  const bonus=COMFORT[buildItem]?' · 满意度 +'+COMFORT[buildItem]:'';
+  setText($('buildBarNum'),message||(demolishing?'点选建筑退回原料':plan.label+bonus));
   $('buildBarNum').classList.toggle('short',!!message||!plan.available);
   $('buildDial').innerHTML=ids.map((id,i)=>{
     const a=TAU*i/ids.length;
@@ -75,7 +77,7 @@ function updateBuildBar(message){
     return '<button type="button" data-plan="'+id+'" style="'+pos+'" aria-pressed="'+(id===buildItem)+
       '" class="'+(buildPlan(id).available?'':'unready')+'" title="'+BUILDS[id].name+'">'+
       itemArt(id)+'<span>'+BUILDS[id].name+'</span></button>';
-  }).join('')+'<button type="button" data-plan="next" class="turn-page">'+['墙地','家居','设施','跨境'][page]+'<small>换页 ↻</small></button>';
+  }).join('')+'<button type="button" data-plan="next" class="turn-page">'+['墙地','家居','设施','工坊','陈设','雅物','跨境'][page]+'<small>换页 ↻</small></button>';
   $('buildBar').classList.remove('is-hidden');
 }
 function placeOnGrid(point){
@@ -137,6 +139,7 @@ function dragConstruction(ev,p){
   }
 }
 function finishConstruction(){
+  checkResidents();
   saveMeta();metaDirty=false;renderMats();updateBenchTip();syncHUD();
   if(buildMode&&!$('housing').hidden)renderHousing();
 }
@@ -152,7 +155,7 @@ function buildingAt(point){
   return floor;
 }
 function removeOnGrid(point){
-  if(!buildMode||G.state!=='playing'||G.annex)return false;
+  if(!buildMode||G.state!=='playing'||G.arena)return false;
   const b=buildingAt(point);
   const fail=msg=>{updateBuildBar(msg);return false};
   if(!b)return false;
@@ -165,7 +168,7 @@ function removeOnGrid(point){
   if(extra>bagCap()-META.bag.length)return fail('行囊空间不足，未拆除');
   for(const [id,n] of Object.entries(refund))bagAdd(id,n);
   builds.splice(builds.indexOf(b),1);
-  checkResidents();rebuildSolids();finishConstruction();SFX.pick();
+  rebuildSolids();finishConstruction();SFX.pick();
   updateBuildBar();toast('已返还 '+costText(refund));return true;
 }
 function toggleHouseDoor(b){
@@ -177,6 +180,7 @@ function toggleHouseDoor(b){
 }
 
 // 从椅子沿地板向四邻检查，遇到缺口即失败。门扇打开时仍有门框。
+const homeRooms=new WeakMap();
 function houses(){
   if(realmId!=='surface')return [];
   const cells=new Map(),result=builds.filter(b=>b.type==='lodge'),visited=new Set();
@@ -189,20 +193,24 @@ function houses(){
   }
   for(const start of cells.values()){
     if(!start.chair||start.wall||visited.has(start))continue;
-    const pending=[start],chairs=[];
+    const pending=[start],chairs=[],inside=new Set();
     let table=false,door=false,closed=true;
     while(pending.length){
       const c=pending.pop();
       if(!c){closed=false;continue}
-      if(c.wall){if(c.wall.type==='door')door=true;continue}
+      if(c.wall){inside.add(c.wall);if(c.wall.type==='door')door=true;continue}
       if(visited.has(c))continue;
       visited.add(c);
+      for(const b of Object.values(c))if(b?.type)inside.add(b);
       if(!c.floor&&!c.tile)closed=false;
       if(c.table)table=true;
       if(c.chair)chairs.push(c.chair);
       for(const [u,v] of [[64,0],[-64,0],[0,64],[0,-64]])pending.push(cells.get((c.x+u)+','+(c.y+v)));
     }
-    if(closed&&table&&door)result.push(chairs.find(b=>b.resident)||chairs[0]);
+    if(closed&&table&&door){
+      const home=chairs.find(b=>b.resident)||chairs[0];
+      homeRooms.set(home,[...inside]);result.push(home);
+    }
   }
   return result;
 }
@@ -210,13 +218,13 @@ function checkResidents(){
   if(realmId!=='surface')return;
   if(!NPCS.some(n=>n.home))return;
   const valid=houses();
-  for(const b of builds)if(b.resident&&!valid.includes(b))delete b.resident;
+  for(const b of builds)if(b.resident&&!valid.includes(b)){delete b.resident;delete b.job}
   syncNpcPositions(true);
 }
 function assignHouse(chair,id){
   if(!buildMode||!houses().includes(chair)||id&&!NPCS.some(n=>n.id===id&&residentHere(n)))return false;
-  for(const b of builds)if(id&&b.resident===id)delete b.resident;
-  chair.resident=id||null;
+  for(const b of builds)if(id&&b.resident===id){delete b.resident;delete b.job}
+  chair.resident=id||null;delete chair.job;chair.full=false;
   syncNpcPositions(true);saveNow();renderHousing();return true;
 }
 function renderHousing(){
@@ -225,7 +233,7 @@ function renderHousing(){
   $('housing').innerHTML=realmId!=='surface'?'住户只在刃山地表定居':!rooms.length?
     '用墙和门围好房间，铺满地板，再放一桌一椅。':
     rooms.map((b,i)=>'<section>房间 '+(i+1)+' · 距离 '+Math.ceil(hyp(b.x-P.x,b.y-P.y)/64)+' 格<br>'+
-      available.map(n=>'<button data-chair="'+builds.indexOf(b)+'" data-resident="'+(b.resident===n.id?'':n.id)+'">'+
+      chorePanel(b)+available.map(n=>'<button data-chair="'+builds.indexOf(b)+'" data-resident="'+(b.resident===n.id?'':n.id)+'">'+
       n.name+(b.resident===n.id?' · 搬出':builds.some(c=>c.resident===n.id)?' · 迁入':' · 入住')+'</button>').join('')+'</section>').join('');
 }
 function drawFurniture(b){
@@ -234,6 +242,7 @@ function drawFurniture(b){
   ctx.restore();
 }
 function paintFurniture(c,type,open){
+  if(BUILDS[type]?.houseGood)return paintHomeGood(c,type);
   const dark='#432e28',wood='#a7643a',gold='#efba72',light='#ffe7a4';
   const box=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h)};
   if(type==='floor'||type==='tile'){

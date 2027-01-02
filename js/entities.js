@@ -498,7 +498,7 @@ function updateNpcs(dt){
     var n=NPCS[i];
     if(!residentHere(n))continue;
     if(n.home){
-      n.walking=false;n.face=P.x<n.x?-1:1;
+      moveWorker(n,dt);
       continue;
     }
     n.bx = START.x + n.ox;
@@ -568,13 +568,13 @@ function renderNpcModal(){
   setText($('npcRole'), curNpc.role);
   setText($('npcTitle'), curNpc.name);
   setText($('npcBubble'), curNpc.greet);
+  $('npcWork').innerHTML=chorePanel(curNpc.home);
   $('marketNav').hidden=curNpc!==merchant;
   if(curNpc===merchant){renderMarket();return}
   var box=$('npcList');
   if(!box) return;
   var html='';
-  for(var i=0;i<curNpc.trades.length;i++){
-    var tr=curNpc.trades[i];
+  for(const tr of [...residentOffers(curNpc),...curNpc.trades]){
     var doneOnce = tr.once && META.craft && META.craft[tr.once];
     var lv = tr.lv ? (META.craft[tr.lv]|0) : 0;
     var full = doneOnce || (tr.lv && lv>=(tr.max||5));
@@ -596,6 +596,7 @@ function renderNpcModal(){
   box.innerHTML=html;
 }
 function doNpcTrade(tid){
+  if(tid.startsWith('home_'))return buyHomeOffer(tid);
   if(curNpc===merchant)return tradeAtMarket(tid);
   if(!curNpc) return;
   var tr=null;
@@ -1411,7 +1412,7 @@ function updateSwing(dt){
     }
   }
 
-  if(!s.mined&&k>=.35&&realmId==='cave'&&!G.annex){s.mined=true;strikeStrata(s)}
+  if(!s.mined&&k>=.35&&realmId==='cave'){s.mined=true;strikeStrata(s)}
   // 刀扫到障碍：一刀只记一次
   for(var w2=walls.length-1;w2>=0;w2--){
     var wo=walls[w2];
@@ -1700,6 +1701,7 @@ function updatePlayer(dt){
     footstep(P.x-ox,P.y-oy);
   }
   tickFlight(dt);
+  if(G.state!=='playing')return;
 
   var wantAttack = !buildMode&&(input.attack||input.keys?.x||(stickR.active&&stickR.mag>0.24));
   tickHand(dt,wantAttack);
@@ -1851,7 +1853,7 @@ function killEnemy(e){
   else loot=[['mo',1]];
   for(var li=0;li<loot.length;li++) spawnDrop(e.x, e.y, loot[li][0], loot[li][1]);
   splat(e.x, e.y, e.type==='boss'?'rgba(168,51,42,1)':'rgba(25,23,19,1)', Math.max(0.55, e.r/14));
-  if(!G.annex&&!e.lair && e.type!=='boss' && e.type!=='mini' && getDayState().isNight && G.revived + reviveQ.length < G.reviveCap){
+  if(!G.arena&&!e.guardKey&&!e.lair && e.type!=='boss' && e.type!=='mini' && getDayState().isNight && G.revived + reviveQ.length < G.reviveCap){
     reviveQ.push({t:2.2, type:e.type, hp:e.maxHp*0.55});
   }
   var n=Math.min(16, Math.round(e.r));
@@ -1953,31 +1955,32 @@ function update(dt){
   if(P.flash>0) P.flash-=dt;
 
   updatePlayer(dt);
-  if(G.annex){confineHall(P);exploreMaze()}
-  if(!G.annex)updateYuzu(dt);
+  if(G.state!=='playing')return;
+  if(G.arena)confineArena(P);
+  updateYuzu(dt);
   updateSwing(dt);
-  if(!G.annex)updateNpcs(dt);
+  updateNpcs(dt);
   if(G.campGrace && (G.elapsed>=45 || P.swings || realmId!=='surface' || hyp(P.x-START.x,P.y-START.y)>=95)) G.campGrace=false;
   tickPower(dt);
   updateEnemies(dt);
   if(G.state==='dead')return;
-  if(!G.annex)updateBuilds(dt);
+  updateBuilds(dt);
   tickFollowers(dt);tickCompanion(dt);tickBombs(dt);updateShells(dt);tickFields(dt);
   updateBullets(dt);
   if(G.state==='dead')return;
   updateHazards(dt);
   if(G.state==='dead')return;
   updateRings(dt);
-  if(!G.annex)updateSpawner(dt);
-  if(!G.annex)updateNodes(dt);
+  if(!G.arena)updateSpawner(dt);
+  updateNodes(dt);
   updateDrops(dt);
   updateParts(dt);
   updateTexts(dt);
   updateBolts(dt);
   updateSlashes(dt);
-  if(!G.annex)updateRevives(dt);
+  updateRevives(dt);
   syncWorld(false);
-  if(!G.annex)updateLandmarks(dt);
+  updateLandmarks(dt);
   navUpdate(dt);
   updateCam(dt);
   updateBenchTip();
@@ -2269,7 +2272,7 @@ function updateEnemies(dt){
     e.kx-=e.kx*kd; e.ky-=e.ky*kd;
     var ex0=e.x, ey0=e.y;
     if(e.mode!=='leap') resolveWalls(e, e.r*0.84);
-    if(G.annex)confineHall(e);
+    if(e.sealedKing&&G.arena)confineArena(e);
     var drift=hyp(e.x-ex0, e.y-ey0);
     if(e.wallCd>0) e.wallCd-=dt;
     if(drift>0.5){

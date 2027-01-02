@@ -1,6 +1,6 @@
 // 首场首领战后才会偶遇柚子，不再占用一栋固定建筑。
 const YUZU_HOME={kidX:420,kidY:614};
-function yuzuHere(){return realmId==='surface'&&!G.annex&&G.bossKills>0}
+function yuzuHere(){return realmId==='surface'&&G.bossKills>0}
 const YUZU_POWER={duration:45, cooldown:60, hits:3};
 let yuzuLeap=null;
 

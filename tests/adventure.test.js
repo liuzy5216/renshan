@@ -29,7 +29,7 @@ function arena(){
   g.rebuildSolids();g.navUpdate(.01);
   return g;
 }
-test('体力只在云隙消耗，半空存档不补满，耗尽回岸，按住前进也能恢复',()=>{
+test('体力只在云隙消耗，半空存档不补满，耗尽坠地、损失四分之一生命，伤害可致死',()=>{
   const store={},g=play(store);
   assert.equal(g.$('flightMeter').hidden,true);
   g.enterPassage(g.realmPassages.find(p=>p.target==='sky'));
@@ -38,15 +38,18 @@ test('体力只在云隙消耗，半空存档不补满，耗尽回岸，按住�
   g.P.x=0;g.tickFlight(2);g.saveNow();
   const h=reload(store);
   assert.equal(h.realmId,'sky');assert.equal(h.P.flight.energy,52);
-  h.tickFlight(2.3);
-  assert.equal(h.P.x,100);assert.equal(h.P.flight.energy,0);
-  assert.ok(h.P.flight.resting);
-  for(let i=0;i<50&&h.P.flight.resting;i++){h.P.x=0;h.tickFlight(.02)}
-  assert.ok(!h.P.flight.resting&&h.P.flight.energy>=25);
-  h.tickFlight(3);
-  assert.equal(h.P.flight.energy,100);
+  const hp=h.P.hp;
+  h.tickFlight(2.3);assert.equal(h.G.state,'traversing');
+  h.tickPassage(.7);
+  assert.equal(h.realmId,'surface');assert.equal(h.P.hp,hp-Math.ceil(h.P.maxHp/4));
+  assert.ok(Math.hypot(h.P.x,h.P.y-100)<180&&!h.hitWall(h.P.x,h.P.y,h.P.r));
+  assert.equal(reload(store).realmId,'surface');
+  const sv=h.selectRealmSave(h.snapshot(),'sky');
+  h.initRealms(sv);h.loadRealmTerrain(sv);
   h.META.equip.armor='armor_cloud';h.computeMods();
-  h.P.x=0;h.tickFlight(1);assert.equal(h.P.flight.energy,84);
+  h.P.x=0;h.P.y=100;h.resetFlight();h.tickFlight(1);assert.equal(h.P.flight.energy,84);
+  h.P.hp=2;h.tickFlight(6);h.tickPassage(.7);assert.equal(h.G.state,'dead');
+  h.respawn();assert.equal(h.realmId,'surface');assert.equal(h.P.x,h.START.x);
 });
 test('双印前只能乘气流，之后首粒藤种必掉，持久种植后每次随机登岛并原路返回',()=>{
   const store={},g=play(store);

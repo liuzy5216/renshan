@@ -506,6 +506,7 @@ function craft(id){
   var r=null, i, k;
   for(i=0;i<RECIPES.length;i++) if(RECIPES[i].id===id) r=RECIPES[i];
   if(!r) return;
+  if(WORKSHOPS[r.where]&&(!benchOpen||benchType!==r.where||nearBench()?.type!==r.where))return false;
   if(!recipeKnown(r)){
     toast('请在行囊的科技树研发「'+TECH_TREE[recipeNode(r)].name+'」');return false;
   }
@@ -542,7 +543,7 @@ function craft(id){
 function useItem(id){
   var it=ITEMS[id];
   if(!it || it.kind!=='use') return;
-  if(G.annex&&(it.secretTp||it.summon||it.placeCamp)){toast('请先从南门返回遗迹');return}
+  if(G.arena&&(it.secretTp||it.summon||it.placeCamp)){toast('殿门已封，击败首领后再使用');return}
   if(it.summon){
     const lockMsg=summonBlock(it.summon);
     if(lockMsg){
@@ -775,7 +776,8 @@ function renderBag(){
 function renderBench(){
   var box=$('benchList');
   if(!box) return;
-  renderRecipeList(box, 'bench');
+  setText($('stationTitle'),WORKSHOPS[benchType]||'工作台');
+  renderRecipeList(box,benchType);
   var w=$('benchWear');
   if(w){
     var parts=[], slots=EQUIP_SLOTS;
@@ -965,15 +967,20 @@ function closeChest(){
   updateBenchTip();
 }
 
+let benchType='bench';
 function nearBench(){
-  for(var i=0;i<builds.length;i++){
-    if(builds[i].type!=='bench') continue;
-    if(hyp(builds[i].x-P.x, builds[i].y-P.y)<96) return builds[i];
+  let best=null,dist=96;
+  for(const b of builds){
+    if(b.type!=='bench'&&!WORKSHOPS[b.type])continue;
+    const d=hyp(b.x-P.x,b.y-P.y);
+    if(d<dist&&clearSight(P.x,P.y,b.x,b.y)){best=b;dist=d}
   }
-  return null;
+  return best;
 }
 function openBench(){
-  if(!nearBench()) return;
+  const station=nearBench();
+  if(!station)return;
+  benchType=station.type;
   SFX.unlock();
   benchOpen=true;
   renderBench();
@@ -981,7 +988,7 @@ function openBench(){
   if(G.state==='playing'){ G.state='bench'; input.attack=false; }
 }
 function closeBench(){
-  benchOpen=false;
+  benchOpen=false;benchType='bench';
   hideOverlay('bench');
   if(G.state==='bench'){ G.state='playing'; input.attack=input.mouseDown; }
 }
@@ -1015,7 +1022,7 @@ function snapshot(){
   for(i=0;i<builds.length;i++){
     var b=builds[i];
     bv.push([b.type, Math.round(b.x), Math.round(b.y), Math.round((b.ang||0)*100)/100,
-             (b.items && b.items.length)?copyChestItems(b.items):[],b.paid,b.resident,b.open]);
+             (b.items && b.items.length)?copyChestItems(b.items):[],b.paid,b.resident,b.open,b.job,b.since,b.turn]);
   }
   for(k in chg){
     if(chg[k] && chg[k].length) dead[k]=chg[k].slice(0,64);
@@ -1033,7 +1040,7 @@ function snapshot(){
   });
   return {
     v:2, ob:3, seed:SEED, caverns:G.caverns, at:Date.now(), realm:realmId, caveFrom, cuts:G.cuts, layers:realmLayers, wind:surfaceWind,
-    p:G.annex?[G.annex.x,G.annex.y]:[Math.round(P.x), Math.round(P.y)],
+    p:[Math.round(P.x), Math.round(P.y)],
     builds:bv, dead:dead, ndead:ndead, vis:vis, opened:opened,
     g:{elapsed:Math.round(G.elapsed*10)/10, kills:G.kills, foundVault:!!G.foundVault, returnGate:G.returnGate, threat:G.threat,
        matsGained:G.matsGained, deaths:G.deaths||0,
@@ -1090,15 +1097,16 @@ function loadRealmTerrain(sv){
     if(!BUILDS[bl[i][0]]) continue;
     var bit=bl[i][4];
     builds.push({type:bl[i][0], x:bl[i][1], y:bl[i][2], ang:bl[i][3]||0, t:0, cd:0, warm:0, fire:0, lit:0,
-                 paid:bl[i][5],resident:bl[i][6],open:bl[i][7],items:(bit && bit.length)?copyChestItems(bit):null});
+                 paid:bl[i][5],resident:bl[i][6],open:bl[i][7],job:bl[i][8],since:bl[i][9],turn:bl[i][10],items:(bit && bit.length)?copyChestItems(bit):null});
   }
   // 先还原建筑，再生成周围地形和气流，避开已有的营地。
   syncWorld(true);
   syncNpcPositions();
+  if(realmId==='surface'){houses();tickHouseholds(true)}
   resetFlight(sv.flight);
 }
 function respawn(){
-  G.annex=null;
+  G.arena=null;
   G.skyStrike=null;
   hideOverlay('dead');
   enemies.length=0; bullets.length=0; drops.length=0; reviveQ.length=0; hazards.length=0;
@@ -1141,8 +1149,9 @@ function toTitle(){
 }
 // ================= 流程 =================
 function startRun(opts){
-  G.annex=null;
+  G.arena=null;
   opts=opts||{};
+  G.workAt=0;G.atlas=opts.load?.atlas||{};
   initRealms(opts.load);
   SFX.unlock();
   P.slowT=0; hazards.length=0; G.revived=0; G.auraDmg=0;
@@ -1193,14 +1202,20 @@ function startRun(opts){
   syncHUD();
   syncSoulButton();
   if(opts.load?.arena)restoreArena(opts.load.arena);
+  const site=chunks[Math.floor(P.x/CHUNK)+','+Math.floor(P.y/CHUNK)];
+  if(site?.chest?.seal?.inline&&hitWall(P.x,P.y,P.r)){
+    resolveWalls(P,P.r);
+    if(hitWall(P.x,P.y,P.r))Object.assign(P,G.arena?.summon||site.chest.seal.entry);
+    recordSteps();updateCam(1);
+  }
   if(curSlot>=0) saveNow();
 }
 
 function die(){
   if(buildMode)endBuild();
   if(G.state==='dead') return;
-  G.state='dead';
-  if(G.annex)G.annex.locked=false;
+  G.state='dead';G.towers=[];
+  if(G.arena)unsealArena();
   for(let j=enemies.length-1;j>=0;j--){
     const e=enemies[j];
     if(e.type==='boss'){e.dead=true;enemies.splice(j,1)}
@@ -1248,9 +1263,42 @@ var mapGeom = {x:0,y:0,sc:1,ox:0,oy:0,on:false};
 // 山图视角：cx/cy 为图框中心对着的世界坐标（null = 居中全图），zoom 为相对“全图”的放大倍数
 var mapView = {cx:null, cy:null, zoom:1, drag:null};
 
+// 生成过的山块用于稳定地形。足迹另外按人物、山图、维度记录，每行十二位。
+const FOOT_STEP=60;
+function exploredChunks(){
+  return (G.atlas??={})[terrainKey(realmId,caveFrom)]??={};
+}
+function footCell(p){
+  const x=Math.floor(p.x/CHUNK),y=Math.floor(p.y/CHUNK);
+  return {key:x+','+y,row:Math.floor((p.y-y*CHUNK)/FOOT_STEP),bit:1<<Math.floor((p.x-x*CHUNK)/FOOT_STEP)};
+}
+function recordSteps(){
+  if(!['playing','map','bag','paused','chest'].includes(G.state))return;
+  const {key,row,bit}=footCell(P);
+  const lines=exploredChunks()[key]??=Array(12).fill(0);
+  lines[row]|=bit;
+}
+function mapped(p){
+  const {key,row,bit}=footCell(p);
+  return !!(exploredChunks()[key]?.[row]&bit);
+}
+function clipExplored(fx,fy,sc,x,y,w,h){
+  ctx.save();
+  ctx.fillStyle='#000';ctx.fillRect(x,y,w,h);
+  ctx.beginPath();
+  const atlas=exploredChunks(),s=FOOT_STEP*sc;
+  for(const key in atlas){
+    const [cx,cy]=key.split(',').map(Number),u=fx(cx*CHUNK),v=fy(cy*CHUNK);
+    if(u>x+w||v>y+h||u+sc*CHUNK<x||v+sc*CHUNK<y)continue;
+    atlas[key].forEach((mask,row)=>{
+      for(let i=0;mask;i++,mask>>>=1)if(mask&1)ctx.rect(u+i*s,v+row*s,s+.1,s+.1);
+    });
+  }
+  ctx.clip();ctx.fillStyle='#e7dfc9';ctx.fillRect(x,y,w,h);
+}
 function mapBounds(){
   var minx=1e9, miny=1e9, maxx=-1e9, maxy=-1e9, k;
-  for(k in visitedKeys){
+  for(k in exploredChunks()){
     var pp=k.split(','), cx=+pp[0], cy=+pp[1];
     if(cx*CHUNK<minx) minx=cx*CHUNK;
     if(cy*CHUNK<miny) miny=cy*CHUNK;
@@ -1265,7 +1313,7 @@ function mapBounds(){
 
 function gateList(){
   var out=[];
-  for(var i=0;i<builds.length;i++) if(builds[i].type==='gate') out.push(builds[i]);
+  for(var i=0;i<builds.length;i++) if(builds[i].type==='gate'&&mapped(builds[i])) out.push(builds[i]);
   return out;
 }
 
@@ -1286,7 +1334,7 @@ function closeMap(){
   el.hud.classList.remove('is-hidden');
 }
 function teleportTo(b){
-  if(G.annex)return;
+  if(G.arena)return;
   P.x=b.x; P.y=b.y-26;
   P.vx=0; P.vy=0; P.invuln=Math.max(P.invuln||0, 1.0);
   syncWorld(true);
@@ -1300,7 +1348,7 @@ function teleportTo(b){
 }
 
 function drawBigMap(){
-  if(G.annex)return annexMap(true);
+  recordSteps();
   var bw=mapBounds();
   var mw=Math.min(W-36, 940), mh=Math.min(H-168, 588);
   var sc=Math.min(mw/bw.w, mh/bw.h);
@@ -1308,7 +1356,11 @@ function drawBigMap(){
   var fitSc=sc;
   var vw=Math.max(bw.w*sc, Math.min(mw, 520)), vh=Math.max(bw.h*sc, Math.min(mh, 340));
   var x=(W-vw)/2, y=(H-vh)/2-23;
-  if(mapView.cx===null){ mapView.cx=bw.x+bw.w/2; mapView.cy=bw.y+bw.h/2; }
+  if(mapView.cx===null){
+    mapView.cx=P.x;mapView.cy=P.y;
+    // 远距离攀藤后仍能辨认脚边走过的格子，缩小可看全景。
+    mapView.zoom=Math.max(1,.18/fitSc);
+  }
   sc=fitSc*mapView.zoom;
   var fcx=x+vw/2, fcy=y+vh/2, mcx=mapView.cx, mcy=mapView.cy;
   mapGeom={x:fcx, y:fcy, sc:sc, ox:mcx, oy:mcy, on:true, fx:x, fy:y, fw:vw, fh:vh, fit:fitSc};
@@ -1337,8 +1389,9 @@ function drawBigMap(){
 
   ctx.beginPath(); ctx.rect(x,y,vw,vh); ctx.clip();
 
+  clipExplored(SX,SY,sc,x,y,vw,vh);
   // 群系
-  for(var k in visitedKeys){
+  for(var k in exploredChunks()){
     var pp=k.split(','), cx0=+pp[0], cy0=+pp[1];
     var b=BIOMES[pickBiome(cx0,cy0)];
     mapWash(SX((cx0+.5)*CHUNK),SY((cy0+.5)*CHUNK),CHUNK*sc*.94,b);
@@ -1365,14 +1418,14 @@ function drawBigMap(){
   // 料场
   ctx.fillStyle='rgba(44,70,82,0.42)';
   for(var nd=0;nd<nodes.length;nd++){
-    if(oreCovered(nodes[nd]))continue;
+    if(!mapped(nodes[nd])||oreCovered(nodes[nd]))continue;
     ctx.beginPath(); ctx.arc(SX(nodes[nd].x), SY(nodes[nd].y), 1.8, 0, TAU); ctx.fill();
   }
   drawMapMarks(SX, SY, sc, 1);
 
   // 建造
   for(var bb=0;bb<builds.length;bb++){
-    var bd=builds[bb];
+    var bd=builds[bb];if(!mapped(bd))continue;
     if(bd.type==='gate'){
       ctx.strokeStyle='rgba(74,150,140,0.95)'; ctx.lineWidth=1.8;
       ctx.beginPath(); ctx.arc(SX(bd.x), SY(bd.y), 9, 0, TAU); ctx.stroke();
@@ -1384,7 +1437,7 @@ function drawBigMap(){
     }
   }
 
-  drawPassageMarks(SX,SY,sc,false);
+  drawPassageMarks(SX,SY,sc,false);ctx.restore();
   // 玩家
   var px2=SX(P.x), py2=SY(P.y);
   ctx.beginPath(); ctx.arc(px2, py2, 4.2, 0, TAU);
@@ -1406,7 +1459,7 @@ function drawBigMap(){
   ctx.fillText(realmId==='surface'?'洞 · 洞口　焚 / 溟 · 建门　'+windStatus():'归 · 返回'+REALMS[caveExit()].name+'　　'+(SUBSOILS[realmId]?'洞 · '+SUBSOILS[realmId]+'　':'')+REALMS[realmId].hint,W/2,ly,W-22);
   ctx.fillStyle='#d8e5df';
   ctx.font='12px "Songti SC",serif';
-  ctx.fillText('靠近后按 E 或点提示　　红菱为守卫，金三角为祭坛',W/2,ly+18,W-26);
+  ctx.fillText('黑色区域尚未走过 · 红菱为守卫，金三角为祭坛',W/2,ly+18,W-26);
   var keys=REALMS[realmId].biomes, columns=W<534?4:8;
   var step=Math.min((W-20)/columns,75);
   ctx.textAlign='left';
@@ -1423,12 +1476,12 @@ function drawBigMap(){
 }
 
 function drawMinimap(){
-  if(G.annex)return annexMap(false);
+  recordSteps();
   var mm=clamp(W*0.17,82,152);
   var x=W-mm-18, y=W<=460?110:(W<=850?72:64);
   // 窄屏下首领条占用第二行，地图紧跟在血条下方。
   if(W<=700&&!$('bossHud').hidden)y=(H<=550&&W>460?110:190)+($('bossCast').hidden?0:34);
-  var half=mm*10, sc=mm/(half*2);
+  var half=mm*2.5, sc=mm/(half*2);
   ctx.save();
   ctx.fillStyle='rgba(233,225,206,0.88)';
   ctx.fillRect(x,y,mm,mm);
@@ -1442,8 +1495,9 @@ function drawMinimap(){
   function MX(wx){ return x+mm/2+(wx-P.x)*sc; }
   function MY(wy){ return y+mm/2+(wy-P.y)*sc; }
 
+  clipExplored(MX,MY,sc,x,y,mm,mm);
   // 群系底色
-  for(var k in visitedKeys){
+  for(var k in exploredChunks()){
     var pp=k.split(','), cx0=+pp[0], cy0=+pp[1];
     if(Math.abs(cx0-actCX)>3 || Math.abs(cy0-actCY)>3) continue;
     var b=BIOMES[pickBiome(cx0,cy0)];
@@ -1470,14 +1524,14 @@ function drawMinimap(){
   if(mm>=100){
     ctx.fillStyle='rgba(44,70,82,0.55)';
     for(var nd=0;nd<nodes.length;nd++){
-      if(oreCovered(nodes[nd])||!canSee(nodes[nd].x,nodes[nd].y))continue;
+      if(!mapped(nodes[nd])||oreCovered(nodes[nd])||!canSee(nodes[nd].x,nodes[nd].y))continue;
       ctx.beginPath(); ctx.arc(MX(nodes[nd].x), MY(nodes[nd].y), 1.5, 0, TAU); ctx.fill();
     }
   }
 
   // 建造与传送阵
   for(var bb=0;bb<builds.length;bb++){
-    var bd=builds[bb];
+    var bd=builds[bb];if(!mapped(bd))continue;
     if(bd.type==='gate'){
       ctx.strokeStyle='rgba(74,150,140,0.95)'; ctx.lineWidth=1.4;
       ctx.beginPath(); ctx.arc(MX(bd.x), MY(bd.y), 3.6, 0, TAU); ctx.stroke();
@@ -1489,7 +1543,7 @@ function drawMinimap(){
     }
   }
 
-  drawPassageMarks(MX,MY,sc,true);
+  drawPassageMarks(MX,MY,sc,true);ctx.restore();
   // 玩家与朝向
   ctx.beginPath(); ctx.arc(x+mm/2, y+mm/2, 3, 0, TAU);
   ctx.fillStyle='#A8332A'; ctx.fill();

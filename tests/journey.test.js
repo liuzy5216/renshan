@@ -118,20 +118,20 @@ test('八种机械怪提供齿轮和仪器，持械者有对应武器',()=>{
   }
 });
 
-test('三才地宫可退出、续解，存档留在入口，解封后能回到大地图',()=>{
+test('三才地宫在原山图步行进出、续解，存档记录真实位置',()=>{
   const g=play(),point=g.vaultLanding('入地宫');
   const room=g.genChunk(Math.floor(point.x/720),Math.floor(point.y/720));
   const seal=room.chest.seal;
   const go=p=>{g.P.x=p.x;g.P.y=p.y;g.syncWorld(true);g.doInteract(g.interactTarget())};
-  go(seal.plates[0]);assert.ok(g.G.annex);g.update(.02);g.render();
+  go(seal.buttons[1]);g.update(.02);g.render();
   g.openMap();g.render();g.closeMap();
   assert.ok(!g.buildOkAt('bench',g.P.x,g.P.y));
-  assert.equal(g.snapshot().p[0],seal.plates[0].x);
-  go(g.G.annex.buttons[1]);go(g.G.annex.exit);
-  assert.equal(g.sealStage(seal),0);assert.equal(g.G.annex,null);
-  go(seal.plates[0]);assert.equal(g.annexCount(),1);
-  go(g.G.annex.buttons[0]);go(g.G.annex.buttons[2]);go(g.G.annex.exit);
-  assert.equal(g.sealStage(seal),3);assert.ok(!g.walls.includes(seal.door));g.render();
+  assert.equal(g.snapshot().p[0],Math.round(seal.buttons[1].x));
+  go(point);assert.equal(g.sealStage(seal),0);assert.equal(g.litButtons(seal),1);
+  go(seal.buttons[0]);go(seal.buttons[2]);go(point);
+  assert.equal(g.sealStage(seal),3);assert.ok(!g.hitWall(point.x,point.y,g.P.r));g.render();
+  g.loadRealmTerrain(g.snapshot());
+  assert.equal(g.sealStage(g.chests.find(c=>c.seal?.key===seal.key).seal),3);
 });
 
 test('从制作到落成，传送门往返并在跨境存档后保留原门坐标',()=>{

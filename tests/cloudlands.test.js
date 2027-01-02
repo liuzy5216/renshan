@@ -158,8 +158,9 @@ function visit(g,lock,hidden=false){
     g.openedKeys[c.chest.ruinKey]=1;
   }
   const seal=spot.chest.seal;
-  Object.assign(g.P,seal.plates[0]);g.syncWorld(true);
-  g.doInteract(g.interactTarget());assert.ok(g.G.annex);
+  Object.assign(g.P,seal.entry);g.syncWorld(true);g.navUpdate(0);
+  assert.ok(seal.inline&&!g.hitWall(g.P.x,g.P.y,g.P.r));
+  assert.equal(g.realmId,'surface');
   return seal;
 }
 function press(g,p){
@@ -170,43 +171,38 @@ function press(g,p){
 test('千扉宫所有机关及十二箱连通，墙不可破，嵌套首领殿打赢后可原路退出',()=>{
   const g=play();g.G.killedBosses={wolfking:1};
   g.loadRealmTerrain({v:2,ob:3,seed:7261,g:{kb:{wolfking:1}}});
-  const seal=visit(g,'千扉宫',true),maze=g.G.annex;
-  assert.equal(g.chests.length,12);
-  for(const p of [...g.chests,...maze.buttons,maze.exit]){
-    assert.notEqual(g.NAV.dist[g.navCell(p.x,p.y)],g.NAV_INF);
-    assert.ok(!g.hitWall(p.x,p.y,g.P.r));
-  }
-  for(const w of g.walls){g.hurtObstacle(w,1e7,w.x,w.y,true);assert.ok(!w.dead&&w.solidSeal)}
+  const seal=visit(g,'千扉宫',true),a=seal.arena;
+  const c=g.chunks[seal.key.split(':')[0]];
+  assert.equal(c.extraChests.length,12);
+  for(const w of c.walls.filter(w=>!w.dead)){g.hurtObstacle(w,1e7,w.x,w.y,true);assert.ok(!w.dead&&w.solidSeal)}
   g.render();g.openMap();g.render();g.closeMap();
-  const chest=g.chests[0];
+  const chest=c.extraChests[0];
   press(g,chest);assert.ok(chest.items.length);g.closeChest();
-  for(const b of maze.buttons.filter(p=>!p.portal))press(g,b);
+  for(const b of seal.buttons)press(g,b);
   assert.equal(g.sealStage(seal),3);
-  press(g,maze.gate);
-  const room=g.G.annex;
-  assert.equal(g.enemies.length,9);assert.equal(room.parent,maze);
-  press(g,room.buttons[0]);assert.ok(room.locked);
-  g.update(.02);g.render();press(g,room.exit);assert.equal(g.G.annex,room);
-  g.killEnemy(g.enemies.find(e=>e.sealedKing));assert.ok(!room.locked);
-  press(g,room.exit);assert.equal(g.G.annex,maze);
-  assert.equal(g.chests[0],chest);
-  press(g,maze.exit);assert.equal(g.G.annex,null);
-  press(g,seal.plates[0]);assert.equal(g.chests.length,12);
-  const coins=g.META.coins;press(g,g.chests[0]);assert.equal(g.META.coins,coins);
+  press(g,a.summon);assert.equal(g.G.arena,a);
+  assert.equal(g.enemies.filter(e=>e.guardKey).length,9);
+  assert.ok(g.walls.includes(a.gate));
+  g.update(.02);g.render();assert.equal(g.G.arena,a);
+  g.killEnemy(g.enemies.find(e=>e.sealedKing));assert.ok(!g.G.arena);
+  assert.ok(!g.walls.includes(a.gate)&&a.won);
+  assert.ok(g.chests.includes(chest));
+  const coins=g.META.coins;press(g,chest);assert.equal(g.META.coins,coins);
 });
 test('召唤前能离殿，战斗中禁止传送和读档逃脱，死亡清除首领且不记胜利',()=>{
   const store={};
   let g=launchScene(store);
   g.createHero('星','storm');g.enterMountain(0,'赤山');
   g.loadRealmTerrain({v:2,ob:3,seed:7261});
-  const seal=visit(g,'封王殿');
-  press(g,g.G.annex.exit);assert.equal(g.G.annex,null);
-  press(g,seal.plates[0]);press(g,g.G.annex.buttons[0]);
-  assert.ok(g.hasBoss());g.teleportTo({x:360,y:360});assert.ok(g.P.x>700000);
+  const seal=visit(g,'封王殿'),a=seal.arena;
+  assert.ok(a.gate.dead&&!g.G.arena);
+  press(g,a.summon);
+  assert.ok(g.hasBoss());g.teleportTo({x:360,y:360});assert.equal(g.P.x,a.summon.x);
   g.toTitle();g=launchScene(store);g.heroPrimaryAction();
-  assert.ok(g.G.annex?.locked&&g.hasBoss());
+  assert.ok(g.G.arena&&g.hasBoss()&&g.walls.includes(g.G.arena.gate));
+  assert.equal(g.P.x,a.summon.x);
   g.die();assert.ok(!g.hasBoss());assert.equal(g.G.bossKills,0);g.respawn();
-  assert.ok(!g.G.annex);assert.ok(!g.hitWall(g.P.x,g.P.y,g.P.r));
+  assert.ok(!g.G.arena);assert.ok(!g.hitWall(g.P.x,g.P.y,g.P.r));
 });
 test('两条准线与弩、法术书的初始弹道一致，三箭也随蓄力收窄',()=>{
   const g=play();g.input.hasMouse=true;
@@ -252,55 +248,52 @@ test('矿物硬度、武器特性和首领重复经验分别结算',()=>{
   assert.equal(gains.length,2);assert.ok(gains[1]<gains[0]);
 });
 
-test('千扉宫重排时保留机关和剩余物品，门闩只能从厅内开，青印可双向传送',()=>{
-  const g=play();
-  const seal={key:'0,0:sigil',lock:'千扉宫',biome:'plain',door:{}};
-  g.enterAnnex(seal,{seed:42});
-  const room=g.G.annex;
-  for(const d of room.latches.slice()){
-    const inside={x:d.x+d.nx*50,y:d.y+d.ny*50};
-    const outside={x:d.x-d.nx*50,y:d.y-d.ny*50};
+test('千扉宫保留机关和剩余物品，门闩只能从厅内开，青印可双向传送',()=>{
+  const g=play(),s=visit(g,'千扉宫'),chunk=g.chunks[s.key.split(':')[0]];
+  assert.ok(s.latches.length>=2);
+  for(const d of s.latches){
+    const inside={x:d.x+d.nx*23,y:d.y+d.ny*23},outside={x:d.x-d.nx*23,y:d.y-d.ny*23};
     Object.assign(g.P,outside);
-    assert.equal(g.interactTarget().o,d);
-    g.doInteract(g.interactTarget());
-    assert.ok(g.walls.includes(d.wall)&&!g.canSee(inside.x,inside.y));
+    const target=g.interactTarget();
+    assert.equal(target.o.latch,d);
+    g.doInteract(target);assert.ok(g.walls.includes(target.o.wall)&&!g.canSee(inside.x,inside.y));
     Object.assign(g.P,inside);g.doInteract(g.interactTarget());
-    assert.ok(!g.walls.includes(d.wall)&&g.canSee(outside.x,outside.y));
+    assert.ok(!g.walls.includes(target.o.wall)&&g.canSee(outside.x,outside.y));
   }
-  assert.equal(room.latches.length,0);
-  const [a,b]=room.pads;
-  press(g,a);
-  assert.equal(g.interactTarget().o,b);
+  const [a,b]=s.pads;press(g,a);assert.equal(g.interactTarget().o,b);
   press(g,b);assert.equal(g.P.y,b.y);
   g.G.t+=.7;press(g,b);assert.equal(g.interactTarget().o,a);
-  press(g,room.buttons[0]);assert.equal(g.annexCount(),1);
-  press(g,g.chests[0]);assert.ok(g.moveChestStack(false,0,1));
-  const rest=JSON.stringify(g.chests[0].items);
-  const coins=g.META.coins;
-  g.closeChest();press(g,room.exit);
-  g.enterAnnex(seal,{seed:1325});
-  assert.notEqual(g.G.annex.N,room.N);
-  assert.equal(g.annexCount(),1);
-  press(g,g.chests[0]);assert.equal(JSON.stringify(g.chests[0].items),rest);
+  press(g,s.buttons[0]);assert.equal(g.litButtons(s),1);
+  const chest=chunk.extraChests[0];press(g,chest);assert.ok(g.moveChestStack(false,0,1));
+  const rest=JSON.stringify(chest.items),coins=g.META.coins;
+  g.closeChest();g.loadRealmTerrain(g.snapshot());
+  const reloaded=g.chests.find(c=>c.ruinKey===chest.ruinKey);
+  assert.equal(g.litButtons(g.chests.find(c=>c.seal?.key===s.key).seal),1);
+  assert.equal(reloaded.x,chest.x);press(g,reloaded);assert.equal(JSON.stringify(reloaded.items),rest);
   assert.equal(g.META.coins,coins);
 });
 
-test('千扉宫不同尺寸均可从南门步行到所有目标，无需开闩或传送',()=>{
-  const g=play();
-  const seal={key:'0,0:sigil',lock:'千扉宫',biome:'plain',door:{}};
-  const sizes=new Set();
+test('不同山图的千扉宫均可从南门步行到所有目标，无需开闩或传送',()=>{
+  const g=play(),layouts=new Set();
   for(const seed of [1,420,825,1317,1912,2256,2731,3203,3852]){
-    g.enterAnnex(seal,{seed});
-    const r=g.G.annex;sizes.add(r.N);
-    assert.equal(r.latches.length,r.chambers.length);
+    g.loadRealmTerrain({v:2,ob:3,seed});
+    const r=visit(g,'千扉宫'),c=g.chunks[r.key.split(':')[0]];
+    layouts.add(c.walls.map(w=>[w.x-c.ruinRect.x,w.y-c.ruinRect.y]).join());
     assert.ok(g.canSee(r.pads[0].x,r.pads[0].y));
-    const points=[r.exit,...r.pads,...g.chests,...r.buttons,...r.traps];
+    const points=[r.entry,...r.pads,c.chest,...c.extraChests,...r.buttons,...r.traps];
+    if(r.arena)points.push(r.arena.summon);
     assert.equal(new Set(points.map(p=>p.x+','+p.y)).size,points.length);
-    for(const p of points.concat(r.latches.flatMap(d=>[-1,1].map(s=>({x:d.x+d.nx*68*s,y:d.y+d.ny*68*s}))))){
-      const cell=g.navCell(p.x,p.y);
-      assert.ok(cell>=0&&g.NAV.dist[cell]!==g.NAV_INF);
+    const seen=new Set(),queue=[r.entry];
+    while(queue.length){
+      const {x,y}=queue.pop(),key=x+','+y;
+      if(seen.has(key))continue;
+      seen.add(key);
+      for(const [dx,dy] of [[64,0],[-64,0],[0,64],[0,-64]]){
+        if(!g.ptInRect(x+dx,y+dy,c.ruinRect,0)||g.hitWall(x+dx/2,y+dy/2,g.P.r))continue;
+        queue.push({x:x+dx,y:y+dy});
+      }
     }
-    press(g,r.exit);
+    for(const p of points)assert.ok(seen.has(p.x+','+p.y)&&!g.hitWall(p.x,p.y,g.P.r));
   }
-  assert.equal(sizes.size,3);
+  assert.equal(layouts.size,9);
 });

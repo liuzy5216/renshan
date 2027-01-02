@@ -1,6 +1,6 @@
 // 日影以地面世界坐标计算。绘制与伏击共用同一个多边形，镜头、帧率和缩放不参与判定。
 function sunlight(){
-  if(G.annex||realmId==='cave'||realmId==='tide')return null;
+  if(realmId==='cave'||realmId==='tide')return null;
   const day=getDayState();
   if(day.isNight)return null;
   const east=-Math.cos(Math.PI*day.prog),low=east*east;

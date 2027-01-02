@@ -59,7 +59,7 @@ function renderMarket(){
     '<b>山钱　'+money+'</b>';
   let rows='';
   if(buying){
-    for(const t of merchant.trades){
+    for(const t of [...residentOffers(merchant),...merchant.trades]){
       const max=t.out==='rare_blueprint'&&(META.craft.blueprint||0)+bagCount(t.out)>=3;
       rows+=marketRow(t,t.desc,'data-npctrade="'+t.id+'"',max?'已达上限':t.price+' 钱',max||money<t.price);
     }

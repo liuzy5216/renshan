@@ -127,7 +127,7 @@ for(const [id,price] of [['kitcall',24],['mothcall',32],['birdcall',88],['plan',
   const {name,desc,ch}=ITEMS[id];merchant.trades.push({id:'buy_'+id,name,desc,ch,out:id,n:1,price});
 }
 function orderLodge(cost){
-  if(realmId!=='surface'||G.annex||curNpc?.id!=='builder'||G.state!=='npc')return false;
+  if(realmId!=='surface'||G.arena||curNpc?.id!=='builder'||G.state!=='npc')return false;
   if(builds.some(b=>b.type==='lodge')){toast('松梁小筑已经落成');return false}
   for(let r=278;r<=566;r+=48)for(let j=0;j<24;j++){
     const a=2.84+j*TAU/24,x=Math.round(START.x+r*Math.cos(a)),y=Math.round(START.y+r*Math.sin(a));

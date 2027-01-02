@@ -21,51 +21,38 @@ function place(g,p){
   g.update(.01);
 }
 
-test('大地图与小地图只展示踩过的格子，透视、开图、传送都不能提前揭开通路',()=>{
-  const g=start(),seal={key:'0,0:sigil',lock:'千扉宫',biome:'plain',door:{}};
-  g.enterAnnex(seal,{seed:42});
-  const maze=g.G.annex,[a,b]=maze.pads;
-  assert.equal(maze.explored.size,1);
-  assert.ok(g.onMazeMap(maze,maze.exit));
-  g.G.mods.wallSight=true;
-  for(const p of [...maze.buttons,...maze.pads,...g.chests])assert.ok(!g.onMazeMap(maze,p));
-  const calls=[];
-  for(const method of ['rect','clip','fillText','fillRect']){
-    g.ctx[method]=(...args)=>calls.push([method,g.ctx.fillStyle,...args]);
+test('所有山图和小地图只展示踩过的格子，加载地形、透视、开图均不揭开通路',()=>{
+  const g=start();
+  for(const id of ['surface','sky','cave','ash','tide']){
+    const sv=g.selectRealmSave(g.snapshot(),id);
+    g.initRealms(sv);g.loadRealmTerrain(sv);g.G.mods.wallSight=true;
+    const p={x:g.P.x+120,y:g.P.y};
+    assert.ok(g.mapped(g.P)&&!g.mapped(p));
+    const calls=[];
+    for(const method of ['rect','clip','fillRect'])g.ctx[method]=(...args)=>calls.push([method,g.ctx.fillStyle,...args]);
+    for(const map of [g.drawBigMap,g.drawMinimap]){
+      calls.length=0;map();
+      assert.ok(calls.some(([m,c])=>m==='fillRect'&&c==='#000'));
+      assert.ok(calls.some(([m])=>m==='clip'));
+      assert.ok(!g.mapped(p));
+    }
+    g.P.x=p.x;g.syncWorld();assert.ok(g.mapped(p)&&!g.mapped({x:p.x-60,y:p.y}));
   }
-  for(const big of [true,false]){
-    calls.length=0;
-    g.annexMap(big);
-    assert.ok(calls.some(([m,c])=>m==='fillRect'&&c==='#000'));
-    assert.equal(calls.filter(([m])=>m==='rect').length,1);
-    assert.equal(calls.filter(([m])=>m==='clip').length,1);
-    assert.ok(!calls.some(([m,c,t])=>c==='#ffe19c'||m==='fillText'&&['A','B'].includes(t)));
-  }
-  place(g,a);
-  assert.equal(maze.explored.size,2);
-  assert.ok(g.onMazeMap(maze,a)&&!g.onMazeMap(maze,b));
-  g.doInteract(g.interactTarget());
-  assert.ok(g.onMazeMap(maze,b));assert.equal(maze.explored.size,3);
-  place(g,g.chests[0]);assert.ok(g.onMazeMap(maze,g.chests[0]));
-  assert.equal(maze.explored.size,4);
-  place(g,maze.exit);g.doInteract(g.interactTarget());g.enterAnnex(seal,{seed:1325});
-  assert.equal(g.G.annex.explored.size,1);
 });
 
-test('隐藏首领殿战斗存档保留同一座迷宫的探索记录',()=>{
-  const g=start(),seal={key:'0,0:sigil',lock:'千扉宫',biome:'plain',hiddenKing:true,door:{}};
-  g.enterAnnex(seal);
-  const room=g.G.annex;
-  place(g,room.pads[0]);g.doInteract(g.interactTarget());
-  place(g,room.gate);g.doInteract(g.interactTarget());
-  g.sealArena(g.G.annex);
-  const record=JSON.parse(JSON.stringify(g.arenaRecord()));
-  const h=start();h.enterAnnex(seal,record);
-  assert.deepEqual(Array.from(h.G.annex.parent.explored),Array.from(room.explored));
-  assert.equal(h.G.annex.parent.seed,room.seed);
-  h.winArena();place(h,h.G.annex.exit);h.doInteract(h.interactTarget());
-  assert.ok(h.onMazeMap(h.G.annex,h.G.annex.gate));
-  assert.equal(h.G.annex.explored.size,4);
+test('千扉宫青印只点亮两端，跨境和读档保留人物足迹',()=>{
+  const store={},g=launchScene(store);
+  g.createHero('山','storm');g.enterMountain(0,'云');
+  const spot=g.vaultLanding('千扉宫');
+  Object.assign(g.P,spot);g.syncWorld(true);
+  const maze=g.genChunk(Math.floor(spot.x/720),Math.floor(spot.y/720)).chest.seal;
+  const [a,b]=maze.pads;
+  place(g,a);assert.ok(g.mapped(a)&&!g.mapped(b));
+  g.doInteract(g.interactTarget());assert.ok(g.mapped(b));g.saveNow();
+  const h=launchScene(store);h.heroPrimaryAction();
+  assert.ok(h.mapped(a)&&h.mapped(b)&&h.mapped(spot)&&!h.mapped(maze.buttons[0]));
+  h.toTitle();h.createHero('客','storm');h.enterMountain(0);
+  assert.ok(!h.mapped(a)&&!h.mapped(b));
 });
 
 test('隔墙静止时小怪、机械怪和首领都不能锁定玩家，玩家透视不影响怪物',()=>{

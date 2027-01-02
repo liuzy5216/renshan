@@ -8,7 +8,7 @@ const POWERS={
   moon:{name:'留影',mana:20,cd:13,life:4,r:115,tip:'留下诱敌残影，隐身至攻击、闪身或四秒后。',branch:'craft',seal:'碎月镜',extra:'残影自然消散时重创近敌',cost:{yin:2,mo:3,teng:3}},
   grove:{name:'春生',mana:24,cd:16,life:6,r:123,tip:'种下回血的藤阵，缠住踏入的敌人。',branch:'spirit',seal:'荆种囊',extra:'踏入藤阵的敌人还会中毒',cost:{cao:6,teng:4,mo:2}},
   horus:{name:'鹰瞳',mana:18,cd:12,life:6,r:92,tip:'透视墙壁，识破藏在阴影中的敌人。',branch:'arms',seal:'曜羽轮',extra:'开眼时以日光灼伤附近墙后的敌人',cost:{jin:2,gu:4,tong:3}},
-  gearborn:{name:'磁轨齐射',mana:24,cd:12,life:.5,r:390,tip:'沿瞄准方向打出五枚贯穿弹。',branch:'craft',seal:'双簧芯',extra:'追加两枚外侧弹并提高穿透',cost:{cog:3,tie:4,tong:2}},
+  gearborn:{name:'哨塔',mana:24,cd:15,life:8,r:390,tip:'在脚下架设自动炮台，持续 8 秒，同时最多两座。',branch:'craft',seal:'双簧芯',extra:'炮台同时射击第二个目标',cost:{cog:3,tie:4,tong:2}},
   porcelain:{name:'镜甲',mana:22,cd:12,life:5,r:76,tip:'展开琉璃护镜，抵挡下一次伤害。',branch:'craft',seal:'返照棱镜',extra:'护镜碎裂时向四周射出八枚晶片',cost:{yu:3,shui:2,cog:2}}
 };
 for(const [id,a] of Object.entries(POWERS)){
@@ -22,7 +22,8 @@ function syncPowerHUD(){
   if(!a||!btn)return;
   const cd=Math.ceil((G.powerReady||0)-G.t),form=activeForm();
   const state=form?'化形中':cd>0?cd+'秒':P.mp<a.mana?'缺法':a.mana+'法';
-  setText(btn,isTouch?a.name:prettyKey('f')+' · '+a.name+' '+state);
+  const name=currentHero()?.trait==='gearborn'?a.name+' '+(G.towers?.length||0)+'/'+TOWER_LIMIT:a.name;
+  setText(btn,isTouch?name:prettyKey('f')+' · '+name+' '+state);
   btn.disabled=!!form||cd>0||P.mp<a.mana;
   btn.title=a.tip+' 冷却 '+a.cd+' 秒';
 }
@@ -34,7 +35,7 @@ function powerHit(s,e,mult){
   hitEnemy(e,s.dmg*mult,{quiet:true,angle:shotAngle(s,e)});
 }
 function forgePulse(s){
-  if(realmId==='cave'&&!G.annex)strikeStrata({forge:true,x:s.x,y:s.y,a0:-Math.PI,a1:Math.PI,half:Math.PI});
+  if(realmId==='cave')strikeStrata({forge:true,x:s.x,y:s.y,a0:-Math.PI,a1:Math.PI,half:Math.PI});
   for(const e of powerTargets(s,s.r)){
     powerHit(s,e,1.8);applySoulEffect(e,'push');
   }
@@ -48,6 +49,8 @@ function castPower(){
   if(id==='flame'&&(hitWall(origin.x,origin.y,2)||!canSee(origin.x,origin.y))){
     toast('请瞄准视野内的空地');return false;
   }
+  if(id==='gearborn'&&(G.towers?.length||0)>=TOWER_LIMIT){toast('炮台已达上限 · 最多两座');return false}
+  if(id==='gearborn'&&overCloud(P.x,P.y))return toast('需要在实地架设炮台');
   if(id==='storm'&&!powerTargets(P,a.r).length){toast('附近没有引雷目标');return false}
   const s={id,x:origin.x,y:origin.y,r:a.r,age:0,next:0,dmg:G.mods.dmg,
     enhanced:ACCESSORY_SLOTS.some(slot=>META.equip[slot]==='seal_'+id)};
@@ -71,7 +74,7 @@ function castPower(){
     if(s.enhanced&&!first.dead){spawnBolt(first,first,.48,210);powerHit(s,first,1.5)}
     SFX.thunder?.();
   }else if(id==='gearborn'){
-    soulShots(s.dmg,s.enhanced?7:5,.115,1.35,null,s.enhanced?4:2);
+    (G.towers??=[]).push({...s,angle:P.aim,ttl:a.life});
   }else if(id==='gale'){
     for(const e of powerTargets(s,a.r)){applySoulEffect(e,'push');powerHit(s,e,1)}
   }else if(id==='frost'){
@@ -97,6 +100,7 @@ function absorbWithMirror(){
   SFX.pick();return true;
 }
 function tickPower(dt){
+  tickTowers(dt);
   const s=G.power;
   if(!s)return;
   const a=POWERS[s.id];
@@ -134,8 +138,9 @@ function tickPower(dt){
   }
 }
 function drawPower(){
+  drawTowers();
   const s=G.power;
-  if(!s)return;
+  if(!s||s.id==='gearborn')return;
   const a=POWERS[s.id],c=HERO_TRAITS[s.id].color;
   const q=['horus','porcelain'].includes(s.id)?P:s;
   if(!canSee(q.x,q.y))return;
@@ -165,4 +170,34 @@ function drawPower(){
     }
   }
   ctx.restore();
+}
+
+const TOWER_LIMIT=2;
+function tickTowers(dt){
+  if(!G.towers?.length)return;
+  for(const s of G.towers){
+    s.ttl-=dt;s.next-=dt;
+    if(s.ttl<=0||s.next>0)continue;
+    const targets=powerTargets(s,s.r).slice(0,s.enhanced?2:1);
+    s.next+=.68;
+    for(const e of targets){
+      s.angle=shotAngle(s,e);
+      fireProjectile(s,s.angle,490,{gearShot:'bow',r:5,life:.9,dmg:s.dmg*.57,pierce:1,hit:new Set()});
+    }
+  }
+  G.towers=G.towers.filter(s=>s.ttl>0);
+}
+function drawTowers(){
+  for(const s of G.towers||[]){
+    if(!canSee(s.x,s.y))continue;
+    ctx.save();ctx.translate(s.x,s.y-groundZ(s.x,s.y));
+    inkOval(0,0,25,19,'#14212c');inkOval(0,-5,21,16,'#b4733d');
+    ctx.fillStyle='#82f1f2';ctx.fillRect(-20,20,40*s.ttl/POWERS.gearborn.life,4);
+    ctx.translate(0,-22);ctx.rotate(s.angle);
+    for(const y of s.enhanced?[-7,7]:[0]){
+      ctx.fillStyle='#1c3544';ctx.fillRect(-9,y-5,36,10);
+      ctx.fillStyle='#ffe29b';ctx.fillRect(4,y-2,23,3);
+    }
+    inkOval(-5,0,12,12,'#e8aa66');inkOval(-5,0,7,7,'#76eeec');ctx.restore();
+  }
 }

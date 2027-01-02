@@ -39,7 +39,6 @@ function rescueHerbalist(){
 }
 function updateConditions(dt){
   updateTraps();
-  if(G.annex)return;
   const {weather,event}=conditions();
   if(event&&event!==conditions(G.elapsed-dt).event){
     banner(event,{机潮:'机械兽出没，先拆掉织补蛛',星落:'避开金色落点，捡取寒铁',金风:'斩妖获得双倍山钱'}[event]);
@@ -76,7 +75,6 @@ function drawStrike(){
   ctx.restore();
 }
 function drawConditions(){
-  if(G.annex)return;
   const {weather,event}=conditions(),rain=weather.includes('雨');
   ctx.save();
   if(weather.includes('雾')){

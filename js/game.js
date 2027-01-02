@@ -39,7 +39,7 @@ function moveVector(){
 
 // 山图上没拖动的一下点击：点到传送阵就跳过去，点空白处合上
 function mapClick(mx, my){
-  if(G.annex)return closeMap();
+  if(G.arena)return closeMap();
   if(mapGeom.on){
     var wx=mapGeom.ox+(mx-mapGeom.x)/mapGeom.sc;
     var wy=mapGeom.oy+(my-mapGeom.y)/mapGeom.sc;
@@ -80,7 +80,7 @@ cv.addEventListener('wheel', function(ev){
   var mp=localPos(ev);
   // 以鼠标所指处为中心缩放
   var wx=mapGeom.ox+(mp.x-mapGeom.x)/mapGeom.sc, wy=mapGeom.oy+(mp.y-mapGeom.y)/mapGeom.sc;
-  var z=clamp(mapView.zoom*Math.exp(-ev.deltaY*0.0015), 0.5, 12);
+  var z=clamp(mapView.zoom*Math.exp(-ev.deltaY*0.0015), 0.5, Math.max(12,.72/mapGeom.fit));
   var nsc=mapGeom.fit*z;
   mapView.zoom=z;
   mapView.cx=wx-(mp.x-mapGeom.x)/nsc;
@@ -905,7 +905,7 @@ function drawBuildLights(){
   for(i=0;i<builds.length;i++){
     b=builds[i];
     ctx.save();
-    if(b.type==='campfire'||b.type==='lantern'){
+    if(b.type==='campfire'||b.type==='lantern'||b.type==='lampstand'||b.type==='fireplace'){
       var fl=0.82+Math.sin(b.t*7.3)*0.1+Math.sin(b.t*3.1)*0.05;
       var g=ctx.createRadialGradient(b.x, b.y, 6, b.x, b.y, 132*fl);
       g.addColorStop(0,'rgba(198,120,52,0.16)');
@@ -1887,6 +1887,7 @@ cv.addEventListener('lostpointercapture',e=>{if(buildStroke?.id===e.pointerId)bu
 $('removeBuild').addEventListener('click',()=>{demolishing=!demolishing;updateBuildBar()});
 $('houseBtn').addEventListener('click',()=>{const box=$('housing');box.hidden=!box.hidden;if(!box.hidden)renderHousing()});
 $('housing').addEventListener('click',e=>{
+  if(handleWork(e))return;
   const btn=e.target.closest('[data-chair]');
   if(btn)assignHouse(builds[Number(btn.dataset.chair)],btn.dataset.resident);
 });
@@ -2003,6 +2004,7 @@ $('marketNav').addEventListener('click',e=>{
   if(!t||curNpc!==merchant)return;
   marketMode=t.dataset.market;renderNpcModal();$('npcList').scrollTop=0;
 });
+$('npcWork').addEventListener('click',handleWork);
 $('npcList').addEventListener('click', function(e){
   const sale=e.target.closest('[data-sell]');
   if(sale){tradeAtMarket(sale.dataset.sell,true);return}

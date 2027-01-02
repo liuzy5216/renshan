@@ -180,6 +180,7 @@ function pilgrim(n,i){
   ctx.save();uprightAt(n.x,n.y);
   const sway=n.walking?Math.sin(n.stepT||0):0;
   wanderer(n.col,n.face||1,4*sway,Math.abs(sway)*2+Math.sin(G.t*2+i),n.id);
+  if(n.home?.job&&n.home.workTarget&&!n.walking)drawWorkTool(n);
   ctx.restore();
 }
 
@@ -448,7 +449,7 @@ function drawMountain(){
     if(yuzuHere()&&canSee(YUZU_HOME.kidX,YUZU_HOME.kidY)&&(!yuzuAway()||yuzuLeaping()))prop(YUZU_HOME.kidX,YUZU_HOME.kidY,12,drawYuzu);
     drawSunShadows(field);
     drawStrike();
-    for(const c of chests)if(c.seal&&visible(c.x,c.y,350,440))drawSeals(c);
+    for(const c of chests)if(c.seal&&visible(c.x,c.y,640,660))drawSeals(c);
     drawHazards();drawLandmarks();drawBuildLights();drawRings();
     drawBlindSpots();
     walls.forEach((w,i)=>{
@@ -459,7 +460,7 @@ function drawMountain(){
       prop(c.x,c.y,w.solidSeal?Math.max(b.w,b.h)/2:b.w/2,()=>drawWalls(i),w.shape==='c'?230:b.h*.5+145,c.y+b.h*.24+(w.door?1:0));
     });
     nodes.forEach((n,i)=>visible(n.x,n.y)&&!oreCovered(n)&&canSee(n.x,n.y)&&prop(n.x,n.y,14,()=>{uprightAt(n.x,n.y,0);ctx.translate(-n.x,-n.y);drawNodes(i)},0,n.y,n.r*1.3));
-    chests.forEach((c,i)=>visible(c.x,c.y)&&canSee(c.x,c.y)&&prop(c.x,c.y,23,()=>{uprightAt(c.x,c.y,15);ctx.translate(-c.x,-c.y);drawChests(i)},0,c.y,22));
+    chests.forEach((c,i)=>visible(c.x,c.y)&&canSee(c.x,c.y)&&prop(c.x,c.y,23,()=>{uprightAt(c.x,c.y,c.compact?9:15);if(c.compact)ctx.scale(.71,.71);ctx.translate(-c.x,-c.y);drawChests(i)},0,c.y,22));
     builds.forEach(b=>{
       if(BUILDS[b.type]?.floor||!visible(b.x,b.y))return;
       const radius=b.type==='lodge'?64:BUILDS[b.type]?.block?BUILDS[b.type].size*.5:0;

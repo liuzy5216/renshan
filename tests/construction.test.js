@@ -87,10 +87,10 @@ test('建筑模式按世界格对齐，优先成品，材料不足、同格、�
   const h=launchScene(store);h.enterMountain(0);
   assert.equal(h.builds.length,2);assert.ok(h.hitWall(480,416,3));
 });
-test('轮盘的二十三类建筑有完整来源，科技、维度及秘境限制有效',()=>{
+test('轮盘的四十三类建筑有完整来源，科技、维度及秘境限制有效',()=>{
   const g=play();
   const plans=runInContext('BUILD_PAGES.flat()',g);
-  assert.equal(new Set(plans).size,23);
+  assert.equal(new Set(plans).size,43);
   for(const id of plans){
     g.startBuild(id);assert.equal(g.buildItem,id);
     assert.ok(g.buildPlan(id).label);
@@ -100,7 +100,7 @@ test('轮盘的二十三类建筑有完整来源，科技、维度及秘境限�
   assert.ok(!g.buildPlan(r.id).available);
   g.META.research=10;g.researchTech('craft4');g.researchTech('craft10');
   assert.ok(g.buildPlan(r.id).available);
-  g.endBuild();g.G.annex={};g.startBuild();assert.ok(!g.buildMode);
+  g.endBuild();g.G.arena={};g.startBuild();assert.ok(!g.buildMode);
 });
 test('地表和空岛无矿点，返程藤有落点，地下小洞室的矿物须先开掘',()=>{
   const g=play(),ores=runInContext('[...DEEP_ORES,"shi","shui"]',g);

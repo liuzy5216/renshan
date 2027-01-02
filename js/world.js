@@ -245,8 +245,9 @@ function planRuin(c, cx, cy, b, r, ox, oy){
   if(r(600)>=ch||!openedKeys[key]&&(visitedKeys[key]?bossDone[key+':plain']:r(600)>=ch*.40))return;
   planHall(c,r);
   if(c.expanded){
-    const w=c.cottage?294+r(601)*55:544+r(601)*32;
-    const h=c.cottage?240+r(602)*46:464+r(602)*48;
+    c.walkIn=c.vault&&['封王殿','千扉宫','入地宫'].includes(vaultLock(cx,cy));
+    const w=c.walkIn?616:c.cottage?294+r(601)*55:544+r(601)*32;
+    const h=c.walkIn?616:c.cottage?240+r(602)*46:464+r(602)*48;
     c.ruinRect={x:ox+(CHUNK-w)/2,y:oy+(CHUNK-h)/2,w,h};
     c.ruin=true;return;
   }
@@ -274,7 +275,7 @@ function buildRuin(c, r){
       else if(s===3) ob={x:R.x, y:R.y+s0, w:T, h:s1-s0};
       else ob={x:R.x+R.w-T, y:R.y+s0, w:T, h:s1-s0};
       ob.shape='r'; ob.k='ruinwall'; ob.hp=ob.maxHp=150; ob.cx=c.cx; ob.cy=c.cy;
-      if(c.vault&&s!==2&&!(c.modern&&r(777)<.35&&!['封王殿','千扉宫'].includes(vaultLock(c.cx,c.cy)))){ob.k='sealwall';ob.solidSeal=true}
+      if(c.walkIn||c.vault&&s!==2&&!(c.modern&&r(777)<.35)){ob.k='sealwall';ob.solidSeal=true}
       ob.idx=c.walls.length; ob.dead=false; ob.shake=0; ob.seed=r(630+s*5+q);
       c.walls.push(ob);
     }
@@ -346,6 +347,7 @@ function useAltar(a){
   if(SFX.ult)SFX.ult();
 }
 function updateLandmarks(dt){
+  tickWalkIn();
   updateRealmPools(dt);
   updateRareHunt();
   var i, a;
@@ -398,7 +400,6 @@ function biomeFirstVisit(key){
 
 // 交互：离得最近的那个
 function interactTarget(){
-  if(G.annex)return annexTarget();
   var best=null, bd=1e9;
   function cand(kind, o, rad){
     if(!o) return;
@@ -411,8 +412,11 @@ function interactTarget(){
   cand('npc',vaultGuest(),78);
   for(const n of talkers())cand('npc',n,78);
   for(const c of chests){
-    if(!c.seal||sealStage(c.seal)===3&&c.seal.lock!=='千扉宫')continue;
-    for(const p of c.seal.plates)cand('plate',p,62);
+    if(!c.seal||sealStage(c.seal)===3&&!c.seal.inline)continue;
+    for(const p of c.seal.plates){
+      if(p.id&&bossDone[p.id]||p.summon&&c.seal.arena.won||G.arena)continue;
+      cand('plate',p,62);
+    }
   }
   cand('chest', nearChest(), 96);
   for(var bi=0;bi<builds.length;bi++){
@@ -426,17 +430,17 @@ function interactTarget(){
 }
 function plateSeal(p){return chests.find(c=>c.seal?.plates.includes(p))?.seal}
 function interactLabel(t){
-  if(t.kind==='annex')return annexLabel(t.o);
+  if(t.kind==='plate'&&plateSeal(t.o)?.inline)return walkInLabel(plateSeal(t.o),t.o);
   if(t.kind==='plate')return (isTouch?'轻触':'按 E')+(t.o.ch==='验'?' · 验印 · ':' · 点亮「'+t.o.ch+'」 · ')+sealHint(plateSeal(t.o));
   if(t.kind==='passage') return (isTouch?'轻触':'按 E')+' · '+t.o.name+' · '+t.o.action+(t.o.target==='cave'?'地下':REALMS[t.o.target].name);
   if(t.kind==='npc') return '按 E · 与 '+t.o.name+' 交谈';
-  if(t.kind==='bench') return '按 E · 工作台';
+  if(t.kind==='bench') return '按 E · '+BUILDS[t.o.type].name;
   if(t.kind==='anvil') return '按 E · 锻器台';
   if(t.kind==='chest') return (isTouch?'轻触':'按 E')+' · 木箱';
   if(t.kind==='door')return '按 E · '+(t.o.open?'关门':'开门');
   if(t.kind==='reclaim') return (isTouch?'轻触':'按 E')+' · 拆下并收回'+BUILDS[t.o.type].name;
   if(t.kind==='ruin'){
-    if(t.o.seal&&sealStage(t.o.seal)<3)return '石门未开 · '+sealHint(t.o.seal);
+    if(t.o.seal&&sealStage(t.o.seal)<3)return '宝箱未解封 · '+sealHint(t.o.seal);
     if(t.o.lair && t.o.lair.state!=='done') return '守卫未除 · 宝箱封着';
     var contents=t.o.items;
     return (isTouch?'轻触':'按 E')+' · 开宝箱'+(contents?(contents.length?' · 剩 '+contents.length+' 组':' · 空'):'');
@@ -450,10 +454,6 @@ function interactLabel(t){
   return '';
 }
 function doInteract(t){
-  if(G.annex){
-    if(t?.kind==='ruin'&&annexTarget()?.o===t.o)return openRuinChest(t.o);
-    return activateAnnex(t);
-  }
   if(!t) return;
   if(t.kind==='passage') beginPassage(t.o);
   else if(t.kind==='npc') openNpcModal(t.o);
@@ -554,13 +554,23 @@ function drawMapMarks(FX, FY, sc, z){
     var R=ch.ruinRect, cleared=ch.chest && ch.chest.open;
     ctx.strokeStyle=cleared?'rgba(25,23,19,0.3)':'rgba(138,106,32,0.95)'; ctx.lineWidth=1.4;
     ctx.strokeRect(FX(R.x), FY(R.y), Math.max(5,R.w*sc), Math.max(5,R.h*sc));
-    if(ch.vault&&z===1){
+    if(ch.vault&&z===1&&mapped({x:R.x+R.w/2,y:R.y})){
       ctx.save();ctx.font='bold 12px serif';ctx.textAlign='center';ctx.fillStyle='#744624';
       ctx.fillText(sealStage(ch.chest.seal)===3?'已解':ch.chest.seal.lock||'三印',FX(R.x+R.w/2),FY(R.y)-4);ctx.restore();
     }
   }
+  for(const c of chests){
+    if(mapped(c)&&!c.open){
+      ctx.fillStyle='#965516';ctx.fillRect(FX(c.x)-3*z,FY(c.y)-3*z,6*z,6*z);
+    }
+    if(z===1&&c.seal?.inline)for(const p of c.seal.plates){
+      if(!mapped(p)||p.latch||p.id&&bossDone[p.id]||p.summon&&c.seal.arena.won)continue;
+      ctx.save();ctx.font='bold 11px serif';ctx.textAlign='center';ctx.fillStyle=p.pad?'#125b6c':'#9b3324';
+      ctx.fillText(p.ch,FX(p.x),FY(p.y)+4);ctx.restore();
+    }
+  }
   for(i=0;i<lairs.length;i++){
-    var L=lairs[i], lx=FX(L.x), ly=FY(L.y), s=6*z+2;
+    var L=lairs[i];if(!mapped(L))continue;var lx=FX(L.x), ly=FY(L.y), s=6*z+2;
     ctx.fillStyle=L.state==='done'?'rgba(25,23,19,0.3)':'rgba(168,51,42,0.95)';
     ctx.beginPath(); ctx.moveTo(lx, ly-s); ctx.lineTo(lx+s, ly); ctx.lineTo(lx, ly+s); ctx.lineTo(lx-s, ly); ctx.closePath(); ctx.fill();
     if(z===1 && sc>.08 && L.state!=='done'){
@@ -574,7 +584,7 @@ function drawMapMarks(FX, FY, sc, z){
     }
   }
   for(i=0;i<altars.length;i++){
-    var A=altars[i], ax=FX(A.x), ay=FY(A.y), t=5*z+2;
+    var A=altars[i];if(!mapped(A))continue;var ax=FX(A.x), ay=FY(A.y), t=5*z+2;
     ctx.fillStyle='rgba(176,132,40,0.95)';
     ctx.beginPath(); ctx.moveTo(ax, ay-t); ctx.lineTo(ax+t, ay+t*0.8); ctx.lineTo(ax-t, ay+t*0.8); ctx.closePath(); ctx.fill();
     if(z===1){
@@ -587,7 +597,7 @@ function drawMapMarks(FX, FY, sc, z){
 }
 
 function syncWorld(force){
-  if(G.annex)return;
+  recordSteps();
   var pcx=Math.floor(P.x/CHUNK), pcy=Math.floor(P.y/CHUNK);
   if(!force && pcx===actCX && pcy===actCY) return;
   actCX=pcx; actCY=pcy;
@@ -614,6 +624,7 @@ function syncWorld(force){
     for(i=0;i<c.walls.length;i++) if(!c.walls[i].dead) walls.push(c.walls[i]);
     for(i=0;i<c.nodes.length;i++) if(!c.nodes[i].dead) nodes.push(c.nodes[i]);
     if(c.chest) chests.push(c.chest);
+    if(c.extraChests)chests.push(...c.extraChests);
     if(c.lair) lairs.push(c.lair);
     if(c.altar) altars.push(c.altar);
     for(i=0;i<c.pits.length;i++) pits.push(c.pits[i]);
@@ -741,8 +752,8 @@ var NAV = {cs:30, ox:0, oy:0, cols:0, rows:0, block:null, dist:null, q:null, dir
 var NAV_INF = 65535, NAV_PAD = 12;
 function navRebuild(){
   var cs=NAV.cs;
-  NAV.ox=G.annex?HALL_ORIGIN-CHUNK*2.5:(actCX-2)*CHUNK;
-  NAV.oy=G.annex?HALL_ORIGIN-CHUNK*2.5:(actCY-2)*CHUNK;
+  NAV.ox=(actCX-2)*CHUNK;
+  NAV.oy=(actCY-2)*CHUNK;
   NAV.cols=NAV.rows=Math.ceil(CHUNK*5/cs);
   var n=NAV.cols*NAV.rows;
   if(!NAV.block || NAV.block.length!==n){
@@ -1017,7 +1028,6 @@ function drawChunkDeco(ch){
 }
 
 function drawGroundWorld(){
-  if(G.annex)return drawAnnex();
   if(realmId==='sky')return drawSkyRealm();
   ctx.fillStyle=REALMS[realmId].ground;
   ctx.fillRect(cam.x-4, cam.y-4, W+8, H+8);
@@ -1120,12 +1130,12 @@ function rebuildSolids(){
   }
   indexSolids();
   NAV.dirty=true;
-  if(G.annex)shotWalls.push(...walls);
+  shotWalls.push(...walls.filter(w=>w.solidSeal));
   syncVines();
 }
 
 function buildOkAt(type, x, y){
-  if(G.annex||!Number.isFinite(x+y))return false;
+  if(G.arena||!Number.isFinite(x+y))return false;
   var d=BUILDS[type];
   if(!d) return false;
   if(d.portal&&realmId!=='surface')return false;
@@ -1144,7 +1154,7 @@ function buildOkAt(type, x, y){
   if([[r,0],[-r,0],[0,r],[0,-r]].some(([u,v])=>Math.abs(groundZ(x+u,y+v)-groundZ(x,y))>r*.64))return false;
   // 防止隔墙放置传送阵绕过封门，或把机关埋进自建墙中。
   const chunk=chunks[Math.floor(x/CHUNK)+','+Math.floor(y/CHUNK)];
-  if(chunk?.vault&&sealStage(chunk.chest.seal)<3&&ptInRect(x,y,chunk.ruinRect,r))return false;
+  if(chunk?.vault&&(chunk.chest.seal.inline||sealStage(chunk.chest.seal)<3)&&ptInRect(x,y,chunk.ruinRect,r))return false;
   if(realmPassages.some(function(gate){ return hyp(x-gate.x,y-gate.y)<r+70; })) return false;
   if(!d.floor&&hyp(P.x-x, P.y-y) < r+16) return false;
   if(d.block&&realmId==='surface'&&Math.max(Math.abs(x-START.x),Math.abs(y-START.y))<r+18)return false;
@@ -1184,6 +1194,7 @@ function reclaimWall(b){
 var buildMode=false, buildItem=null;
 
 function updateBuilds(dt){
+  tickHouseholds();
   G.auraDmg=0;
   for(var i=0;i<builds.length;i++){
     var b=builds[i], d=BUILDS[b.type];
@@ -1270,7 +1281,7 @@ function rollChestLoot(rich,biome,regional=false){
 }
 function openRuinChest(c){
   if(!c || G.state!=='playing') return;
-  if(c.seal&&sealStage(c.seal)<3){toast('石门未开 · '+sealHint(c.seal));return}
+  if(c.seal&&sealStage(c.seal)<3){toast('宝箱未解封 · '+sealHint(c.seal));return}
   if(c.lair && c.lair.state!=='done'){ toast('守卫未除，宝箱封着'); return; }
   // 只在首次查看时生成箱内物品。旧存档把已取空的箱子记为 1。
   var saved=openedKeys[c.ruinKey];
@@ -1278,7 +1289,7 @@ function openRuinChest(c){
     c.items=[];
     earnCoins(c.seal?48:24,c.x,c.y);
     if(c.seal)rescueHerbalist();
-    const loot=rollChestLoot(c.rich,c.region||G.annex?.seal.biome||biomeAt(c.x,c.y),!!c.region);
+    const loot=rollChestLoot(c.rich,c.region||biomeAt(c.x,c.y),!!c.region);
     if(c.seal)loot.push({id:VAULT_RELICS[Math.floor(Math.random()*VAULT_RELICS.length)],n:1});
     if(c.seal&&!c.region)loot.push({id:vaultGear(),n:1});
     if(realmId==='sky'&&canGrowVine())loot.push({id:'skyvine',n:1});
@@ -1309,7 +1320,7 @@ function nearRuinChest(){
   for(var i=0;i<chests.length;i++){
     var c=chests[i];
     var d=hyp(c.x-P.x, c.y-P.y);
-    if(d<bd){ bd=d; best=c; }
+    if(d<bd&&clearSight(P.x,P.y,c.x,c.y)){ bd=d; best=c; }
   }
   return best;
 }

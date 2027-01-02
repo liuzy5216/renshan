@@ -24,7 +24,7 @@ function cancelHand(){
   P.focus=P.charge=P.combo=null;
 }
 function clearArts(){
-  cancelHand();G.fields=[];G.power=null;
+  cancelHand();G.fields=[];G.power=null;G.towers=[];
 }
 function chargeArt(){
   return !activeForm()&&ITEMS[META.equip.blade]?.charge;
